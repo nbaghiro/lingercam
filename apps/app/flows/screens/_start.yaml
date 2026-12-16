@@ -1,5 +1,6 @@
 # Opens the development build and puts the device in a demo state through linger://dev/<persona>,
-# with the development-only controls hidden. Shared by the screen flows here.
+# with the development-only controls hidden. Shared by the screen flows here. The links and the
+# iOS "Open in" question are as in ../open.yaml.
 appId: app.lingercam
 env:
   NOTIFICATIONS: ${NOTIFICATIONS || "allow"}
@@ -11,7 +12,12 @@ env:
       photos: allow
       medialibrary: allow
       notifications: ${NOTIFICATIONS}
-- openLink: exp+linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8173
+- openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A8173&__expo_disable_fab=1
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
 - runFlow:
     when:
       visible: "This is the developer menu.*"
@@ -24,9 +30,14 @@ env:
       - tapOn:
           id: "xmark"
 - extendedWaitUntil:
-    visible: "Your events|No events yet|Every guest gets a camera.*|Events you joined"
+    visible: "Your.events|No events.yet|Every guest gets a camera.*|Events you.joined"
     timeout: 60000
 - openLink: linger://dev/${PERSONA}?shots=1
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
 - extendedWaitUntil:
     visible: ${WAIT}
     timeout: 30000

@@ -8,9 +8,11 @@ import {
     deleteExpiredSessions,
     fixedCode,
     reviewAccount,
+    startAccountWorkers,
 } from "./accounts.ts";
 import { launchGaps, productionProblems } from "./http.ts";
 import {
+    boss,
     db,
     emailCodes,
     events,
@@ -101,6 +103,42 @@ describe("the App Review login", () => {
         });
         expect(ok.status).toBe(200);
         expect(ok.body.host).toMatchObject({ email: DEMO_EMAIL });
+    });
+
+    test("caps wrong guesses at the review code, however many codes it asks for", async () => {
+        const email = `review-${randomBytes(4).toString("hex")}@example.com`;
+        process.env.REVIEW_EMAIL = email;
+        process.env.REVIEW_CODE = "246810";
+        // Each round comes from a new address, so the per-address limits never stop it.
+        const from = (round: number) => ({ "x-forwarded-for": `203.0.113.${round}` });
+        try {
+            const replies: string[] = [];
+            for (let round = 1; round <= 4; round++) {
+                await call("POST", "/v1/auth/email/start", {
+                    json: { email },
+                    headers: from(round),
+                });
+                for (let i = 0; i < 5; i++) {
+                    const guess = String(100000 + round * 10 + i);
+                    const res = await call("POST", "/v1/auth/email/verify", {
+                        json: { email, code: guess },
+                        headers: from(round),
+                    });
+                    replies.push(String(res.body.code));
+                }
+            }
+            expect(replies.filter((r) => r === "wrong-code")).toHaveLength(20);
+            await call("POST", "/v1/auth/email/start", { json: { email }, headers: from(5) });
+            const right = await call("POST", "/v1/auth/email/verify", {
+                json: { email, code: "246810" },
+                headers: from(5),
+            });
+            expect(right.status).toBe(429);
+            expect(right.body.code).toBe("too-many");
+        } finally {
+            delete process.env.REVIEW_EMAIL;
+            delete process.env.REVIEW_CODE;
+        }
     });
 
     test("production refuses a review email without a six-digit code", () => {
@@ -230,6 +268,29 @@ describe("email sign-in", () => {
     test("rejects a malformed email", async () => {
         const res = await call("POST", "/v1/auth/email/start", { json: { email: "not-an-email" } });
         expect(res.status).toBe(400);
+    });
+
+    test("an hourly job removes expired sign-in codes and keeps live ones", async () => {
+        const id = randomBytes(4).toString("hex");
+        const stale = `stale-${id}@example.com`;
+        const live = `live-${id}@example.com`;
+        await db.insert(emailCodes).values([
+            { email: stale, codeHash: "unused", expiresAt: new Date(Date.now() - 86_400_000) },
+            { email: live, codeHash: "unused", expiresAt: new Date(Date.now() + 600_000) },
+        ]);
+        await startAccountWorkers();
+        expect((await boss.getSchedules("expire-codes")).map((s) => s.cron)).toEqual([
+            "47 * * * *",
+        ]);
+        await boss.send("expire-codes", {});
+        await waitFor(
+            async () =>
+                (await db.select().from(emailCodes).where(eq(emailCodes.email, stale))).length ===
+                0,
+        );
+        expect(await db.select().from(emailCodes).where(eq(emailCodes.email, live))).toHaveLength(
+            1,
+        );
     });
 });
 

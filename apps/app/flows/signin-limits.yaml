@@ -1,0 +1,61 @@
+# Email sign-in when it goes wrong, on a new address each run: five wrong codes each say so, then
+# the code is locked and the right one is refused; "Send a new code" counts down for 30 seconds
+# after every send; the fourth code in 15 minutes is refused. Codes are read from the local
+# Mailpit. The API keeps these limits in memory, so restart it before running this flow again
+# within 15 minutes.
+appId: app.lingercam
+---
+- runFlow: open.yaml
+# Signed in, with or without events: sign out first.
+- runFlow:
+    when:
+      visible: "Settings"
+    commands:
+      - tapOn: "Settings"
+      - scrollUntilVisible:
+          element: "Sign out"
+      - tapOn: "Sign out"
+- evalScript: ${output.email = 'limits+' + Date.now() + '@example.com'}
+- tapOn: "Continue with email"
+# The sheet slides up as the keyboard opens; a tap taken mid-slide lands on a key.
+- waitForAnimationToEnd
+- tapOn: "you@example.com"
+- inputText: ${output.email}
+- tapOn: "Send code"
+- extendedWaitUntil: { visible: "Check your.email", timeout: 20000 }
+- assertVisible: { text: "Send a new code in (30|29|28)s", enabled: false }
+- runScript:
+    file: screens/signin.js
+    env: { EMAIL: "${output.email}" }
+
+# Five wrong codes, then the right one is refused because the code is locked.
+- repeat:
+    times: 5
+    commands:
+      - tapOn: "Sign-in code"
+      - inputText: ${output.wrong}
+      # The field empties once the answer is back; the line alone is still up from the last try.
+      - extendedWaitUntil: { notVisible: "${output.wrong}", timeout: 10000 }
+      - assertVisible: "That code doesn't match. Check the email and try again."
+- tapOn: "Sign-in code"
+- inputText: ${output.code}
+- extendedWaitUntil: { visible: "Too many tries. Send a new code.", timeout: 10000 }
+
+# A new code, and the countdown again after it.
+- extendedWaitUntil: { visible: "Send a new code", timeout: 40000 }
+- tapOn: "Send a new code"
+- extendedWaitUntil: { visible: "A new code is on its way.", timeout: 10000 }
+- assertVisible: { text: "Send a new code in (30|29|28)s", enabled: false }
+- extendedWaitUntil: { visible: "Send a new code in 1\\ds", timeout: 20000 }
+- extendedWaitUntil: { visible: "Send a new code", timeout: 40000 }
+- tapOn: "Send a new code"
+- extendedWaitUntil: { visible: "Send a new code in (30|29|28)s", timeout: 10000 }
+
+# The fourth code for this address in 15 minutes is refused.
+- extendedWaitUntil: { visible: "Send a new code", timeout: 40000 }
+- tapOn: "Send a new code"
+- extendedWaitUntil:
+    visible: "Please wait a few minutes before asking for another code."
+    timeout: 10000
+- tapOn: { point: "50%,8%" }
+- extendedWaitUntil: { visible: "Continue with email", timeout: 10000 }

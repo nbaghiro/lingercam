@@ -92,9 +92,17 @@ const SHEET_GONE_MS = 500;
 
 export function HomeScreen() {
     const session = useSession();
+    // A pull to refresh can learn the session has ended while the finger is still on the list.
+    // Swapping in Welcome under that finger leaves Welcome's next tap unanswered on iOS, so the
+    // list stays until the finger lifts.
+    const [dragging, setDragging] = useState(false);
+    const [last, setLast] = useState(session);
+    if (session && session !== last) setLast(session);
     if (Platform.OS === "web") return <GuestHome />;
-    if (!session) return <Welcome />;
-    return <Events session={session} />;
+    // Only iOS: Android's refresh layout can take the drag over before the list hears it end.
+    const shown = session ?? (Platform.OS === "ios" && dragging ? last : null);
+    if (!shown) return <Welcome />;
+    return <Events session={shown} onDragging={setDragging} />;
 }
 
 function Welcome() {
@@ -306,7 +314,10 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                     <Text variant="small" tone="ash" align="center">
                         {t("signIn.body")}
                     </Text>
+                    {/* Each step gets a field of its own, so the code field opens the keyboard
+                        on arrival even when it was closed on the email step. */}
                     <Input
+                        key="email"
                         value={email}
                         onChangeText={setEmail}
                         placeholder={t("signIn.emailPlaceholder")}
@@ -339,6 +350,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         {t("signIn.codeBody", { email: sentTo })}
                     </Text>
                     <Input
+                        key="code"
                         value={code}
                         onChangeText={(text) => {
                             const digits = text.replace(/\D/g, "").slice(0, 6);
@@ -594,7 +606,13 @@ function chipLabel(event: Event, group: Group): string {
     return stateLabel(event.state === "live" ? "live" : "ended");
 }
 
-function Events({ session }: { session: Session }) {
+function Events({
+    session,
+    onDragging,
+}: {
+    session: Session;
+    onDragging: (dragging: boolean) => void;
+}) {
     const router = useRouter();
     const events = useHostEvents();
     const list = events.data;
@@ -716,6 +734,8 @@ function Events({ session }: { session: Session }) {
                 <ScrollView
                     style={styles.fill}
                     contentContainerStyle={{ flexGrow: 1, paddingBottom: 16 }}
+                    onScrollBeginDrag={() => onDragging(true)}
+                    onScrollEndDrag={() => onDragging(false)}
                     refreshControl={
                         <RefreshControl
                             refreshing={pulling}

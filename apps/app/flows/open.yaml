@@ -12,7 +12,7 @@ env:
       photos: ${PHOTOS}
 - openLink: linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&disableAutoLaunch=1&disableFab=1
 - extendedWaitUntil:
-    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your events|No events yet|Continue with email"
+    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email"
     timeout: 60000
 - repeat:
     times: 3
@@ -33,5 +33,5 @@ env:
       - tapOn:
           id: "xmark"
 - extendedWaitUntil:
-    visible: "Your events|No events yet|Continue with email"
+    visible: "Your.events|No events.yet|Continue with email"
     timeout: 60000

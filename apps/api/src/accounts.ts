@@ -44,6 +44,9 @@ const startsPerEmail = limiter("start-email", 3, 15 * 60_000);
 const startsPerEmailDay = limiter("start-email-day", 10, DAY_MS);
 const startsPerIp = limiter("start-ip", 20, 15 * 60_000);
 const verifiesPerIp = limiter("verify-ip", 50, 15 * 60_000);
+// A fixed code never changes and its address may ask for codes without limit, so each new code
+// would bring five more guesses; wrong guesses at it are capped per address instead.
+const fixedMisses = limiter("verify-fixed", 20, DAY_MS);
 
 const secret = process.env.SESSION_SECRET || "local-development-only";
 
@@ -105,11 +108,24 @@ export async function deleteExpiredSessions(): Promise<number> {
     return gone.length;
 }
 
+/** The privacy policy keeps a code only until it is used or expires. */
+export async function deleteExpiredCodes(): Promise<number> {
+    const gone = await db
+        .delete(emailCodes)
+        .where(lt(emailCodes.expiresAt, sql`now()`))
+        .returning({ email: emailCodes.email });
+    return gone.length;
+}
+
 export async function startAccountWorkers(): Promise<void> {
     await boss.work("expire-sessions", async () => {
         await deleteExpiredSessions();
     });
     await boss.schedule("expire-sessions", "17 * * * *");
+    await boss.work("expire-codes", async () => {
+        await deleteExpiredCodes();
+    });
+    await boss.schedule("expire-codes", "47 * * * *");
 }
 
 export function hostDevice(hostId: string): string {
@@ -184,6 +200,8 @@ accounts.post("/v1/auth/email/verify", async (c) => {
         }),
     );
     verifiesPerIp.take(clientIp(c));
+    const fixed = fixedCode(input.email) !== null;
+    if (fixed) fixedMisses.check(input.email);
     const [row] = await db
         .update(emailCodes)
         .set({ attempts: sql`${emailCodes.attempts} + 1` })
@@ -212,6 +230,7 @@ accounts.post("/v1/auth/email/verify", async (c) => {
     const expected = Buffer.from(row.codeHash, "hex");
     const given = Buffer.from(hashCode(input.email, input.code), "hex");
     if (!timingSafeEqual(expected, given)) {
+        if (fixed) fixedMisses.hit(input.email);
         throw new ApiError(400, "wrong-code", "That code doesn't match. Check the email again.");
     }
     await db.delete(emailCodes).where(eq(emailCodes.email, input.email));
