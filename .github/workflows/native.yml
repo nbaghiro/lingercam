@@ -1,6 +1,14 @@
 name: Native builds
 on:
   workflow_dispatch:
+    inputs:
+      ios_runner:
+        description: Mac runner for the iOS simulator build
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-26
 permissions:
   contents: read
 jobs:
@@ -10,7 +18,7 @@ jobs:
       matrix:
         include:
           - platform: ios
-            runner: macos-26
+            runner: ${{ inputs.ios_runner == 'macos-26' && 'macos-26' || 'macos-26-intel' }}
           - platform: android
             runner: ubuntu-latest
     runs-on: ${{ matrix.runner }}
@@ -28,7 +36,7 @@ jobs:
         working-directory: apps/app/ios
         run: |
           pod install
-          xcodebuild -workspace LingerCam.xcworkspace -scheme LingerCam -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet build
+          xcodebuild -jobs 3 -workspace LingerCam.xcworkspace -scheme LingerCam -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet build
       - if: matrix.platform == 'android'
         working-directory: apps/app/android
         run: ./gradlew assembleDebug --no-daemon --max-workers=2

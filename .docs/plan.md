@@ -236,6 +236,8 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 ## Results
 
+- 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
+
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
 
 - 2026-12-17. The iOS management flow reproduced a missing event when a host opened a new link before the list refreshed. The app now checks the host role and reloads a missing event. The optional iOS invitation test uses the simulator QR, two Chromium guests and the original link after deletion. Both browsers check keyboard focus and submission at 320 px.

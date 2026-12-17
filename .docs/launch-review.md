@@ -386,6 +386,8 @@ unconfirmed.
 
 ## Change log
 
+- 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
+
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
 
 - 2026-12-17. F7 implemented. Added Vancouver clock regression cases for both historical DST and the permanent offset. Store, device and signing checks still require release evidence.
