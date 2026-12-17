@@ -11,7 +11,7 @@ onFlowComplete:
     commands:
       - runFlow: signin.yaml
 - extendedWaitUntil:
-    visible: "Your events"
+    visible: "Your.events"
     timeout: 20000
 - runScript:
     file: event.js
@@ -88,7 +88,7 @@ onFlowComplete:
     text: "Delete event"
     rightOf: "Cancel"
 - extendedWaitUntil:
-    visible: "Your events"
+    visible: "Your.events"
     timeout: 15000
 - evalScript: ${output.id = null}
 - assertNotVisible: "Game check.*"

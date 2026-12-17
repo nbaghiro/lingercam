@@ -650,3 +650,8 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   beside /pricing/. The nav goes to them, the home page keeps every section with a quiet link to
   its page, and the questions live in `apps/site/src/questions.ts`, shared by the home page (its
   seven) and /questions/ (all of them, by topic). The pages share `apps/site/src/subpage.astro`.
+- 2026-12-16: on Android the events list's long-press menu is a sheet, because Android's alert holds
+  three buttons at most and Back doesn't close it; iOS keeps the action sheet. A development-only
+  route, `POST /v1/dev/outage` (behind `DEV_ROUTES`), drops every request for up to five minutes so
+  Maestro can test the app without its API. Screens and sheets lift above the keyboard with
+  padding on both platforms, because edge to edge Android never shrinks the window for it.

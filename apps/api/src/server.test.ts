@@ -15,6 +15,21 @@ describe("server", () => {
         expect(deep.body).toEqual({ ok: true, database: true, storage: true });
     });
 
+    test("a development outage drops every request until it is switched off", async () => {
+        try {
+            const on = await call("POST", "/v1/dev/outage", { json: { seconds: 60 } });
+            expect(on.status).toBe(204);
+            expect((await call("GET", "/health")).status).toBe(503);
+            expect((await call("GET", "/v1/events")).status).toBe(503);
+        } finally {
+            const off = await call("POST", "/v1/dev/outage", { json: { seconds: 0 } });
+            expect(off.status).toBe(204);
+        }
+        expect((await call("GET", "/health")).status).toBe(200);
+        const tooLong = await call("POST", "/v1/dev/outage", { json: { seconds: 3600 } });
+        expect(tooLong.status).toBe(400);
+    });
+
     test("unknown routes answer in the error shape", async () => {
         const res = await call("GET", "/v1/nothing-here");
         expect(res.status).toBe(404);

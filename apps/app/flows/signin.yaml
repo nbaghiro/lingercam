@@ -1,14 +1,17 @@
 appId: app.lingercam
 ---
 - tapOn: "Continue with email"
+# The sheet slides up as the keyboard opens; a tap taken mid-slide lands on a key.
+- waitForAnimationToEnd
 - tapOn: "you@example.com"
 - waitForAnimationToEnd
 - eraseText: 40
 - inputText: demo@lingercam.app
 - assertVisible: "demo@lingercam.app"
 - tapOn: "Send code"
-- extendedWaitUntil: { visible: "Check your email", timeout: 20000 }
+- extendedWaitUntil: { visible: "Check your.email", timeout: 20000 }
+- tapOn: "Sign-in code"
 - inputText: "000000"
 - extendedWaitUntil:
-    visible: "Your events"
+    visible: "Your.events"
     timeout: 20000

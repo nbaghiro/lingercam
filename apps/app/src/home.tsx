@@ -3,12 +3,12 @@ import { shootingPhase } from "@linger/core/shots";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActionSheetIOS,
-    Alert,
     Linking,
     Platform,
     Pressable,
@@ -17,6 +17,8 @@ import {
     ScrollView,
     StyleSheet,
     View,
+    type HostInstance,
+    type ScrollViewInstance,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -89,6 +91,14 @@ const WELCOME_FADE = [
 const WELCOME_SHADE = "rgba(13, 13, 13, 0.9)";
 
 const SHEET_GONE_MS = 500;
+
+const CARD_SHADE = [
+    [0, 0],
+    [0.45, 0.6],
+    [1, 0.9],
+] as const satisfies readonly [number, number][];
+
+const FRESH_ROOM = 48;
 
 export function HomeScreen() {
     const session = useSession();
@@ -610,8 +620,50 @@ function Events({ session }: { session: Session }) {
         return () => clearTimeout(timer);
     }, []);
     const still = useReduceMotion();
+    const insets = useSafeAreaInsets();
+    const [menuFor, setMenuFor] = useState<Event | null>(null);
 
     if (pulling && !events.loading) setPulling(false);
+
+    const [focused, setFocused] = useState(false);
+    useFocusEffect(
+        useCallback(() => {
+            setFocused(true);
+            return () => setFocused(false);
+        }, []),
+    );
+
+    // An event that arrives while the list is off screen, such as the one being made, is scrolled
+    // into view when the list comes back. One that arrives while it's on screen, from a refresh,
+    // leaves the scroll where the host put it. Setup saves a draft before it is finished, and the
+    // host can still discard it on the way back, so the list waits until the event is no longer a
+    // draft, and forgets it if it goes.
+    const scroll = useRef<ScrollViewInstance>(null);
+    const content = useRef<HostInstance>(null);
+    const freshCard = useRef<HostInstance>(null);
+    const [known, setKnown] = useState(list);
+    const [fresh, setFresh] = useState<string | null>(null);
+    if (list !== known) {
+        setKnown(list);
+        const added = known && list?.filter((e) => !known.some((k) => k.id === e.id));
+        const newest = added?.sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
+        if (newest && !focused) setFresh(newest.id);
+        else if (fresh && !list?.some((e) => e.id === fresh)) setFresh(null);
+    }
+    const freshReady = list?.some((e) => e.id === fresh && e.state !== "draft") ?? false;
+    // The status bar gets its shade once cards pass under it. At the top it stays clear, because
+    // the pull-to-refresh spinner draws there.
+    const [scrolled, setScrolled] = useState(false);
+    useEffect(() => {
+        if (!freshReady || !focused || !content.current || !freshCard.current) return;
+        freshCard.current.measureLayout(content.current, (_x, y) => {
+            scroll.current?.scrollTo({
+                y: Math.max(0, y - insets.top - FRESH_ROOM),
+                animated: !still,
+            });
+            setFresh(null);
+        });
+    }, [freshReady, focused, insets.top, still]);
 
     const now = serverNow();
     const groups = list ? grouped(list, now) : [];
@@ -643,15 +695,20 @@ function Events({ session }: { session: Session }) {
         );
     };
 
-    const actions = (event: Event): { label: string; run: () => void; destructive?: boolean }[] => {
+    const actions = (event: Event): MenuAction[] => {
+        if (event.state === "draft") {
+            return [
+                { label: t("create.deleteDraft"), run: () => remove(event), destructive: true },
+            ];
+        }
         const del = { label: t("home.menu.delete"), run: () => remove(event), destructive: true };
-        if (event.state === "draft") return [del];
         const url = joinLink(event.code);
         const title = event.settings.title;
         return [
-            { label: t("home.menu.showCode"), run: () => setInviting(event) },
+            { label: t("home.menu.showCode"), icon: icons.qr, run: () => setInviting(event) },
             {
                 label: t("home.menu.shareLink"),
+                icon: icons.share,
                 run: () => {
                     shareLink(
                         title,
@@ -663,6 +720,7 @@ function Events({ session }: { session: Session }) {
             },
             {
                 label: t("home.menu.manage"),
+                icon: icons.settings,
                 run: () =>
                     router.push({
                         pathname: "/e/[code]",
@@ -689,14 +747,9 @@ function Events({ session }: { session: Session }) {
             );
             return;
         }
-        Alert.alert(event.settings.title, undefined, [
-            ...items.map((i) => ({
-                text: i.label,
-                onPress: i.run,
-                ...(i.destructive ? { style: "destructive" as const } : {}),
-            })),
-            { text: t("common.cancel"), style: "cancel" as const },
-        ]);
+        // Android's alert holds three buttons at most and Back doesn't close it, so the menu is a
+        // sheet there.
+        setMenuFor(event);
     };
 
     return (
@@ -714,8 +767,12 @@ function Events({ session }: { session: Session }) {
                 }
             >
                 <ScrollView
+                    ref={scroll}
+                    innerViewRef={content}
                     style={styles.fill}
                     contentContainerStyle={{ flexGrow: 1, paddingBottom: 16 }}
+                    scrollEventThrottle={32}
+                    onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 0)}
                     refreshControl={
                         <RefreshControl
                             refreshing={pulling}
@@ -773,14 +830,19 @@ function Events({ session }: { session: Session }) {
                                             key={event.id}
                                             {...(still ? {} : { entering: FadeIn.duration(150) })}
                                         >
-                                            <EventCard
-                                                event={event}
-                                                group={group}
-                                                now={now}
-                                                onPress={() => open(event)}
-                                                onLongPress={() => showMenu(event)}
-                                                actions={actions(event)}
-                                            />
+                                            <View
+                                                ref={event.id === fresh ? freshCard : null}
+                                                collapsable={false}
+                                            >
+                                                <EventCard
+                                                    event={event}
+                                                    group={group}
+                                                    now={now}
+                                                    onPress={() => open(event)}
+                                                    onLongPress={() => showMenu(event)}
+                                                    actions={actions(event)}
+                                                />
+                                            </View>
                                         </Animated.View>
                                     ))}
                                 </View>
@@ -796,6 +858,32 @@ function Events({ session }: { session: Session }) {
                     </View>
                 </ScrollView>
             </Screen>
+            {scrolled ? (
+                <View style={[styles.statusShade, { height: insets.top }]} pointerEvents="none" />
+            ) : null}
+            <Sheet visible={menuFor !== null} onClose={() => setMenuFor(null)}>
+                {menuFor ? (
+                    <>
+                        <Text variant="heading" accessibilityRole="header">
+                            {menuFor.settings.title}
+                        </Text>
+                        <RowGroup>
+                            {actions(menuFor).map((action) => (
+                                <Row
+                                    key={action.label}
+                                    label={action.label}
+                                    {...(action.icon ? { icon: action.icon } : {})}
+                                    destructive={action.destructive === true}
+                                    onPress={() => {
+                                        setMenuFor(null);
+                                        action.run();
+                                    }}
+                                />
+                            ))}
+                        </RowGroup>
+                    </>
+                ) : null}
+            </Sheet>
             {inviting ? (
                 <InviteSheet
                     visible
@@ -856,13 +944,20 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
     );
 }
 
+interface MenuAction {
+    label: string;
+    icon?: PhosphorIcon;
+    run: () => void;
+    destructive?: boolean;
+}
+
 interface EventCardProps {
     event: Event;
     group: Group;
     now: Date;
     onPress: () => void;
     onLongPress: () => void;
-    actions: readonly { label: string; run: () => void }[];
+    actions: readonly MenuAction[];
 }
 
 function EventCard({ event, group, now, onPress, onLongPress, actions }: EventCardProps) {
@@ -888,8 +983,17 @@ function EventCard({ event, group, now, onPress, onLongPress, actions }: EventCa
                     contentFit="cover"
                     transition={200}
                 />
-            ) : (
-                <View style={[StyleSheet.absoluteFill, styles.cardBlank]}>
+            ) : null}
+            <View style={styles.chip}>
+                {live ? <View style={styles.liveDot} /> : null}
+                <Text variant="caption" weight="semibold">
+                    {chip}
+                </Text>
+            </View>
+            {/* Between the chip and the text, so a title that wraps at large sizes pushes it up
+                rather than covering it. */}
+            {event.coverUrl ? null : (
+                <View style={styles.cardBlank}>
                     <Icon
                         icon={occasionIcons[event.settings.occasion]}
                         size={56}
@@ -898,28 +1002,16 @@ function EventCard({ event, group, now, onPress, onLongPress, actions }: EventCa
                     />
                 </View>
             )}
-            <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-                <Defs>
-                    <LinearGradient id="card" x1="0" y1="0" x2="0" y2="1">
-                        <Stop offset={0.25} stopColor={color.night} stopOpacity={0} />
-                        <Stop offset={1} stopColor={color.night} stopOpacity={0.9} />
-                    </LinearGradient>
-                </Defs>
-                <Rect width="100%" height="100%" fill="url(#card)" />
-            </Svg>
-            <View style={styles.chip}>
-                {live ? <View style={styles.liveDot} /> : null}
-                <Text variant="caption" weight="semibold">
-                    {chip}
-                </Text>
-            </View>
-            <View style={styles.cardText}>
-                <Text variant="heading" numberOfLines={2}>
-                    {event.settings.title}
-                </Text>
-                <Text variant="small" tone="soft" style={{ marginTop: 4 }} numberOfLines={2}>
-                    {line}
-                </Text>
+            {/* The shade belongs to the text, so it grows with it at large text sizes. It sits
+                outside the padding, which would otherwise shrink the scrim's drawing. */}
+            <View>
+                <Scrim stops={CARD_SHADE} />
+                <View style={styles.cardText}>
+                    <Text variant="heading">{event.settings.title}</Text>
+                    <Text variant="small" tone="soft" style={{ marginTop: 4 }}>
+                        {line}
+                    </Text>
+                </View>
             </View>
         </Pressable>
     );
@@ -1248,19 +1340,19 @@ const styles = StyleSheet.create({
     groupLabel: { paddingHorizontal: 10, marginTop: space.s },
     empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: gutter },
     card: {
-        height: 240,
+        minHeight: 240,
         borderRadius: radius.card,
         overflow: "hidden",
         backgroundColor: color.surface,
-        justifyContent: "flex-end",
+        justifyContent: "space-between",
     },
     placeholder: { opacity: 0.6 },
-    cardBlank: { alignItems: "center", justifyContent: "center", paddingBottom: 60 },
-    cardText: { padding: 18 },
+    cardBlank: { flexGrow: 1, alignItems: "center", justifyContent: "center" },
+    cardText: { padding: 18, paddingTop: 48 },
+    statusShade: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.night },
     chip: {
-        position: "absolute",
-        top: 14,
-        left: 14,
+        alignSelf: "flex-start",
+        margin: 14,
         flexDirection: "row",
         alignItems: "center",
         gap: 6,

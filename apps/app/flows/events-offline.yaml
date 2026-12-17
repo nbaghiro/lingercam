@@ -1,0 +1,65 @@
+# The events list without the API. A refresh that fails keeps the list and says so under the
+# header; a launch that can't load says so with Try again, which loads the list once the API is
+# back. outage.js takes the API down through its development route (DEV_ROUTES=1), and the API is
+# brought back however the flow ends.
+appId: app.lingercam
+env:
+  METRO_PORT: ${METRO_PORT || "8173"}
+onFlowComplete:
+  - runScript:
+      file: outage.js
+      env: { SECONDS: "0" }
+---
+- runFlow: open.yaml
+- openLink: linger://dev/power
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Live now"
+    timeout: 30000
+
+# Pull to refresh with the API down: the list stays, with the line under the header.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "180" }
+- swipe:
+    start: 50%, 30%
+    end: 50%, 80%
+    duration: 600
+- extendedWaitUntil:
+    visible: "Couldn't refresh. Showing what was loaded earlier."
+    timeout: 30000
+- assertVisible: "Live now"
+- assertVisible: "Your.events"
+
+# A launch with the API still down has nothing to show, so it says the list couldn't load. The
+# outage starts again at its longest, so a slow relaunch can't outlast it.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "300" }
+- launchApp:
+    stopApp: true
+- openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Your events couldn't be loaded."
+    timeout: 120000
+- assertNotVisible: "Live now"
+
+# Try again loads the list once the API is back.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "0" }
+- tapOn: "Try again"
+- extendedWaitUntil:
+    visible: "Live now"
+    timeout: 30000
+- assertNotVisible: "Your events couldn't be loaded."
+- assertNotVisible: "Couldn't refresh. Showing what was loaded earlier."

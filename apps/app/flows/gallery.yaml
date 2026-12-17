@@ -9,7 +9,7 @@ appId: app.lingercam
     commands:
       - runFlow: signin.yaml
 - extendedWaitUntil:
-    visible: "Your events"
+    visible: "Your.events"
     timeout: 20000
 - openLink: linger://e/EMMADN
 - extendedWaitUntil:
