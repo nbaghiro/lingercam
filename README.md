@@ -48,12 +48,16 @@ Once it's installed, `pnpm --filter app start` and opening LingerCam on the simu
 ```sh
 pnpm check                    # format, lint, typecheck, core and API tests
 pnpm --filter api test        # API integration tests on linger_test and the linger-test bucket
-pnpm test:e2e                 # a whole event in Chromium; starts the API and web app if needed
+pnpm --filter api db:migrate
+pnpm --filter api seed:local
+pnpm exec playwright install chromium webkit
+E2E_SPLIT=1 pnpm test:e2e     # browser checks with a separate API and worker
 pnpm --filter app flows       # Maestro on the iOS simulator; needs the API, Metro and the dev build
 ```
 
-The API tests and the e2e run need the Docker services. The e2e run signs in a fresh host through
-Mailpit and deletes it at the end, so it leaves the demo data alone.
+Use the Docker services and the local `.env` from `.env.example`. Stop existing app, site and API processes for the split run so the suite owns the worker lifecycle. Browser specs use Mailpit sign-in and clean up their temporary hosts. Maestro uses the seeded demo account and disposable events.
+
+For a signed join site, set `APPLE_TEAM_ID` and `ANDROID_SHA256_FINGERPRINTS` (comma-separated, colon-delimited SHA-256 certificate hashes) in the build environment. Run `pnpm --filter app export:web` and then `pnpm --filter app check:links`. The release check rejects placeholder or missing identifiers in the exported files. Test links on signed devices before publishing.
 
 ### Demo data and QA
 
@@ -62,7 +66,7 @@ demo host" on the welcome screen. That button and the development purchase claim
 the API runs with `DEV_ROUTES=1`, which `pnpm --filter api dev` and `.env` both set.
 
 See [Demo accounts](.docs/demo-accounts.md) for the event codes, personas and relative times.
-Use `pnpm --filter api seed --quick` for the browser suite. Omit `--quick` for full-size galleries.
+Use `pnpm --filter api seed:local` for the browser suite. Omit `--quick` for full-size galleries.
 
 Deep links for QA:
 

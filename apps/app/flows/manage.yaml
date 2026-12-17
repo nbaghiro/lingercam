@@ -1,6 +1,3 @@
-# The demo host makes room at Game night (GAMENT, nine of ten guests) through the development
-# claim, moves the reveal later, limits who sees the photos, shows the code, ends the event and
-# deletes it. It changes the seed, so reseed before running it again.
 appId: app.lingercam
 ---
 - runFlow: open.yaml
@@ -12,9 +9,12 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "Your events"
     timeout: 20000
-- openLink: linger://e/GAMENT
+- runScript:
+    file: event.js
+    env: { STEP: manage }
+- openLink: linger://e/${output.code}
 - extendedWaitUntil:
-    visible: "Game night"
+    visible: "Game check"
     timeout: 20000
 
 # Make room
@@ -32,7 +32,7 @@ appId: app.lingercam
 
 # The invite sheet shows the code, Copy link and, for the host, Print table cards
 - tapOn: "Show code"
-- assertVisible: ".*Code G A M E N T.*"
+- assertVisible: ".*Code ${output.spaced}.*"
 - assertVisible: "Copy link"
 - assertVisible: "Share link"
 - assertVisible: "Print table cards"
@@ -67,7 +67,7 @@ appId: app.lingercam
 
 # Show code and copy link
 - tapOn: "Show code"
-- assertVisible: ".*Code G A M E N T.*"
+- assertVisible: ".*Code ${output.spaced}.*"
 - tapOn: "Back"
 - tapOn: "Copy link"
 - assertVisible: "Link copied"
@@ -87,11 +87,11 @@ appId: app.lingercam
 
 # Delete
 - tapOn: "Delete event"
-- assertVisible: "Delete Game night?"
+- assertVisible: "Delete Game check?"
 - tapOn:
     text: "Delete event"
     rightOf: "Cancel"
 - extendedWaitUntil:
     visible: "Your events"
     timeout: 15000
-- assertNotVisible: "Game night.*"
+- assertNotVisible: "Game check.*"

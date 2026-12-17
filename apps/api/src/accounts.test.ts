@@ -163,11 +163,18 @@ describe("email sign-in", () => {
         expect(ok.status).toBe(200);
         expect(ok.body.host?.email).toBe(email.toLowerCase());
         expect(ok.body.host?.name).toBe("Ines");
+        expect(ok.body.isNew).toBe(true);
         const token = String(ok.body.session);
         expect((await call("GET", "/v1/me", { token })).body.host?.name).toBe("Ines");
 
         const reused = await call("POST", "/v1/auth/email/verify", { json: { email, code } });
         expect(reused.body.code).toBe("code-expired");
+        await call("POST", "/v1/auth/email/start", { json: { email } });
+        const next = await codeFor(email.toLowerCase());
+        const returning = await call("POST", "/v1/auth/email/verify", {
+            json: { email, code: next },
+        });
+        expect(returning.body.isNew).toBe(false);
     });
 
     test("an expired code is refused, and a sixth guess reads as locked", async () => {

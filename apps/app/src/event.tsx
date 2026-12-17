@@ -42,6 +42,7 @@ import {
     saveAllLine,
     saveWholeGallery,
     showRoll,
+    isHiddenPerson,
     stopSaving,
     useFreshGallery,
     useGallery,
@@ -773,7 +774,9 @@ function MomentOver({
     const highlights = useLoad(`highlights:moment:${code}`, () =>
         api.guest.highlights(code, "moment"),
     );
-    const cards = highlights.data?.items ?? fallback.slice(0, 3);
+    const cards = (highlights.data?.items ?? fallback.slice(0, 3)).filter(
+        (item) => !isHiddenPerson(code, item.photographer.id),
+    );
     return (
         <Moment
             items={cards}

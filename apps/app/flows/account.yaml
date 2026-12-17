@@ -3,7 +3,7 @@ appId: app.lingercam
 - runFlow: open.yaml
 - runFlow:
     when:
-      visible: "Your events"
+      visible: "Your events|No events yet"
     commands:
       - tapOn: "Settings"
       - scrollUntilVisible:
@@ -29,11 +29,13 @@ appId: app.lingercam
 - tapOn: "Sign-in code"
 - inputText: ${output.code}
 - extendedWaitUntil: { visible: "What should guests call you?", timeout: 20000 }
+- eraseText: 40
 - inputText: "Rowan"
 - tapOn: "Save name"
 - assertVisible: "No events yet"
 - tapOn: "Settings"
 - assertVisible: "Name, Rowan"
+- assertVisible: ".*${output.email}.*"
 - scrollUntilVisible:
     element: "Sign out"
 - tapOn: "Sign out"
@@ -47,8 +49,32 @@ appId: app.lingercam
     env: { EMAIL: "${output.email}" }
 - inputText: ${output.code}
 - extendedWaitUntil: { visible: "No events yet", timeout: 20000 }
+- tapOn: "Create an event"
+- tapOn: "Party"
+- tapOn: "Continue"
+- assertVisible: "What's it called?"
+- inputText: "Account check"
+- pressKey: Enter
+- tapOn: "Continue"
+- assertVisible: "How should it work?"
+- tapOn: "Continue"
+- assertVisible: "Pick a look"
+- runFlow: open.yaml
+- extendedWaitUntil:
+    visible: "Account check, Draft.*"
+    timeout: 20000
+- tapOn: "Account check, Draft.*"
+- extendedWaitUntil: { visible: "How many guests?", timeout: 20000 }
+- tapOn: "Up to 10 guests.*"
+- tapOn: "Start my film"
+- extendedWaitUntil: { visible: "Your film is ready", timeout: 20000 }
+- assertVisible: ".*Scan to join.*"
+- takeScreenshot: native-host-invite
+- tapOn: "Done"
+- extendedWaitUntil: { visible: "Account check, (Coming up|Live).*", timeout: 20000 }
 - tapOn: "Settings"
 - assertVisible: "Name, Rowan"
+- assertVisible: ".*${output.email}.*"
 - scrollUntilVisible:
     element: "Delete account"
 - tapOn: "Delete account"

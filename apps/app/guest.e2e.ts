@@ -1,5 +1,15 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { call, eventsForFile, API, mail, startWorker, stopWorker } from "./testing";
+import {
+    call,
+    eventsForFile,
+    API,
+    mail,
+    mailCount,
+    shoot,
+    startWorker,
+    stopWorker,
+} from "./testing";
 const makeEvent = eventsForFile();
 const MINUTE = 60_000;
 function device(): string {
@@ -229,12 +239,18 @@ test.describe("the join sheet", () => {
             revealMode: "at-end",
         });
         const email = `transfer-${crypto.randomUUID()}@example.com`;
-        const original = await joinByApi(event.code, "Mia");
-        await call("POST", `/v1/e/${event.code}/email`, { device: original, body: { email } });
+        const original = device();
+        const jpeg = await readFile("brand/photos/b-cake.jpg");
         await stopWorker();
         try {
-            const deadline = Date.now() + 6500;
-            await new Promise((resolve) => setTimeout(resolve, deadline - Date.now()));
+            await shoot(event.code, original, "Mia", 1, jpeg);
+            await call("POST", `/v1/e/${event.code}/email`, { device: original, body: { email } });
+            const pending = await call("GET", `/v1/e/${event.code}/gallery`, { device: original });
+            expect(pending.kind).not.toBe("photos");
+            expect(JSON.stringify(pending)).not.toContain("X-Amz");
+            const current = await call("GET", `/v1/events/${event.id}`, { token: event.token });
+            const { settings } = current.event as { settings: { endsAt: string } };
+            await expect.poll(() => Date.now()).toBeGreaterThan(Date.parse(settings.endsAt));
             expect(
                 (await call("GET", `/v1/events/${event.id}`, { token: event.token })).event,
             ).toMatchObject({ state: "live" });
@@ -246,6 +262,15 @@ test.describe("the join sheet", () => {
         const page = await browser.newPage();
         await page.goto(link.pathname + link.search);
         await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        const see = page.getByRole("button", { name: "See every moment" });
+        const photo = page.getByLabel("Photo by Mia").first();
+        await see.click();
+        await expect(see).toHaveCount(0);
+        await expect(photo).toBeVisible();
+        await page.reload();
+        await expect(photo).toBeVisible();
+        await expect(see).toHaveCount(0);
+        expect(await mailCount(email, /the photos are ready$/)).toBe(1);
         const old = await fetch(`${API}/v1/e/${event.code}/me`, {
             headers: { "x-device": original },
         });

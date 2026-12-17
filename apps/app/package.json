@@ -8,7 +8,8 @@
         "web": "expo start --web --port 8173",
         "ios": "expo run:ios --port 8173",
         "android": "expo run:android --port 8173",
-        "export:web": "expo export --platform web",
+        "export:web": "expo export --platform web && node links.mjs",
+        "check:links": "node links.mjs --release",
         "flows": "maestro test flows",
         "typecheck": "tsc"
     },
@@ -46,6 +47,7 @@
         "expo-status-bar": "catalog:",
         "expo-system-ui": "catalog:",
         "expo-web-browser": "catalog:",
+        "fflate": "0.8.2",
         "intl-messageformat": "catalog:",
         "phosphor-react-native": "3.0.6",
         "react": "catalog:",

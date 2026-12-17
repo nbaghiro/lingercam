@@ -82,8 +82,6 @@ import { useShots } from "@/uploads";
 
 const WELCOME_PHOTO = require("../../../brand/photos/w-hero.jpg");
 
-const EMAIL_SIGN_IN_KEY = "emailSignIn";
-
 const WELCOME_FADE = [
     [0, 0],
     [1, 0.9],
@@ -91,8 +89,6 @@ const WELCOME_FADE = [
 const WELCOME_SHADE = "rgba(13, 13, 13, 0.9)";
 
 const SHEET_GONE_MS = 500;
-
-const NEW_ACCOUNT_MS = 10 * 60_000;
 
 export function HomeScreen() {
     const session = useSession();
@@ -270,10 +266,9 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
 
     const submit = async (value: string) => {
         if (!sentTo || value.length !== 6) return;
-        storage.set(EMAIL_SIGN_IN_KEY, "1");
+
         const session = await verify.run(sentTo, value);
         if (!session) {
-            storage.remove(EMAIL_SIGN_IN_KEY);
             setCode("");
             return;
         }
@@ -604,13 +599,11 @@ function Events({ session }: { session: Session }) {
     const [pulling, setPulling] = useState(false);
     const [inviting, setInviting] = useState<Event | null>(null);
     const [naming, setNaming] = useState(
-        () =>
-            storage.getString(EMAIL_SIGN_IN_KEY) === "1" &&
-            Date.now() - Date.parse(session.host.createdAt) < NEW_ACCOUNT_MS,
+        () => storage.getString("nameNewHost") === session.host.id,
     );
     const [settled, setSettled] = useState(false);
     useEffect(() => {
-        storage.remove(EMAIL_SIGN_IN_KEY);
+        storage.remove("nameNewHost");
         const timer = setTimeout(() => setSettled(true), SHEET_GONE_MS);
         return () => clearTimeout(timer);
     }, []);

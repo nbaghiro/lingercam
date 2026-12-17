@@ -308,6 +308,7 @@ const en = {
     "event.toReveal": "To reveal",
     "event.recap": "Watch the recap",
     "event.downloading": "Saving {done, number} of {total, number}",
+    "event.zipped": "{count, plural, one {# photo downloaded} other {# photos downloaded}}",
     "event.downloaded": "{count, plural, one {# photo saved} other {# photos saved}} to Photos",
     "event.roll": "{name}'s roll",
     "event.everyone": "Show everyone",

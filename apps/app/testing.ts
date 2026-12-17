@@ -34,12 +34,46 @@ export async function call(
     return text ? (JSON.parse(text) as Json) : {};
 }
 
+export async function shoot(
+    code: string,
+    device: string,
+    name: string,
+    shots: number,
+    jpeg: Uint8Array,
+) {
+    await call("POST", `/v1/e/${code}/join`, { device, body: { name, device } });
+    for (let i = 0; i < shots; i++) {
+        const reserved = await call("POST", `/v1/e/${code}/shots`, {
+            device,
+            body: {
+                takenAt: new Date().toISOString(),
+                clientId: crypto.randomUUID(),
+            },
+        });
+        const put = await fetch(String(reserved.uploadUrl), {
+            method: "PUT",
+            headers: { "content-type": "image/jpeg" },
+            body: jpeg as Uint8Array<ArrayBuffer>,
+        });
+        if (!put.ok) throw new Error(`Upload failed with ${put.status}`);
+        await call("POST", `/v1/shots/${String(reserved.shotId)}/confirm`, { device });
+    }
+}
+
+async function messages(to: string) {
+    const query = encodeURIComponent(`to:"${to}"`);
+    const res = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
+    const data = (await res.json()) as { messages?: { ID: string; Subject: string }[] };
+    return data.messages ?? [];
+}
+
+export async function mailCount(to: string, subject: RegExp) {
+    return (await messages(to)).filter((m) => subject.test(m.Subject)).length;
+}
+
 export async function mail(to: string, subject: RegExp): Promise<string> {
     for (let i = 0; i < 60; i++) {
-        const query = encodeURIComponent(`to:"${to}"`);
-        const res = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
-        const data = (await res.json()) as { messages?: { ID: string; Subject: string }[] };
-        const found = data.messages?.find((m) => subject.test(m.Subject));
+        const found = (await messages(to)).find((m) => subject.test(m.Subject));
         if (found) {
             const message = await fetch(`${MAILPIT}/api/v1/message/${found.ID}`);
             const body = (await message.json()) as { Text: string; Subject: string };

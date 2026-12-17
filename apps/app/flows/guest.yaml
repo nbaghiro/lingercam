@@ -7,7 +7,7 @@ appId: app.lingercam
 # A guest, so the demo host from host.yaml signs out first.
 - runFlow:
     when:
-      visible: "Your events"
+      visible: "Your events|No events yet"
     commands:
       - tapOn: "Settings"
       - scrollUntilVisible:

@@ -95,9 +95,11 @@ linger/
 │   │   ├── modules/             the Live Activity native module
 │   │   ├── targets/             the Live Activity widget
 │   │   ├── flows/               Maestro flows for the iOS simulator
-│   │   ├── *.e2e.ts             Playwright tests against the web build
+│   │   ├── *.e2e.ts             Playwright journeys through the web app
+│   │   ├── testing.ts           local browser fixtures, Mailpit and worker lifecycle
+│   │   ├── links.mjs            configure and check exported association files
 │   │   ├── public/              index.html template, touch icon, .well-known for join.<domain>
-│   │   ├── assets/              icon, adaptive icon, splash, fonts, demo photos
+│   │   ├── assets/              icon, adaptive icon, splash and fonts
 │   │   ├── app.config.ts
 │   │   ├── eas.json
 │   │   ├── package.json
@@ -114,7 +116,7 @@ linger/
 │       │       ├── privacy.md
 │       │       ├── terms.md
 │       │       └── support.md
-│       ├── public/              photos, social image, favicon, mark
+│       ├── public/              generated public photos, social image, favicon, mark
 │       ├── astro.config.ts
 │       └── package.json
 │
@@ -129,7 +131,7 @@ linger/
 │       │   └── *.test.ts
 │       └── package.json
 │
-├── brand/                       the mark as SVG, the source for every icon and favicon
+├── brand/                       SVG mark and shared photos/ with credits
 ├── .env.example
 ├── .gitignore
 ├── CLAUDE.md

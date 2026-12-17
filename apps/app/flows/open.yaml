@@ -1,7 +1,3 @@
-# Opens the development build on the local Metro server. Shared by the other flows.
-# `maestro test -e METRO_PORT=8178` points it at another Metro. Maestro grants every permission
-# on launch. NOTIFICATIONS (allow or deny) is how Maestro answers the notification prompt, which
-# the simulator can't preset.
 appId: app.lingercam
 env:
   METRO_PORT: ${METRO_PORT || "8173"}
@@ -12,10 +8,15 @@ env:
     permissions:
       all: allow
       notifications: ${NOTIFICATIONS}
-- openLink: exp+linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}
+- openLink: exp+linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&disableAutoLaunch=1&disableFab=1
 - extendedWaitUntil:
-    visible: "This is the developer menu.*|Toggle performance monitor|Your events|Continue with email"
+    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your events|No events yet|Continue with email"
     timeout: 60000
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
 - runFlow:
     when:
       visible: "This is the developer menu.*"
@@ -29,5 +30,5 @@ env:
       - tapOn:
           id: "xmark"
 - extendedWaitUntil:
-    visible: "Your events|Continue with email"
+    visible: "Your events|No events yet|Continue with email"
     timeout: 60000

@@ -1,4 +1,5 @@
 import type { GalleryItem } from "@linger/core/shots";
+import { Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
@@ -362,9 +363,9 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
     stopping.delete(code);
     setSaveRun(code, { state: "saving", done: 0, total: read(code).first?.total ?? 0 });
 
-    let save: (url: string) => Promise<void>;
+    let saver: Awaited<ReturnType<typeof photoSaver>>;
     try {
-        save = await photoSaver(album);
+        saver = await photoSaver(album);
     } catch (error) {
         setSaveRun(
             code,
@@ -387,11 +388,20 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
         return;
     }
 
+    const finish = () => {
+        try {
+            saver.finish?.();
+            return true;
+        } catch {
+            setSaveRun(code, { state: "failed", code: "" });
+            return false;
+        }
+    };
     let saved = 0;
     for (let i = 0; i < items.length; i++) {
         if (stopping.has(code)) {
             stopping.delete(code);
-            setSaveRun(code, { state: "stopped", saved, total });
+            if (finish()) setSaveRun(code, { state: "stopped", saved, total });
             return;
         }
         let item = items[i];
@@ -409,7 +419,7 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
             }
         }
         try {
-            if (item && !isHiddenPerson(code, item.photographer.id)) await save(item.url);
+            if (item && !isHiddenPerson(code, item.photographer.id)) await saver.add(item.url);
             else continue;
             saved += 1;
         } catch {
@@ -418,6 +428,7 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
         setSaveRun(code, { state: "saving", done: i + 1, total });
     }
 
+    if (!finish()) return;
     const sizeNote = !(storage.getBoolean(SIZE_NOTED) ?? false);
     if (sizeNote && saved > 0) storage.set(SIZE_NOTED, true);
     setSaveRun(code, { state: "done", saved, total, sizeNote: sizeNote && saved > 0 });
@@ -447,7 +458,9 @@ export function saveAllLine(status: SaveAllStatus): string | null {
         case "done": {
             const result =
                 status.saved === status.total
-                    ? t("event.downloaded", { count: status.saved })
+                    ? t(Platform.OS === "web" ? "event.zipped" : "event.downloaded", {
+                          count: status.saved,
+                      })
                     : t("save.partial", {
                           saved: status.saved,
                           total: status.total,
@@ -456,7 +469,9 @@ export function saveAllLine(status: SaveAllStatus): string | null {
             return status.sizeNote ? `${result} ${t("save.size")}` : result;
         }
         case "stopped":
-            return t("event.downloaded", { count: status.saved });
+            return t(Platform.OS === "web" ? "event.zipped" : "event.downloaded", {
+                count: status.saved,
+            });
         case "denied":
             return t("save.denied");
         case "unavailable":

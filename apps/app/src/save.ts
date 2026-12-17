@@ -34,7 +34,13 @@ export function canSaveAll(): boolean {
     return true;
 }
 
-export async function photoSaver(album: string): Promise<(url: string) => Promise<void>> {
+export async function photoSaver(
+    album: string,
+): Promise<{ add: (url: string) => Promise<void>; finish?: () => void }> {
+    return { add: await albumWriter(album) };
+}
+
+async function albumWriter(album: string): Promise<(url: string) => Promise<void>> {
     const full = await requestPermissionsAsync(false).catch(() => null);
     if (!full?.granted) {
         const addOnly = await requestPermissionsAsync(true);

@@ -345,10 +345,12 @@ export const api = {
         start: (email: string) =>
             request("POST", "/v1/auth/email/start", { body: { email }, schema: Ok }),
         async verify(email: string, code: string): Promise<Session> {
-            const session = await request("POST", "/v1/auth/email/verify", {
+            const { isNew, ...session } = await request("POST", "/v1/auth/email/verify", {
                 body: { email, code },
-                schema: SessionResponse,
+                schema: SessionResponse.extend({ isNew: z.boolean().optional() }),
             });
+            if (isNew) storage.set("nameNewHost", session.host.id);
+            else storage.remove("nameNewHost");
             await saveSession(session);
             return session;
         },

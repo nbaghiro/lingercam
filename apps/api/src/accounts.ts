@@ -123,15 +123,19 @@ export async function requireHost(c: Context): Promise<Host> {
 }
 
 export async function findOrCreateHost(email: string, name?: string): Promise<Host> {
+    return (await registerHost(email, name)).host;
+}
+
+async function registerHost(email: string, name?: string) {
     const [created] = await db
         .insert(hosts)
         .values({ email, name: name ?? nameFromEmail(email) })
         .onConflictDoNothing({ target: hosts.email })
         .returning();
-    if (created) return created;
+    if (created) return { host: created, isNew: true };
     const [found] = await db.select().from(hosts).where(eq(hosts.email, email));
     if (!found) throw new Error(`Host ${email} vanished`);
-    return found;
+    return { host: found, isNew: false };
 }
 
 const Email = z.string().trim().toLowerCase().pipe(z.email());
@@ -211,8 +215,8 @@ accounts.post("/v1/auth/email/verify", async (c) => {
         throw new ApiError(400, "wrong-code", "That code doesn't match. Check the email again.");
     }
     await db.delete(emailCodes).where(eq(emailCodes.email, input.email));
-    const host = await findOrCreateHost(input.email, input.name);
-    return c.json({ session: await createSession(host.id), host: hostJson(host) });
+    const { host, isNew } = await registerHost(input.email, input.name);
+    return c.json({ session: await createSession(host.id), host: hostJson(host), isNew });
 });
 
 accounts.post("/v1/auth/demo", async (c) => {
