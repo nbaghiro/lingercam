@@ -37,13 +37,14 @@ jobs:
         run: |
           cp -R apps/api/drizzle "$RUNNER_TEMP/previous"
           jq 'del(.entries[-1])' apps/api/drizzle/meta/_journal.json > "$RUNNER_TEMP/previous/meta/_journal.json"
-          pnpm --filter api exec node --env-file=../../.env --input-type=module <<'NODE'
+          cd apps/api
+          node --env-file=../../.env --input-type=module <<'NODE'
           import { migrate } from "drizzle-orm/postgres-js/migrator";
           import { db, sql } from "./src/db.ts";
           await migrate(db,{migrationsFolder:process.env.RUNNER_TEMP+"/previous"});
           await sql.end();
           NODE
-          pnpm --filter api db:migrate
+          node --env-file=../../.env src/db.ts
       - run: pnpm --filter api seed:local
       - run: pnpm --filter app export:web
       - run: pnpm test:export
