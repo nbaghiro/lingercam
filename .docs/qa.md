@@ -8,6 +8,7 @@ Each item says what to do and what should happen. Mark anything that doesn't mat
 
 ## Before you start
 
+- Node 26 is on the path (`nvm use` reads `.nvmrc`); the site won't start on an older Node.
 - Docker services are up (`docker compose ps` shows linger-pg, linger-s3 and linger-mail healthy).
 - The API runs with `pnpm --filter api dev` (8171), Metro with `pnpm --filter app start` (8173) and
   the site with `pnpm --filter site dev` (8170).
@@ -16,6 +17,9 @@ Each item says what to do and what should happen. Mark anything that doesn't mat
 - Mailpit is open at http://localhost:8176 for sign-in codes.
 - For a second guest, use the web app at http://localhost:8173 in a private window, or a second
   simulator if one is free.
+- On the Android emulator, forward the ports first, so the app reaches the API, Metro, storage,
+  the site and Mailpit: `for p in 8170 8171 8173 8174 8176; do adb reverse tcp:$p tcp:$p; done`.
+  The first link opened in Chrome shows its welcome screen once; choose "Use without an account".
 
 Useful commands, with `<udid>` the iPhone 17 Pro simulator:
 
@@ -43,8 +47,10 @@ Sign-in and account
 - [ ] A wrong code shows an error; after 5 wrong tries the code stops working.
 - [ ] Sign out from Settings, then sign in with email as demo@lingercam.app and the code 000000
       (development only): it's Alex Morgan, and no email arrives in Mailpit.
-- [ ] Settings shows "Signed in as demo@lingercam.app", the support, privacy and terms links (they
-      open the site on 8170) and the version.
+- [ ] Settings shows "Signed in as demo@lingercam.app", the name, notifications, the support,
+      privacy and terms links (they open the site's pages on 8170, not a 404) and the version.
+- [ ] With two photos still uploading (stop the API, take two), Sign out warns "2 photos are still
+      uploading. Sign out anyway?". On Android, Back closes the question.
 
 Events list
 
@@ -157,8 +163,15 @@ Use Chrome or Safari, ideally at phone width in the device toolbar.
 Do this last, with an email account rather than the demo host.
 
 - [ ] Sign in with a new email, create a free event, take a photo as a guest on it.
-- [ ] Settings, "Delete account", "Delete everything": the app returns to the welcome screen.
-- [ ] The event's join link now shows "There's no event with that code."
+- [ ] Settings, "Delete account": the question names "your 1 event and every photo in it" and says
+      payments aren't refunded. "Delete everything" returns to the welcome screen.
+- [ ] The guest's camera and join sheet, reloaded, say "This event isn't available any more." with
+      no shot count or last photo; a browser that never joined gets "There's no event with that
+      code".
+- [ ] Nothing is left under `events/<id>/` in the bucket once the remove-files job has run.
+- [ ] By email: follow `.docs/support.md` for a test account (export, then delete), with the
+      emails in Mailpit. The purchase record stays with no account or event. An address that only
+      joined as a guest gets its places listed by `support delete`, for `remove-guest`.
 
 ## Native pass, 2026-11-02
 

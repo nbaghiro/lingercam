@@ -5,6 +5,7 @@ flows:
   - uploads.yaml
   - gallery.yaml
   - notify.yaml
+  - delete-account.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -15,4 +16,5 @@ executionOrder:
     - uploads
     - gallery
     - notify
+    - delete-account
     - manage

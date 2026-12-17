@@ -9,12 +9,12 @@ import {
     tier as tierById,
     type Product,
 } from "@linger/core/pricing";
-import { and, eq, isNull, like } from "drizzle-orm";
+import { and, eq, isNull, like, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import Stripe from "stripe";
 import { z } from "zod";
 import { requireHost, type Host } from "./accounts.ts";
-import { db, events, purchases } from "./db.ts";
+import { boss, db, events, hosts, purchases } from "./db.ts";
 import { hostEventJson, ownedEvent, type EventRow } from "./events.ts";
 import { ApiError, body, devRoutes, errorDetail, log } from "./http.ts";
 
@@ -26,6 +26,28 @@ const stripeKey = process.env.STRIPE_SECRET_KEY || null;
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || null;
 const joinUrl = process.env.JOIN_URL ?? "http://localhost:8173";
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
+
+export const PURCHASE_YEARS = 7;
+
+export async function deleteOldPurchases(): Promise<number> {
+    const gone = await db
+        .delete(purchases)
+        .where(
+            and(
+                isNull(purchases.hostId),
+                lt(purchases.createdAt, sql`now() - make_interval(years => ${PURCHASE_YEARS})`),
+            ),
+        )
+        .returning({ id: purchases.id });
+    return gone.length;
+}
+
+export async function startBillingWorkers(): Promise<void> {
+    await boss.work("expire-purchases", async () => {
+        await deleteOldPurchases();
+    });
+    await boss.schedule("expire-purchases", "43 4 * * *");
+}
 
 const OVER_STATES = new Set(["revealed", "archived"]);
 
@@ -124,6 +146,42 @@ async function markRefunded(
         .returning({ id: purchases.id, eventId: purchases.eventId });
     for (const r of rows)
         log("warn", "purchase refunded", { purchaseId: r.id, eventId: r.eventId });
+}
+
+/** Whether a store transaction is already on file, applied or refunded. */
+export async function isRecorded(store: Store, transactionId: string): Promise<boolean> {
+    const [row] = await db
+        .select({ id: purchases.id })
+        .from(purchases)
+        .where(and(eq(purchases.store, store), eq(purchases.transactionId, transactionId)));
+    return row !== undefined;
+}
+
+/**
+ * Records a payment given back because the event couldn't take it. The account or the event may
+ * be deleted by then, so the record links only to what still exists.
+ */
+export async function recordRefund(input: {
+    hostId: string;
+    eventId: string;
+    productId: string;
+    store: Store;
+    transactionId: string;
+}): Promise<void> {
+    const [host] = await db.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, input.hostId));
+    const [event] = await db
+        .select({ id: events.id })
+        .from(events)
+        .where(eq(events.id, input.eventId));
+    await db
+        .insert(purchases)
+        .values({
+            ...input,
+            hostId: host?.id ?? null,
+            eventId: event?.id ?? null,
+            refundedAt: new Date(),
+        })
+        .onConflictDoNothing();
 }
 
 function sameSecret(given: string | undefined, expected: string): boolean {
@@ -336,13 +394,16 @@ billing.post("/v1/billing/webhooks/stripe", async (c) => {
         if (meta.hostId && meta.eventId && session.payment_status === "paid") {
             const unapplied: string[] = [];
             for (const productId of (meta.products ?? "").split(",").filter(Boolean)) {
+                const transactionId = `${intent}:${productId}`;
+                // A retry after the event was deleted must not refund what was already applied.
+                if (await isRecorded("stripe", transactionId)) continue;
                 try {
                     await applyPurchase({
                         hostId: meta.hostId,
                         eventId: meta.eventId,
                         productId,
                         store: "stripe",
-                        transactionId: `${intent}:${productId}`,
+                        transactionId,
                     });
                 } catch (error) {
                     if (!(error instanceof ApiError)) throw error;
@@ -363,20 +424,15 @@ billing.post("/v1/billing/webhooks/stripe", async (c) => {
                     { idempotencyKey: `refund:${session.id}:${unapplied.join(",")}` },
                 );
                 for (const id of unapplied) {
-                    await db
-                        .insert(purchases)
-                        .values({
-                            hostId: meta.hostId,
-                            eventId: meta.eventId,
-                            productId: id,
-                            store: "stripe",
-                            transactionId: `${intent}:${id}`,
-                            refundedAt: new Date(),
-                        })
-                        .onConflictDoNothing()
-                        .catch((error: unknown) =>
-                            log("warn", "refund not recorded", { error: errorDetail(error) }),
-                        );
+                    await recordRefund({
+                        hostId: meta.hostId,
+                        eventId: meta.eventId,
+                        productId: id,
+                        store: "stripe",
+                        transactionId: `${intent}:${id}`,
+                    }).catch((error: unknown) =>
+                        log("warn", "refund not recorded", { error: errorDetail(error) }),
+                    );
                 }
             }
         }

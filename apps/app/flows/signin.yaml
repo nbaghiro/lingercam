@@ -1,13 +1,16 @@
 appId: app.lingercam
 ---
 - tapOn: "Continue with email"
+# The sheet rises with the keyboard, so a tap before it settles can land on a key.
+- waitForAnimationToEnd
 - tapOn: "you@example.com"
 - waitForAnimationToEnd
 - eraseText: 40
 - inputText: demo@lingercam.app
 - assertVisible: "demo@lingercam.app"
 - tapOn: "Send code"
-- extendedWaitUntil: { visible: "Check your email", timeout: 20000 }
+# Android joins a title's last two words with a no-break space, so titles match with a dot there.
+- extendedWaitUntil: { visible: "Check your.email", timeout: 20000 }
 - inputText: "000000"
 - extendedWaitUntil:
     visible: "Your events"

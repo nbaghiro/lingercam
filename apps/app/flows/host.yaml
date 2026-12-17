@@ -34,12 +34,12 @@ onFlowComplete:
     element: "Emma & Daniel's Wedding day, Revealed.*photos.*"
 
 - tapOn: "New event"
-- assertVisible: "What are we capturing?"
+- assertVisible: "What are we.capturing\\?"
 - tapOn: "Party"
 - tapOn: "Close"
 - assertVisible: "Discard this event?"
 - tapOn: "Keep editing"
-- assertVisible: "What are we capturing?"
+- assertVisible: "What are we.capturing\\?"
 - tapOn: "Close"
 - tapOn: "Discard"
 - extendedWaitUntil:
@@ -49,32 +49,43 @@ onFlowComplete:
 - tapOn: "New event"
 - tapOn: "Party"
 - tapOn: "Continue"
-- assertVisible: "What's it called?"
+- assertVisible: "What's it.called\\?"
 - tapOn: "Continue"
 - assertVisible: "Give it a name to continue."
 - evalScript: ${output.title = "Maestro " + Date.now()}
 - inputText: ${output.title}
 - pressKey: Enter
 - assertVisible: "Starts, .*"
+# iOS picks in a sheet with Done; Android opens the system's dialogs, which close with OK.
 - tapOn: "Starts, .*"
-- tapOn: "Done"
+- tapOn: "Done|OK"
 - tapOn: "Continue"
-- assertVisible: "How should it work?"
+- assertVisible: "How should it.work\\?"
 - tapOn: "Pick a time"
-- tapOn: "Done"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Done"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "OK"
+      - tapOn: "OK"
 - assertVisible:
     text: "Pick a time"
     selected: true
 - assertVisible: "Everyone sees the photos .*"
 - tapOn: "Continue"
-- assertVisible: "Pick a look"
+- assertVisible: "Pick a.look"
 - tapOn: "Warm '98.*"
 - tapOn: "Continue"
-- assertVisible: "How many guests?"
+- assertVisible: "How many.guests\\?"
 - tapOn: "Up to 10 guests.*"
 - tapOn: "Start my film"
 - extendedWaitUntil:
-    visible: "Your film is ready"
+    visible: "Your film is.ready"
     timeout: 20000
 - assertVisible: ".*Scan to join.*"
 - assertVisible: "Print table cards"
@@ -91,17 +102,17 @@ onFlowComplete:
     element: "Tofino, the long weekend, Draft.*"
 - tapOn: "Tofino, the long weekend, Draft.*"
 - extendedWaitUntil:
-    visible: "How many guests?"
+    visible: "How many.guests\\?"
     timeout: 10000
 - tapOn: "Back"
-- assertVisible: "Pick a look"
+- assertVisible: "Pick a.look"
 - tapOn: "Back"
-- assertVisible: "How should it work?"
+- assertVisible: "How should it.work\\?"
 - tapOn: "Back"
-- assertVisible: "What's it called?"
+- assertVisible: "What's it.called\\?"
 - assertVisible: "Tofino, the long weekend"
 - tapOn: "Back"
-- assertVisible: "What are we capturing?"
+- assertVisible: "What are we.capturing\\?"
 - tapOn: "Close"
 - extendedWaitUntil:
     visible: "New event"
@@ -114,7 +125,7 @@ onFlowComplete:
     timeout: 60000
 - tapOn: "Settings"
 - tapOn: "Name, Alex Morgan"
-- assertVisible: "What should guests call you?"
+- assertVisible: "What should guests call.you\\?"
 - eraseText: 20
 - inputText: "Alex M"
 - tapOn: "Save name"

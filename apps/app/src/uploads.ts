@@ -422,7 +422,12 @@ function retryNow(): void {
     resumeUploads();
 }
 
-onForgetEvents((codes) => {
+onForgetEvents((codes, keepPhotos) => {
+    if (keepPhotos) {
+        for (const code of codes) storage.remove(leftKey(code));
+        notify();
+        return;
+    }
     for (const upload of queue.filter((u) => codes.includes(u.code))) remove(upload);
     for (const code of codes) {
         drainedAt.delete(code);
@@ -431,6 +436,7 @@ onForgetEvents((codes) => {
         storage.remove(keptKey(code));
         storage.remove(unreadableKey(code));
     }
+    notify();
 });
 
 AppState.addEventListener("change", (state) => {

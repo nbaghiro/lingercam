@@ -1,0 +1,83 @@
+# A new host with one event deletes their account from Settings. The confirm names the event and
+# says payments aren't refunded, the app returns to Welcome, and the event's join link finds
+# nothing. Each run signs in a new address through Mailpit, so it changes no seeded data.
+# Titles match with a dot between their last two words, where Android puts a no-break space.
+appId: app.lingercam
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Your events"
+    commands:
+      - tapOn: "Settings"
+      - scrollUntilVisible:
+          element: "Sign out"
+      - tapOn: "Sign out"
+- evalScript: ${output.email = 'leaving-' + Date.now() + '@example.com'}
+
+# A new account, through the email code and the name sheet.
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 20000
+- tapOn: "Continue with email"
+- waitForAnimationToEnd
+- tapOn: "you@example.com"
+- inputText: ${output.email}
+- tapOn: "Send code"
+- extendedWaitUntil:
+    visible: "Check your.email"
+    timeout: 20000
+- runScript:
+    file: screens/signin.js
+    env: { EMAIL: "${output.email}" }
+- inputText: ${output.code}
+- extendedWaitUntil:
+    visible: "What should guests call.you\\?"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Your name"
+- eraseText: 40
+- inputText: "Robin Vale"
+- tapOn: "Save name"
+
+# One free event.
+- extendedWaitUntil:
+    visible: "Create an event"
+    timeout: 20000
+- tapOn: "Create an event"
+- tapOn: "Party"
+- tapOn: "Continue"
+- inputText: "Leaving soon"
+- pressKey: Enter
+- tapOn: "Continue"
+- tapOn: "Continue"
+- tapOn: "Continue"
+- tapOn: "Up to 10 guests.*"
+- tapOn: "Start my film"
+- extendedWaitUntil:
+    visible: "Your film is.ready"
+    timeout: 20000
+- copyTextFrom: "Leaving soon\\. .*Code .*"
+- evalScript: ${output.code = maestro.copiedText.match(/Code ((\w ){5}\w)/)[1].replace(/ /g, '')}
+- tapOn: "Done"
+
+# Deleting the account.
+- extendedWaitUntil:
+    visible: "New event"
+    timeout: 10000
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Delete account"
+- tapOn: "Delete account"
+- assertVisible: "Delete your account\\?"
+- assertVisible: "This deletes your account, your 1 event and every photo in it\\. .*Payments aren't refunded\\."
+- tapOn: "Delete everything"
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 20000
+
+# The event's join link finds nothing.
+- openLink: linger://j/${output.code}
+- extendedWaitUntil:
+    visible: "There's no event with that.code"
+    timeout: 20000

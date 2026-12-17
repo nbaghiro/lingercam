@@ -177,10 +177,12 @@ export function EventScreen() {
         reloadAll();
     });
 
+    const [canGoBack, setCanGoBack] = useState(false);
     useFocusEffect(
         useCallback(() => {
             refreshGallery(code).catch(() => null);
-        }, [code]),
+            setCanGoBack(router.canGoBack());
+        }, [code, router]),
     );
     useOnForeground(() => {
         reloadAll();
@@ -487,7 +489,7 @@ export function EventScreen() {
                 icon={icons.back}
                 variant="glass"
                 onPress={goHome}
-                accessibilityLabel={router.canGoBack() ? t("common.back") : t("event.backToEvents")}
+                accessibilityLabel={canGoBack ? t("common.back") : t("event.backToEvents")}
                 style={[styles.back, { top: insets.top + 8 }]}
             />
             {rightAway && photos && !shooting && items.length > 0 ? (

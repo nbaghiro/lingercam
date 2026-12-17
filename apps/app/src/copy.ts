@@ -93,7 +93,7 @@ const en = {
     "settings.delete": "Delete account",
     "settings.deleteTitle": "Delete your account?",
     "settings.deleteBody":
-        "This deletes your account, every event you created and all of their photos, for you and for your guests. It can't be undone.",
+        "This deletes your account, every event you created and all of their photos, for you and for your guests. Payments aren't refunded. It can't be undone.",
     "settings.deleteBodyEmpty": "This deletes your account. It can't be undone.",
     "settings.deleteConfirm": "Delete everything",
     "settings.deleteFailed": "Your account couldn't be deleted. Please try again.",
@@ -106,7 +106,7 @@ const en = {
         "{count, plural, one {# photo is still uploading. Sign out anyway?} other {# photos are still uploading. Sign out anyway?}}",
     "settings.signOutPurchase": "A purchase is still being applied. Sign out anyway?",
     "settings.deleteBodyEvents":
-        "This deletes your account, {count, plural, one {your # event} other {your # events}} and every photo in them. Live events end for every guest. Payments aren't refunded.",
+        "This deletes your account, {count, plural, one {your # event and every photo in it} other {your # events and every photo in them}}. Live events end for every guest. Payments aren't refunded.",
     "settings.signOutTitle": "Sign out?",
 
     "occasion.wedding": "Wedding",

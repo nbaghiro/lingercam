@@ -11,8 +11,9 @@ contracts is in [`.docs/plan.md`](.docs/plan.md).
 
 ## Running it locally
 
-You need Node 26, pnpm 10 and Docker. The iOS app also needs Xcode and an iOS simulator, and the
-native flows need [Maestro](https://maestro.mobile.dev).
+You need Node 26 (`nvm use` reads it from `.nvmrc`; the site won't start on an older Node), pnpm 10
+and Docker. The iOS app also needs Xcode and an iOS simulator, and the native flows need
+[Maestro](https://maestro.mobile.dev).
 
 ```sh
 pnpm install
@@ -96,7 +97,13 @@ Nothing needs a key locally. These parts behave differently from production:
 - Reveal pushes are skipped unless `EXPO_ACCESS_TOKEN` is set; the app schedules a local
   notification for the reveal.
 - Signed photo URLs point at `localhost:8174`, which the iOS simulator and the browser can reach.
-  An Android emulator or a physical device can't.
+  An Android emulator, or an Android phone on USB, reaches it, the API, Metro, the site and Mailpit
+  once each port is forwarded. A phone on Wi-Fi can't.
+
+    ```sh
+    for p in 8170 8171 8173 8174 8176; do adb reverse tcp:$p tcp:$p; done
+    ```
+
 - The Live Activity works on the simulator, but the API doesn't send Live Activity pushes, so it
   updates only while the app is used and goes stale at the reveal.
 

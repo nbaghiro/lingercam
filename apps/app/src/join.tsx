@@ -32,7 +32,7 @@ import { formatWhen, momentsFromPeople, problem, revealWhen, t } from "@/copy";
 import { LegalLine } from "@/home";
 import { CodeEntry } from "@/joined";
 import { MissingScreen } from "@/missing";
-import { eventMarks, isGone, isRevealed, useEventClock } from "@/shutter";
+import { eventMarks, isGone, isRevealed, useEventClock, useForgetGone } from "@/shutter";
 import {
     Button,
     Field,
@@ -108,6 +108,7 @@ export function JoinScreen() {
     const event = summary.data;
     const now = useEventClock(eventMarks(event));
     const gone = isGone(event, summary.error);
+    useForgetGone(code, gone);
     const member = event !== undefined && event.viewer.role !== "none";
     const phase = event ? shootingPhase(event, now) : null;
     const revealed = event !== undefined && isRevealed(event, now) && phase === "closed";
@@ -354,10 +355,7 @@ export function JoinScreen() {
                 />
             ) : null}
             <View style={[StyleSheet.absoluteFill, styles.dim]} />
-            <KeyboardAvoidingView
-                style={styles.fill}
-                behavior={Platform.OS === "ios" ? "padding" : undefined}
-            >
+            <KeyboardAvoidingView style={styles.fill} behavior="padding">
                 <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom - 24, 10) }]}>
                     <Animated.View
                         {...(reduceMotion ? {} : { layout: LinearTransition.duration(220) })}

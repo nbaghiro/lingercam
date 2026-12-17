@@ -177,16 +177,16 @@ export const pushTokens = pgTable(
     (t) => [index("push_tokens_device_idx").on(t.device)],
 );
 
+/**
+ * Store and Stripe payments. A record outlives its account and its event, with those links
+ * cleared, for tax and chargebacks; `deleteOldPurchases` removes it PURCHASE_YEARS later.
+ */
 export const purchases = pgTable(
     "purchases",
     {
         id: uuid("id").primaryKey().defaultRandom(),
-        hostId: uuid("host_id")
-            .notNull()
-            .references(() => hosts.id, { onDelete: "cascade" }),
-        eventId: uuid("event_id")
-            .notNull()
-            .references(() => events.id, { onDelete: "cascade" }),
+        hostId: uuid("host_id").references(() => hosts.id, { onDelete: "set null" }),
+        eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
         productId: text("product_id").notNull(),
         store: text("store").$type<"app-store" | "play-store" | "stripe" | "dev">().notNull(),
         transactionId: text("transaction_id").notNull(),
@@ -233,6 +233,7 @@ export const QUEUES = [
     "remove-files",
     "release-reservations",
     "expire-sessions",
+    "expire-purchases",
     "push-receipts",
 ] as const;
 

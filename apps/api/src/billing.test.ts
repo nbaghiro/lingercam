@@ -1,7 +1,13 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { applyPurchase } from "./billing.ts";
-import { db, events, purchases, startQueue, stopQueue } from "./db.ts";
+import {
+    applyPurchase,
+    deleteOldPurchases,
+    isRecorded,
+    PURCHASE_YEARS,
+    recordRefund,
+} from "./billing.ts";
+import { db, events, hosts, purchases, startQueue, stopQueue } from "./db.ts";
 import { call, join, newEvent, newHost } from "./testing.ts";
 
 beforeAll(startQueue);
@@ -223,5 +229,78 @@ describe("the RevenueCat webhook", () => {
         const rows = await db.select().from(purchases).where(eq(purchases.eventId, event.id));
         const refunded = rows.filter((r) => r.refundedAt !== null).map((r) => r.transactionId);
         expect(refunded).toEqual(["2000000123"]);
+    });
+});
+
+describe("purchase records", () => {
+    test("a deleted account's records go once they are older than the years kept", async () => {
+        const YEAR_MS = 365.25 * 86_400_000;
+        const bought = async (): Promise<{ id: string; hostId: string }> => {
+            const { token, hostId } = await newHost();
+            const event = await newEvent(token);
+            await call("POST", "/v1/billing/dev-claim", {
+                token,
+                json: { eventId: event.id, productId: "linger.tier.30" },
+            });
+            const [row] = await db.select().from(purchases).where(eq(purchases.hostId, hostId));
+            return { id: row?.id ?? "", hostId };
+        };
+        const age = (id: string, years: number) =>
+            db
+                .update(purchases)
+                .set({ createdAt: new Date(Date.now() - years * YEAR_MS) })
+                .where(eq(purchases.id, id));
+        const kept = (id: string) => db.select().from(purchases).where(eq(purchases.id, id));
+
+        const expired = await bought();
+        const recent = await bought();
+        const stillHost = await bought();
+        await db.delete(hosts).where(eq(hosts.id, expired.hostId));
+        await db.delete(hosts).where(eq(hosts.id, recent.hostId));
+        await age(expired.id, PURCHASE_YEARS + 0.1);
+        await age(recent.id, PURCHASE_YEARS - 0.1);
+        await age(stillHost.id, PURCHASE_YEARS + 1);
+
+        expect(await deleteOldPurchases()).toBeGreaterThanOrEqual(1);
+        expect(await kept(expired.id)).toEqual([]);
+        expect(await kept(recent.id)).toHaveLength(1);
+        expect(await kept(stillHost.id)).toHaveLength(1);
+    });
+
+    test("a payment given back after the account is deleted is still recorded", async () => {
+        const { token, hostId } = await newHost();
+        const event = await newEvent(token);
+        await db.delete(hosts).where(eq(hosts.id, hostId));
+        const transactionId = `pi_gone_${Date.now()}:linger.tier.30`;
+        await recordRefund({
+            hostId,
+            eventId: event.id,
+            productId: "linger.tier.30",
+            store: "stripe",
+            transactionId,
+        });
+        const rows = await db
+            .select()
+            .from(purchases)
+            .where(eq(purchases.transactionId, transactionId));
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ hostId: null, eventId: null });
+        expect(rows[0]?.refundedAt).toBeInstanceOf(Date);
+    });
+
+    test("a purchase stays on file after its event is deleted, so a retry isn't refunded", async () => {
+        const { token, hostId } = await newHost();
+        const event = await newEvent(token);
+        const transactionId = `pi_kept_${Date.now()}:linger.tier.30`;
+        await applyPurchase({
+            hostId,
+            eventId: event.id,
+            productId: "linger.tier.30",
+            store: "stripe",
+            transactionId,
+        });
+        await db.delete(events).where(eq(events.id, event.id));
+        expect(await isRecorded("stripe", transactionId)).toBe(true);
+        expect(await isRecorded("stripe", `pi_new_${Date.now()}:linger.tier.30`)).toBe(false);
     });
 });

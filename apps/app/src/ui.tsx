@@ -810,10 +810,7 @@ export function Screen({ children, scroll = false, footer, padded = true, style 
         : { paddingTop: 0 };
     const bottom = Math.max(insets.bottom, 12) + 10;
     return (
-        <KeyboardAvoidingView
-            style={styles.screen}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
+        <KeyboardAvoidingView style={styles.screen} behavior="padding">
             {scroll ? (
                 <ScrollView
                     style={{ flex: 1 }}
@@ -956,7 +953,7 @@ function ModalSheet({ visible, onClose, children }: SheetProps) {
             {visible ? (
                 <KeyboardAvoidingView
                     style={{ flex: 1, justifyContent: "flex-end" }}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
+                    behavior="padding"
                 >
                     <Animated.View
                         entering={FadeIn.duration(200)}
@@ -1187,10 +1184,15 @@ export function confirm(title: string, body: string, action: string, onConfirm: 
         setConfirm({ title, body, action, onConfirm });
         return;
     }
-    Alert.alert(title, body, [
-        { text: t("common.cancel"), style: "cancel" },
-        { text: action, style: "destructive", onPress: onConfirm },
-    ]);
+    Alert.alert(
+        title,
+        body,
+        [
+            { text: t("common.cancel"), style: "cancel" },
+            { text: action, style: "destructive", onPress: onConfirm },
+        ],
+        { cancelable: true },
+    );
 }
 
 export function ConfirmHost() {

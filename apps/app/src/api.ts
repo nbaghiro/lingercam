@@ -33,7 +33,7 @@ export function calendarLink(code: string): string {
 }
 
 export function siteLink(path: "privacy" | "terms" | "support" | "delete-account"): string {
-    return `${SITE_URL}/${path}`;
+    return `${SITE_URL}/${path}/`;
 }
 
 export const Host = z.object({
@@ -512,18 +512,29 @@ export function signedUrlExpiry(url: string): number | null {
     return Date.UTC(y ?? 0, (mo ?? 1) - 1, d ?? 1, h ?? 0, mi ?? 0, s ?? 0) + seconds * 1000;
 }
 
-const forgetters = new Set<(codes: readonly string[]) => void>();
+type Forget = (codes: readonly string[], keepPhotos: boolean) => void;
 
-export function onForgetEvents(forget: (codes: readonly string[]) => void): () => void {
+const forgetters = new Set<Forget>();
+
+export function onForgetEvents(forget: Forget): () => void {
     forgetters.add(forget);
     return () => forgetters.delete(forget);
 }
 
-async function forgetEvents(codes: readonly string[]): Promise<void> {
+/**
+ * For a guest whose host deleted the event: drops what this device kept for it, except the
+ * summary, so the camera and the join sheet can still say the event is gone, and photos still
+ * waiting to send, which the upload queue settles with the server.
+ */
+export async function forgetGoneEvent(code: string): Promise<void> {
+    await forgetEvents([code], true);
+}
+
+async function forgetEvents(codes: readonly string[], gone = false): Promise<void> {
     for (const code of codes) {
         storage.remove(`moment:${code}`);
         storage.remove(`reminder:${code}`);
-        forgetCached(`summary:${code}`);
+        if (!gone) forgetCached(`summary:${code}`);
         forgetCached(`me:${code}`);
         forgetCached(`people:${code}`);
         forgetCached(`highlights:moment:${code}`);
@@ -533,7 +544,7 @@ async function forgetEvents(codes: readonly string[]): Promise<void> {
             );
         }
     }
-    for (const forget of forgetters) forget(codes);
+    for (const forget of forgetters) forget(codes, gone);
 }
 
 const FRESH_MS = 30_000;

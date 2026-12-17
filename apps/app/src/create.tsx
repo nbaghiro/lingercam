@@ -444,6 +444,7 @@ function Create() {
                     },
                 },
             ],
+            { cancelable: true },
         );
     });
 

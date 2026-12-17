@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { boss, db, events, hosts, pushTokens } from "./db.ts";
+import { boss, db, emailCodes, events, hosts, pushTokens } from "./db.ts";
 import type { EventRow } from "./events.ts";
 import { notifyQuietly } from "./notify.ts";
 import { cancelReveal } from "./reveal.ts";
@@ -33,7 +33,11 @@ export async function deleteHost(hostId: string, device: string | null = null): 
     const owned = await db.select().from(events).where(eq(events.hostId, hostId));
     for (const event of owned) await deleteEvent(event);
     if (device) await db.delete(pushTokens).where(eq(pushTokens.device, device));
-    await db.delete(hosts).where(eq(hosts.id, hostId));
+    const [gone] = await db
+        .delete(hosts)
+        .where(eq(hosts.id, hostId))
+        .returning({ email: hosts.email });
+    if (gone) await db.delete(emailCodes).where(eq(emailCodes.email, gone.email));
     return owned.map((event) => event.code);
 }
 

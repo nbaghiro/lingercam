@@ -52,12 +52,18 @@ IRS SS-4 and is the one used for the D-U-N-S number and Apple enrollment.
    Whether that holds for free events and across jurisdictions.
 10. **Retention.** How long purchase records are kept after an account is deleted (D5), for tax
     and chargebacks, and how long database backups keep deleted data (Neon keeps a 7-day restore
-    window).
+    window). Built for now, 2026-12-17: records stay without the account or the event until 7
+    years after the payment, then a daily job deletes them, and the privacy policy says so.
+    Whether 7 years is right, and whether a stripped record still counts as personal data.
 11. **Licence to photos.** The terms take a licence to store, process and show photos to the
     event. Whether it should also cover the link-preview cover and the recap, and what happens to
     a guest's photos that others have already saved.
 12. **EU Digital Services Act.** App Store Connect will ask for trader status. Whether the
     company is a trader under the DSA, and the contact details that then appear on the listing.
+13. **Answering requests.** Added 2026-12-17: the privacy policy promises an answer to access,
+    correction, export, deletion and objection requests within 30 days, and support checks a
+    request by writing to the address it's about (`.docs/support.md`). Whether 30 days and that
+    check are enough in each region the app ships to.
 
 ## Not changed
 
