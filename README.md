@@ -46,20 +46,26 @@ Once it's installed, `pnpm --filter app start` and opening LingerCam on the simu
 ### Checks
 
 ```sh
-pnpm check                    # format, lint, typecheck, core and API tests
+pnpm static                   # policy probes, Expo routes, formatting, lint and strict types
+pnpm check                    # static checks plus core and API tests
 pnpm --filter api test        # API integration tests on linger_test and the linger-test bucket
 pnpm --filter api db:migrate
 pnpm --filter api seed:local
 pnpm exec playwright install chromium webkit
+pnpm --filter app export:web && pnpm test:export  # production join build and rewrites
 E2E_SPLIT=1 pnpm test:e2e     # browser checks with a separate API and worker
 pnpm --filter app flows       # Maestro on the iOS simulator; needs the API, Metro and the dev build
 ```
 
+The pre-commit hook rejects partial staging and runs `pnpm check`. Run `pnpm install` to install the hook. Main requires an up-to-date pull request and a successful `check` job. Keep all source files in a checked project. Inline lint configuration, TypeScript suppression directives and focused or skipped tests fail the checks.
+
 Use the Docker services and the local `.env` from `.env.example`. Stop existing app, site and API processes for the split run so the suite owns the worker lifecycle. Browser specs use Mailpit sign-in and clean up their temporary hosts. Maestro uses the seeded demo account and disposable events.
+
+For a release, run the Native builds workflow for the iOS simulator and Android debug builds. With exclusive use of a booted test simulator, the dev client installed, and the local services seeded, run `E2E_IOS_DEVICE=<simulator-udid> pnpm test:ios` on macOS. This serializes the Maestro suite and the connected QR test, including picker cancellation across backgrounding. It resets the test app and changes its permissions. Keep physical device, push, signed link and store checks on the release checklist.
 
 To check the iOS invitation in two real browser sessions, run the API and Metro with the local defaults, install the iOS dev client on a test simulator and run `E2E_IOS_DEVICE=<simulator-udid> pnpm test:e2e --project=chromium -g "iOS invite"` on macOS. This runs the account flow, decodes its QR with Core Image, checks the guest count on the host screen and verifies the link stops working after account deletion. Run it separately from other Maestro flows.
 
-For a signed join site, set `APPLE_TEAM_ID` and `ANDROID_SHA256_FINGERPRINTS` (comma-separated, colon-delimited SHA-256 certificate hashes) in the build environment. Run `pnpm --filter app export:web` and then `pnpm --filter app check:links`. The release check rejects placeholder or missing identifiers in the exported files. Test links on signed devices before publishing.
+Render checks the exported association files before publishing the join site. Set `APPLE_TEAM_ID` and `ANDROID_SHA256_FINGERPRINTS` (comma-separated, colon-delimited SHA-256 certificate hashes) in the build environment. Run `pnpm --filter app export:web` and then `pnpm --filter app check:links`. The release check rejects placeholder or missing identifiers in the exported files. Test links on signed devices before publishing.
 
 ### Demo data and QA
 

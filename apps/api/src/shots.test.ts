@@ -1,3 +1,4 @@
+import { field } from "./testing.ts";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
@@ -48,7 +49,7 @@ describe("reserving shots", () => {
         );
         const ok = replies.filter((r) => r.status === 201);
         expect(ok).toHaveLength(5);
-        expect(replies.filter((r) => String(r.body.code) === "no-shots-left")).toHaveLength(15);
+        expect(replies.filter((r) => r.body.code === "no-shots-left")).toHaveLength(15);
         const rows = await db.select().from(shots).where(eq(shots.guestId, guest.guestId));
         expect(rows).toHaveLength(5);
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
@@ -74,21 +75,21 @@ describe("reserving shots", () => {
             await db
                 .update(shots)
                 .set({ reservedAt: stale })
-                .where(eq(shots.id, String(r.body.shotId)));
+                .where(eq(shots.id, field(r, "shotId")));
         }
-        expect(await upload(String(reserved[0]?.body.uploadUrl), await samplePhoto())).toBe(200);
+        expect(await upload(field(reserved[0], "uploadUrl"), await samplePhoto())).toBe(200);
         expect(await releaseExpired()).toBeGreaterThanOrEqual(1);
 
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
         expect(me.body.shotsLeft).toBe(1);
         const again = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
         expect(again.status).toBe(201);
-        const late = await call("POST", `/v1/shots/${String(reserved[0]?.body.shotId)}/confirm`, {
+        const late = await call("POST", `/v1/shots/${field(reserved[0], "shotId")}/confirm`, {
             device: guest.device,
         });
         expect(late.status).toBe(200);
         expect(late.body.shot?.state).not.toBe("reserved");
-        const lost = await call("POST", `/v1/shots/${String(reserved[1]?.body.shotId)}/confirm`, {
+        const lost = await call("POST", `/v1/shots/${field(reserved[1], "shotId")}/confirm`, {
             device: guest.device,
         });
         expect(lost.body.code).toBe("reservation-expired");
@@ -100,11 +101,11 @@ describe("reserving shots", () => {
         const a = await join(event.code, "A");
         const b = await join(event.code, "B");
         const r = await call("POST", `/v1/e/${event.code}/shots`, { device: a.device });
-        const id = String(r.body.shotId);
+        const id = field(r, "shotId");
         expect(
             (await call("POST", `/v1/shots/${id}/confirm`, { device: a.device })).body.code,
         ).toBe("not-uploaded");
-        expect(await upload(String(r.body.uploadUrl), await samplePhoto())).toBe(200);
+        expect(await upload(field(r, "uploadUrl"), await samplePhoto())).toBe(200);
         expect((await call("POST", `/v1/shots/${id}/confirm`, { device: b.device })).status).toBe(
             404,
         );
@@ -156,8 +157,8 @@ describe("reserving shots", () => {
                 json: { takenAt },
             });
             expect(reserved.status).toBe(201);
-            expect(await upload(String(reserved.body.uploadUrl), await samplePhoto())).toBe(200);
-            const id = String(reserved.body.shotId);
+            expect(await upload(field(reserved, "uploadUrl"), await samplePhoto())).toBe(200);
+            const id = field(reserved, "shotId");
             const confirmed = await call("POST", `/v1/shots/${id}/confirm`, {
                 device: guest.device,
             });
@@ -179,7 +180,7 @@ describe("reserving shots", () => {
             ),
         );
         expect(replies.map((r) => r.status)).toEqual([201, 201, 201, 201]);
-        expect(new Set(replies.map((r) => String(r.body.shotId))).size).toBe(1);
+        expect(new Set(replies.map((r) => field(r, "shotId"))).size).toBe(1);
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
         expect(me.body.shotsLeft).toBe(4);
         const other = await call("POST", `/v1/e/${event.code}/shots`, {
@@ -194,9 +195,9 @@ describe("reserving shots", () => {
         const event = await newEvent(token, { live: true });
         const guest = await join(event.code);
         const r = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
-        const id = String(r.body.shotId);
+        const id = field(r, "shotId");
         const huge = Buffer.alloc(15 * 1024 * 1024 + 1, 1);
-        expect(await upload(String(r.body.uploadUrl), huge)).toBe(200);
+        expect(await upload(field(r, "uploadUrl"), huge)).toBe(200);
         const confirmed = await call("POST", `/v1/shots/${id}/confirm`, { device: guest.device });
         expect(confirmed.status).toBe(413);
         expect(await exists(keys.shot(event.id, id, "original"))).toBe(false);
@@ -209,8 +210,8 @@ describe("developing failures", () => {
         const event = await newEvent(token, { live: true, settings: { shotsPerGuest: 5 } });
         const guest = await join(event.code);
         const r = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
-        const id = String(r.body.shotId);
-        expect(await upload(String(r.body.uploadUrl), Buffer.from("not a jpeg at all"))).toBe(200);
+        const id = field(r, "shotId");
+        expect(await upload(field(r, "uploadUrl"), Buffer.from("not a jpeg at all"))).toBe(200);
         await call("POST", `/v1/shots/${id}/confirm`, { device: guest.device });
         expect((await developShot(id))?.state).toBe("failed");
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });

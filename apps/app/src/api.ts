@@ -379,10 +379,9 @@ export const api = {
             return host;
         },
         async delete(): Promise<true> {
-            const codes = await request("GET", "/v1/events", { schema: EventsEnvelope })
-                .then((events) => events.map((event) => event.code))
-                .catch(() => []);
-            await request("DELETE", "/v1/me", { schema: Ok });
+            const { codes } = await request("DELETE", "/v1/me?include=codes", {
+                schema: z.object({ codes: z.array(z.string()) }),
+            });
             await forgetEvents(codes);
             await saveSession(null);
             return true;

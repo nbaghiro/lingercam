@@ -1,0 +1,21 @@
+{
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "types": ["node"],
+        "allowJs": true,
+        "checkJs": true
+    },
+    "include": [
+        "playwright.config.ts",
+        "apps/site/*.e2e.ts",
+        "scripts/*.ts",
+        "scripts/*.mjs",
+        "apps/app/*.mjs",
+        "apps/app/metro.config.js",
+        "apps/app/targets/**/*.js",
+        "apps/app/flows/**/*.js",
+        "apps/app/flows/**/*.d.ts",
+        "eslint.config.js"
+    ]
+}

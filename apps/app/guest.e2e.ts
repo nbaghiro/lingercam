@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -251,7 +252,7 @@ test.describe("the join sheet", () => {
     test("the worker catches up a missed reveal and the email transfers access once", async ({
         browser,
     }) => {
-        test.skip(!process.env.E2E_SPLIT, "Requires the dedicated worker");
+        if (!process.env.E2E_SPLIT) throw new Error("Run the browser suite with E2E_SPLIT=1");
         const event = await makeEvent({
             title: "After hours",
             endsIn: 6_000,
@@ -277,7 +278,9 @@ test.describe("the join sheet", () => {
             startWorker();
         }
         const message = await mail(email, /the photos are ready$/);
-        const link = new URL(message.match(/https?:\/\/\S+\?restore=[A-Za-z0-9_-]+/)![0]);
+        const match = message.match(/https?:\/\/\S+\?restore=[A-Za-z0-9_-]+/);
+        assert(match);
+        const link = new URL(match[0]);
         const page = await browser.newPage();
         await page.goto(link.pathname + link.search);
         await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));

@@ -131,12 +131,20 @@ function sameSecret(given: string | undefined, expected: string): boolean {
     return timingSafeEqual(digest(given ?? ""), digest(expected));
 }
 
-interface RevenueCatTransaction {
-    id?: string;
-    store_transaction_id?: string;
-    store?: string;
-}
-
+const Purchases = z.object({
+    subscriber: z.object({
+        non_subscriptions: z.record(
+            z.string(),
+            z.array(
+                z.object({
+                    id: z.string().optional(),
+                    store_transaction_id: z.string().nullish(),
+                    store: z.string().optional(),
+                }),
+            ),
+        ),
+    }),
+});
 async function verifyWithRevenueCat(
     host: Host,
     productId: string,
@@ -146,14 +154,12 @@ async function verifyWithRevenueCat(
         `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(host.id)}`,
         { headers: { Authorization: `Bearer ${revenueCatKey}` } },
     );
-    if (!res.ok) {
+    const parsed = res.ok ? Purchases.safeParse(await res.json().catch(() => null)) : null;
+    if (!parsed?.success) {
         log("error", "revenuecat lookup failed", { status: res.status });
         throw new ApiError(502, "store-unavailable", "We couldn't reach the store. Try again.");
     }
-    const data = (await res.json()) as {
-        subscriber?: { non_subscriptions?: Record<string, RevenueCatTransaction[]> };
-    };
-    const found = (data.subscriber?.non_subscriptions?.[productId] ?? []).find(
+    const found = parsed.data.subscriber.non_subscriptions[productId]?.find(
         (t) => t.store_transaction_id === transactionId || t.id === transactionId,
     );
     if (!found) throw new ApiError(402, "not-purchased", "We couldn't find that purchase.");

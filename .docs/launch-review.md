@@ -386,6 +386,8 @@ unconfirmed.
 
 ## Change log
 
+- 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
+
 - 2026-12-17. F7 implemented. Added Vancouver clock regression cases for both historical DST and the permanent offset. Store, device and signing checks still require release evidence.
 
 - 2026-11-04: written from the three code reviews in `.docs/review/`; blockers re-checked against

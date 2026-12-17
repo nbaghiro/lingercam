@@ -446,3 +446,5 @@ const styles = StyleSheet.create({
     pair: { flexDirection: "row", gap: space.s },
     hiddenQr: { position: "absolute", top: 0, left: 0, opacity: 0 },
 });
+
+declare const require: MetroAsset;

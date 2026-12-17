@@ -167,7 +167,7 @@ export function lockedSettings(
     if (patch.visibility === "everyone" && current.visibility === "host-only") lock("visibility");
     if (patch.revealMode !== undefined || patch.revealAt !== undefined) {
         const changes = Object.entries(patch).filter(([, value]) => value !== undefined);
-        const merged = { ...current, ...Object.fromEntries(changes) } as EventSettings;
+        const merged = { ...current, ...Object.fromEntries(changes) };
         const later =
             merged.revealMode === "right-away"
                 ? current.revealMode === "right-away"

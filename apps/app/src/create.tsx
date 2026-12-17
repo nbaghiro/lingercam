@@ -278,7 +278,7 @@ function changesFrom(event: Event, draft: Draft): EventSettingsPatch {
         if (key === "shotsPerGuest" && event.unlimitedShots && draft.shots === UNLIMITED) continue;
         if (wanted[key] !== event.settings[key]) patch[key] = wanted[key];
     }
-    return patch as EventSettingsPatch;
+    return patch;
 }
 
 function whenPhrase(draft: Draft): string {
@@ -1600,3 +1600,5 @@ const styles = StyleSheet.create({
     },
     zoneList: { maxHeight: 360 },
 });
+
+declare const require: MetroAsset;

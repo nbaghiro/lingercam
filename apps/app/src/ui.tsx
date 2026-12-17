@@ -722,8 +722,9 @@ function sliderPosition(stops: SliderProps["stops"], value: number): number {
     const segments = stops.length - 1;
     if (segments <= 0) return 0;
     for (let i = 0; i < segments; i++) {
-        const a = stops[i]!.value;
-        const b = stops[i + 1]!.value;
+        const a = stops[i]?.value;
+        const b = stops[i + 1]?.value;
+        if (a === undefined || b === undefined) throw new RangeError("Missing slider stop");
         if (value <= b) return (i + Math.max(0, (value - a) / (b - a))) / segments;
     }
     return 1;
@@ -1575,3 +1576,5 @@ const styles = StyleSheet.create({
         textShadowRadius: 10,
     },
 });
+
+declare const require: MetroAsset;

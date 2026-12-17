@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -15,17 +20,35 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: pnpm static
+      - name: Check migration history and schema drift
+        run: |
+          pnpm --filter api exec drizzle-kit check
+          pnpm --filter api db:generate
+          test -z "$(git status --porcelain -- apps/api/drizzle)"
       - name: Start local services
         run: |
           docker compose up -d --wait postgres storage mailpit
           docker compose run --rm storage-init
-      - run: cp .env.example .env
-      - run: node -p "process.versions"
-      - run: pnpm check
+      - run: pnpm test
       - run: pnpm exec playwright install --with-deps chromium webkit
-      - run: pnpm --filter api db:migrate
+      - name: Upgrade from the preceding migration
+        run: |
+          cp -R apps/api/drizzle "$RUNNER_TEMP/previous"
+          jq 'del(.entries[-1])' apps/api/drizzle/meta/_journal.json > "$RUNNER_TEMP/previous/meta/_journal.json"
+          pnpm --filter api exec node --env-file=../../.env --input-type=module <<'NODE'
+          import { migrate } from "drizzle-orm/postgres-js/migrator";
+          import { db, sql } from "./src/db.ts";
+          await migrate(db,{migrationsFolder:process.env.RUNNER_TEMP+"/previous"});
+          await sql.end();
+          NODE
+          pnpm --filter api db:migrate
       - run: pnpm --filter api seed:local
       - run: pnpm --filter app export:web
+      - run: pnpm test:export
+      - name: Bundle both native platforms
+        run: pnpm --filter app exec expo export --platform ios --platform android --output-dir "$RUNNER_TEMP/native"
       - run: pnpm test:e2e
         env:
           E2E_SPLIT: "1"

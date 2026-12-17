@@ -51,7 +51,7 @@ test.describe("site", () => {
             ["#reveal", "/reveal/"],
             ["#pricing", "/pricing/"],
             ["#faq", "/questions/"],
-        ]) {
+        ] as const) {
             await expect(page.locator(`${section} a.more`)).toHaveAttribute("href", path);
         }
         await expect(page.locator("#faq details")).toHaveCount(7);
@@ -143,7 +143,9 @@ test.describe("join domain", () => {
     });
 
     test("a shared code link carries the event's preview tags", async ({ request }) => {
-        const res = await request.get(`${API}/v1/e/${SEEDED_CODE}/page`);
+        const res = await request.get(
+            process.env.E2E_EXPORT ? `${JOIN}/${SEEDED_CODE}` : `${API}/v1/e/${SEEDED_CODE}/page`,
+        );
         expect(res.ok()).toBe(true);
         const html = await res.text();
         expect(html).toMatch(

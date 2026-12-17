@@ -1,5 +1,5 @@
 import { shootingPhase, type GalleryItem } from "@linger/core/shots";
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -262,7 +262,8 @@ export function EventScreen() {
     }
 
     useEffect(() => {
-        if (gallery.error?.code === "not-joined") router.replace(`/j/${code}` as Href);
+        if (gallery.error?.code === "not-joined")
+            router.replace({ pathname: "/j/[code]", params: { code } });
     }, [code, gallery.error, router]);
 
     const remind = useEffectEvent(() => {
@@ -282,7 +283,7 @@ export function EventScreen() {
 
     const goHome = () => {
         if (router.canGoBack()) router.back();
-        else router.replace("/" as Href);
+        else router.replace("/");
     };
 
     if (!event || gone) {
@@ -294,7 +295,7 @@ export function EventScreen() {
                         <Button
                             label={t("event.backToEvents")}
                             variant="dark"
-                            onPress={() => router.replace("/" as Href)}
+                            onPress={() => router.replace("/")}
                         />
                     </View>
                 ) : summary.error ? (
@@ -432,14 +433,14 @@ export function EventScreen() {
         ? {
               icon: icons.camera,
               label: t("event.openCamera"),
-              run: () => router.push(`/e/${code}/camera` as Href),
+              run: () => router.push({ pathname: "/e/[code]/camera", params: { code } }),
               show: false,
           }
         : photos && items.length > 0
           ? {
                 icon: icons.play,
                 label: t("event.recap"),
-                run: () => router.push(`/e/${code}/recap` as Href),
+                run: () => router.push({ pathname: "/e/[code]/recap", params: { code } }),
                 show: true,
             }
           : null;
@@ -709,7 +710,7 @@ export function EventScreen() {
                                 fade={fadeNew}
                                 onPress={() =>
                                     router.push(
-                                        `/e/${code}/${row.item.id}${roll ? `?guest=${roll.id}` : ""}` as Href,
+                                        `/e/${code}/${row.item.id}${roll ? `?guest=${roll.id}` : ""}`,
                                     )
                                 }
                             />

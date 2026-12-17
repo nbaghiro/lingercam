@@ -1,7 +1,7 @@
 import { JOIN_ALPHABET, JOIN_CODE_LENGTH, normalizeJoinCode } from "@linger/core/events";
 import { shootingPhase } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { useRouter, type Href } from "expo-router";
+import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 
@@ -38,7 +38,7 @@ export function JoinedEvents({ onOpen }: JoinedEventsProps) {
 
     const open = (code: string) => {
         if (onOpen) onOpen(code);
-        else router.push(`/e/${code}` as Href);
+        else router.push({ pathname: "/e/[code]", params: { code } });
     };
 
     return (

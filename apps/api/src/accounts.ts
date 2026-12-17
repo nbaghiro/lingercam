@@ -273,7 +273,8 @@ accounts.patch("/v1/me", async (c) => {
 
 accounts.delete("/v1/me", async (c) => {
     const host = await requireHost(c);
-    await deleteHost(host.id, deviceOf(c));
+    const codes = await deleteHost(host.id, deviceOf(c));
     log("info", "host deleted", { hostId: host.id });
+    if (c.req.query("include") === "codes") return c.json({ codes });
     return c.body(null, 204);
 });

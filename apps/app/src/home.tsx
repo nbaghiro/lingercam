@@ -3,7 +3,7 @@ import { shootingPhase } from "@linger/core/shots";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
-import { useFocusEffect, useRouter, type Href } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -143,7 +143,9 @@ function Welcome() {
                         {t("welcome.body")}
                     </Text>
                     {showSignedOut ? <Notice>{problem("signed-out")}</Notice> : null}
-                    <JoinedEvents onOpen={(code) => router.push(`/e/${code}` as Href)} />
+                    <JoinedEvents
+                        onOpen={(code) => router.push({ pathname: "/e/[code]", params: { code } })}
+                    />
                     <Button
                         label={t("welcome.email")}
                         icon={icons.email}
@@ -173,7 +175,7 @@ function Welcome() {
                 <CodeEntry
                     onSubmit={(code) => {
                         setEnteringCode(false);
-                        router.push(`/j/${code}` as Href);
+                        router.push({ pathname: "/j/[code]", params: { code } });
                     }}
                 />
             </Sheet>
@@ -315,7 +317,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         returnKeyType="send"
                         autoFocus
                         onSubmitEditing={() => {
-                            send(false);
+                            send(false).catch(showFailure);
                         }}
                         accessibilityLabel={t("signIn.emailPlaceholder")}
                     />
@@ -324,7 +326,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         label={t("signIn.send")}
                         loading={start.busy}
                         onPress={() => {
-                            send(false);
+                            send(false).catch(showFailure);
                         }}
                     />
                 </>
@@ -341,7 +343,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         onChangeText={(text) => {
                             const digits = text.replace(/\D/g, "").slice(0, 6);
                             setCode(digits);
-                            if (digits.length === 6) submit(digits);
+                            if (digits.length === 6) submit(digits).catch(showFailure);
                         }}
                         placeholder={t("signIn.codePlaceholder")}
                         keyboardType="number-pad"
@@ -373,7 +375,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         loading={verify.busy}
                         disabled={code.length !== 6}
                         onPress={() => {
-                            submit(code);
+                            submit(code).catch(showFailure);
                         }}
                     />
                     <View style={styles.sheetLinks}>
@@ -385,7 +387,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                             }
                             disabled={waitSeconds > 0 || start.busy}
                             onPress={() => {
-                                send(true);
+                                send(true).catch(showFailure);
                             }}
                         />
                         <TextLink
@@ -480,7 +482,7 @@ function NameSheet({
                 maxLength={40}
                 autoFocus
                 onSubmitEditing={() => {
-                    save();
+                    save().catch(showFailure);
                 }}
                 accessibilityLabel={t("settings.name")}
             />
@@ -490,7 +492,7 @@ function NameSheet({
                 loading={rename.busy}
                 disabled={name.trim() === ""}
                 onPress={() => {
-                    save();
+                    save().catch(showFailure);
                 }}
             />
         </Sheet>
@@ -618,7 +620,7 @@ function Events({ session }: { session: Session }) {
         router.push(
             event.state === "draft"
                 ? { pathname: "/new", params: { event: event.id } }
-                : (`/e/${event.code}` as Href),
+                : `/e/${event.code}`,
         );
 
     const remove = (event: Event) => {
@@ -661,7 +663,11 @@ function Events({ session }: { session: Session }) {
             },
             {
                 label: t("home.menu.manage"),
-                run: () => router.push(`/e/${event.code}?manage=1` as Href),
+                run: () =>
+                    router.push({
+                        pathname: "/e/[code]",
+                        params: { code: event.code, manage: "1" },
+                    }),
             },
             del,
         ];
@@ -782,7 +788,11 @@ function Events({ session }: { session: Session }) {
                         </View>
                     )}
                     <View style={{ paddingHorizontal: 12, marginTop: space.xl }}>
-                        <JoinedEvents onOpen={(code) => router.push(`/e/${code}` as Href)} />
+                        <JoinedEvents
+                            onOpen={(code) =>
+                                router.push({ pathname: "/e/[code]", params: { code } })
+                            }
+                        />
                     </View>
                 </ScrollView>
             </Screen>
@@ -978,9 +988,12 @@ function Settings() {
                   : t("settings.deleteBodyEvents", { count: list.length }),
             t("settings.deleteConfirm"),
             () => {
-                remove.run().then((done) => {
-                    if (done !== undefined) leave();
-                });
+                remove
+                    .run()
+                    .then((done) => {
+                        if (done !== undefined) leave();
+                    })
+                    .catch(showFailure);
             },
         );
     };
@@ -1135,7 +1148,9 @@ function GuestHome() {
             <View style={styles.note}>
                 <Wordmark size={34} />
                 <View style={{ alignSelf: "stretch", marginTop: space.xxl }}>
-                    <JoinedEvents onOpen={(code) => router.push(`/e/${code}` as Href)} />
+                    <JoinedEvents
+                        onOpen={(code) => router.push({ pathname: "/e/[code]", params: { code } })}
+                    />
                 </View>
                 <Text
                     variant="title"
@@ -1149,7 +1164,11 @@ function GuestHome() {
                     {t("code.body")}
                 </Text>
                 <View style={{ alignSelf: "stretch", marginTop: space.l }}>
-                    <CodeEntry onSubmit={(code) => router.push(`/j/${code}` as Href)} />
+                    <CodeEntry
+                        onSubmit={(code) =>
+                            router.push({ pathname: "/j/[code]", params: { code } })
+                        }
+                    />
                 </View>
                 <Text variant="small" tone="ash" align="center" style={{ marginTop: space.xxl }}>
                     {t("web.homeBody")}
@@ -1264,3 +1283,9 @@ const styles = StyleSheet.create({
         alignSelf: "center",
     },
 });
+
+function showFailure(error: unknown) {
+    showToast(problem(asApiError(error).code));
+}
+
+declare const require: MetroAsset;

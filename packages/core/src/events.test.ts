@@ -214,7 +214,7 @@ describe("editable settings", () => {
     });
 
     test("keys set to undefined are ignored", () => {
-        expect(lockedSettings(at("archived"), { title: undefined } as never)).toEqual([]);
+        expect(lockedSettings(at("archived"), { title: undefined })).toEqual([]);
     });
 });
 

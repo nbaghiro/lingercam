@@ -1,7 +1,10 @@
-/* global output, http, json, STEP, COUNT, API_URL */
 var API = typeof API_URL !== "undefined" && API_URL ? API_URL : "http://localhost:8171";
 
+/** @param {string} method
+ * @param {string} path
+ * @param {Record<string,unknown> & {device?:string}} [body] */
 function send(method, path, body) {
+    /** @type {{headers:Record<string,string>, body?:string}} */
     var options = { headers: { "Content-Type": "application/json" } };
     if (body && body.device) options.headers["x-device"] = body.device;
     else if (output.token) options.headers.Authorization = "Bearer " + output.token;
@@ -16,7 +19,7 @@ function send(method, path, body) {
     if (res.ok === false || res.status >= 400) {
         throw new Error(method + " " + path + " returned " + res.status + ": " + res.body);
     }
-    return res.body ? json(res.body) : {};
+    return json(res.body || "{}");
 }
 
 if (STEP === "create" || STEP === "manage") {
@@ -48,9 +51,9 @@ if (STEP === "create" || STEP === "manage") {
 } else if (STEP === "cleanupHost" && output.title) {
     output.token = send("POST", "/v1/auth/demo").session;
     var events = send("GET", "/v1/events").events;
-    for (var j = 0; j < events.length; j++) {
-        if (events[j].settings.title === output.title) send("DELETE", "/v1/events/" + events[j].id);
-    }
+    events.forEach(function (event) {
+        if (event.settings.title === output.title) send("DELETE", "/v1/events/" + event.id);
+    });
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
 } else if (STEP === "end") {

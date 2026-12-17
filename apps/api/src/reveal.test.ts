@@ -1,3 +1,4 @@
+import { field } from "./testing.ts";
 import type { ExpoPushMessage } from "expo-server-sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -53,7 +54,7 @@ describe("the full lifecycle", () => {
 
         const cover = await call("POST", `/v1/events/${event.id}/cover`, { token });
         expect(cover.status).toBe(200);
-        expect(await upload(String(cover.body.uploadUrl), await samplePhoto())).toBe(200);
+        expect(await upload(field(cover, "uploadUrl"), await samplePhoto())).toBe(200);
         expect(await exists(keys.cover(event.id))).toBe(true);
         expect((await call("POST", `/v1/events/${event.id}/cover/done`, { token })).status).toBe(
             200,

@@ -136,16 +136,25 @@ async function main(): Promise<void> {
                   log("info", "api listening", { port: info.port, role }),
               );
     if (role === "worker") log("info", "worker running");
+    let stopping = false;
     const shutdown = (signal: string) => {
+        if (stopping) return;
+        stopping = true;
         log("info", "shutting down", { signal });
         server?.close();
-        stopQueue()
-            .then(() => sql.end({ timeout: 5 }))
-            .catch((error: unknown) =>
-                log("error", "shutdown failed", { error: errorDetail(error) }, error),
-            )
-            .then(flushTracking)
-            .finally(() => process.exit(0));
+        async function finish() {
+            let status = 0;
+            for (const close of [stopQueue, () => sql.end({ timeout: 5 }), flushTracking]) {
+                try {
+                    await close();
+                } catch (error) {
+                    status = 1;
+                    log("error", "shutdown failed", { error: errorDetail(error) }, error);
+                }
+            }
+            process.exit(status);
+        }
+        finish().catch(() => process.exit(1));
     };
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));
