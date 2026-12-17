@@ -129,6 +129,7 @@ test("camera access can recover after the browser denies it", async ({ page }) =
         body: { name: "Sam", device: event.id },
     });
     await page.addInitScript((id) => localStorage.setItem("linger\\device", id), event.id);
+    await page.context().grantPermissions(["local-network-access", "camera"]);
     const path = `/e/${event.code}/camera`;
     await page.route(
         path,
