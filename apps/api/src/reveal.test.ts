@@ -1,4 +1,3 @@
-import { field } from "./testing.ts";
 import type { ExpoPushMessage } from "expo-server-sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -16,6 +15,7 @@ import {
     shoot,
     upload,
     waitFor,
+    field,
 } from "./testing.ts";
 import { exists, keys } from "./storage.ts";
 
@@ -124,6 +124,7 @@ describe("the full lifecycle", () => {
         ]);
         expect(moved[0]?.contentAvailable).toBe(true);
         expect(moved[0]?.body).toBeUndefined();
+        await expect.poll(() => pushed(event.code, "revealed").length).toBe(2);
         const ready = pushed(event.code, "revealed");
         expect(ready.map((m) => m.to).sort()).toEqual([
             "ExponentPushToken[host-device]",

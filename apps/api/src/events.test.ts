@@ -1,4 +1,3 @@
-import { field } from "./testing.ts";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { db, events, pushTokens, shots, startQueue, stopQueue } from "./db.ts";
@@ -18,6 +17,7 @@ import {
     shoot,
     upload,
     waitFor,
+    field,
 } from "./testing.ts";
 
 beforeAll(async () => {

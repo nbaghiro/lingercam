@@ -1,4 +1,3 @@
-import { field } from "./testing.ts";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
@@ -29,6 +28,7 @@ import {
     shoot,
     upload,
     waitFor,
+    field,
 } from "./testing.ts";
 
 beforeAll(async () => {

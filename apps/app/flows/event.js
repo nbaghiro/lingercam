@@ -22,16 +22,22 @@ function send(method, path, body) {
     return json(res.body || "{}");
 }
 
-if (STEP === "create" || STEP === "manage") {
+if (STEP === "create" || STEP === "manage" || STEP === "closed") {
     output.token = send("POST", "/v1/auth/demo").session;
     var now = Date.now();
     var created = send("POST", "/v1/events", {
         occasion: "party",
-        title: STEP === "manage" ? "Game check" : "Upload check",
+        title:
+            STEP === "manage"
+                ? "Game check"
+                : STEP === "closed"
+                  ? "Closed camera check"
+                  : "Upload check",
         startsAt: new Date(now - 60000).toISOString(),
         endsAt: new Date(now + 3600000).toISOString(),
         timeZone: "America/Vancouver",
-        revealMode: "at-end",
+        revealMode: STEP === "closed" ? "custom" : "at-end",
+        revealAt: STEP === "closed" ? new Date(now + 7200000).toISOString() : undefined,
         shotsPerGuest: 5,
         visibility: "everyone",
         look: "warm-98@1",
@@ -39,6 +45,7 @@ if (STEP === "create" || STEP === "manage") {
     send("POST", "/v1/events/" + created.id + "/live");
     output.id = created.id;
     output.code = created.code;
+    if (STEP === "closed") send("POST", "/v1/events/" + created.id + "/end");
     if (STEP === "manage") {
         output.spaced = created.code.split("").join(" ");
         for (var i = 0; i < 9; i++) {

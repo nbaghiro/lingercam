@@ -204,7 +204,7 @@ if (simulator) {
                     await expect(
                         page.getByText(/You're invited to shoot Account.check/).first(),
                     ).toBeVisible();
-                    await page.getByRole("button", { name: "Join now" }).click();
+                    await page.getByRole("button", { name: /^(Join now|Open camera)$/ }).click();
                     await page.getByLabel("Your name").fill(name);
                     const joined = page.waitForResponse(
                         (res) =>
