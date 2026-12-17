@@ -22,7 +22,11 @@ const names = (...args: string[]) =>
 async function verify() {
     const { default: ts } = await import("typescript");
     const { ESLint } = await import("eslint");
-    const lint = new ESLint();
+    const lint = new ESLint({
+        overrideConfig: {
+            languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+        },
+    });
     const files = names("ls-files", "--cached", "--others", "--exclude-standard").filter((file) =>
         existsSync(file),
     );
