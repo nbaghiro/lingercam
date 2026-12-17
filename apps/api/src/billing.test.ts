@@ -11,9 +11,7 @@ describe("pricing", () => {
     test("lists the tiers and the add-on from core", async () => {
         const res = await call("GET", "/v1/pricing");
         expect(res.body.currency).toBe("USD");
-        expect(Object.values(res.body.tiers ?? {}).map((t) => t.guests)).toEqual([
-            10, 30, 80, 150, 250,
-        ]);
+        expect(res.body.tiers?.map((t) => t.guests)).toEqual([10, 30, 80, 150, 250]);
         expect(res.body.unlimitedShots?.productId).toBe("linger.addon.unlimited");
     });
 });

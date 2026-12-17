@@ -222,3 +222,15 @@ describe("FILM_SHADER", () => {
         expect(new Set(mono).size).toBeGreaterThan(1);
     });
 });
+
+test("applyLook rejects incomplete or invalid images", () => {
+    for (const [width, height] of [
+        [1, 1],
+        [0, 1],
+        [1.5, 2],
+        [-1, -1],
+    ] as const)
+        expect(() => applyLook(new Uint8Array(2), width, height, LOOKS["natural@1"], 7)).toThrow(
+            RangeError,
+        );
+});

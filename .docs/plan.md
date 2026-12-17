@@ -236,6 +236,8 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 ## Results
 
+- 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
+
 - 2026-12-17. The iOS management flow reproduced a missing event when a host opened a new link before the list refreshed. The app now checks the host role and reloads a missing event. The optional iOS invitation test uses the simulator QR, two Chromium guests and the original link after deletion. Both browsers check keyboard focus and submission at 320 px.
 
 - 2026-12-17. Desktop Save all groups JPEGs in bounded ZIP files because Chromium discarded downloads during a real gallery run. Device albums still use the native library. First email sign-in uses the registration result instead of a clock heuristic. Browser coverage includes worker downtime, transfer by email, hidden photos, removal, denied camera access, queued uploads and a real closed-event refusal. The iOS account flow resumes a draft and deletes the temporary account.

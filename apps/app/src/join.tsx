@@ -7,7 +7,7 @@ import {
 } from "@linger/core/events";
 import { shootingPhase } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { Redirect, useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
@@ -77,7 +77,7 @@ export function CodeRedirect() {
     const { code } = useLocalSearchParams<{ code: string }>();
     const joinCode = normalizeJoinCode(code ?? "");
     if (!joinCode) return <MissingScreen />;
-    return <Redirect href={`/j/${joinCode}` as Href} />;
+    return <Redirect href={`/j/${joinCode}`} />;
 }
 
 export function JoinScreen() {
@@ -114,8 +114,8 @@ export function JoinScreen() {
     const full = event !== undefined && event.full && !member && phase === "open";
 
     const go = (camera: boolean) => {
-        router.replace(`/e/${code}` as Href);
-        if (camera) router.push(`/e/${code}/camera` as Href);
+        router.replace({ pathname: "/e/[code]", params: { code } });
+        if (camera) router.push({ pathname: "/e/[code]/camera", params: { code } });
     };
 
     const joined = (result: GuestResponse) => {
@@ -200,7 +200,9 @@ export function JoinScreen() {
                 <Line>{t("join.notFoundBody")}</Line>
                 <CodeEntry
                     initialCode={code}
-                    onSubmit={(next) => router.replace(`/j/${next}` as Href)}
+                    onSubmit={(next) =>
+                        router.replace({ pathname: "/j/[code]", params: { code: next } })
+                    }
                 />
             </>
         );
@@ -218,10 +220,7 @@ export function JoinScreen() {
         content = (
             <>
                 <Title>{t("event.gone")}</Title>
-                <Button
-                    label={t("event.backToEvents")}
-                    onPress={() => router.replace("/" as Href)}
-                />
+                <Button label={t("event.backToEvents")} onPress={() => router.replace("/")} />
             </>
         );
     } else if (step === "name") {

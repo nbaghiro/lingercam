@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
@@ -29,7 +29,7 @@ function Switch({ persona, shots }: { persona: Persona; shots: string | undefine
             if (persona === "new" || persona === "half") await api.auth.demo(persona);
             await api.auth.demoGuest(persona !== "guest");
             if (router.canDismiss()) router.dismissAll();
-            router.replace("/" as Href);
+            router.replace("/");
         })().catch((error: unknown) => setProblem(String(error)));
     }, [persona, shots, router]);
 

@@ -709,10 +709,9 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     }
     const input = await body(c, JoinRequest);
     const ip = clientIp(c);
-    let guest: GuestRow;
-    let added = false;
+    let result: { guest: GuestRow; added: boolean };
     try {
-        guest = await db.transaction(async (tx) => {
+        result = await db.transaction(async (tx) => {
             const [locked] = await tx
                 .select()
                 .from(events)
@@ -735,13 +734,13 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 throw new ApiError(403, "removed", "The host removed you from this event.");
             }
             if (existing) {
-                if (existing.name === input.name) return existing;
+                if (existing.name === input.name) return { guest: existing, added: false };
                 const [renamed] = await tx
                     .update(guests)
                     .set({ name: input.name })
                     .where(eq(guests.id, existing.id))
                     .returning();
-                return renamed ?? existing;
+                return { guest: renamed ?? existing, added: false };
             }
             if (!locked) throw notFound();
             placesPerAddressEvent.check(`${ip}:${event.id}`);
@@ -774,13 +773,13 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .values({ eventId: event.id, device: input.device, name: input.name })
                 .returning();
             if (!created) throw new Error("Guest insert returned nothing");
-            added = true;
-            return created;
+            return { guest: created, added: true };
         });
     } catch (error) {
         if (error instanceof ApiError && error.code === "event-full") await notifyFull(event);
         throw error;
     }
+    const { added, guest } = result;
     if (added) {
         placesPerAddressEvent.hit(`${ip}:${event.id}`);
         placesPerAddress.hit(ip);

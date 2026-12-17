@@ -1,7 +1,8 @@
 import { normalizeJoinCode } from "@linger/core/events";
+import { z } from "zod";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { router, useFocusEffect, type Href } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 
@@ -125,7 +126,10 @@ function registerPush(): Promise<boolean> {
 
 async function sendPushToken(): Promise<boolean> {
     const projectId: unknown =
-        Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+        Constants.easConfig?.projectId ??
+        z
+            .object({ eas: z.object({ projectId: z.string() }) })
+            .safeParse(Constants.expoConfig?.extra).data?.eas.projectId;
     if (typeof projectId !== "string") return false;
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
     const owner = `${data}|${currentHostId() ?? ""}`;
@@ -174,7 +178,7 @@ export function handleNotificationOpen(response: Notifications.NotificationRespo
     const code = codeOf(request.content.data);
     if (!code) return;
     invalidate(`summary:${code}`);
-    const href = `/e/${code}` as Href;
+    const href = { pathname: "/e/[code]", params: { code } } as const;
     if (focused === code) nudge(code);
     else if (mounted.has(code)) router.dismissTo(href);
     else router.push(href);

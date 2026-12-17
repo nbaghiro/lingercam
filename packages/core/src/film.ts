@@ -1,11 +1,13 @@
 export const LOOK_IDS = ["natural@1", "warm-98@1", "mono@1"] as const;
 export type LookId = (typeof LOOK_IDS)[number];
 
+type Row = [number, number, number, number, number];
+type Matrix = readonly [...Row, ...Row, ...Row, ...Row];
 export interface Look {
     id: LookId;
     name: string;
     description: string;
-    matrix: readonly number[];
+    matrix: Matrix;
     grain: number;
     vignette: number;
     halation: number;
@@ -13,7 +15,7 @@ export interface Look {
 }
 
 // prettier-ignore
-const IDENTITY = [
+const IDENTITY:Matrix = [
     1, 0, 0, 0, 0,
     0, 1, 0, 0, 0,
     0, 0, 1, 0, 0,
@@ -22,7 +24,7 @@ const IDENTITY = [
 
 // Sepia 0.28, saturate 1.15, contrast 1.06 and brightness 1.02, composed into one matrix.
 // prettier-ignore
-const WARM = [
+const WARM:Matrix = [
     0.9912, 0.1528, 0.0497, 0, -0.0306,
     0.0806, 1.0191, 0.0424, 0, -0.0306,
     0.0538, 0.071, 0.9247, 0, -0.0306,
@@ -31,7 +33,7 @@ const WARM = [
 
 // Rec. 709 luminance with contrast 1.15 around mid grey.
 // prettier-ignore
-const MONO = [
+const MONO:Matrix = [
     0.2445, 0.8225, 0.083, 0, -0.075,
     0.2445, 0.8225, 0.083, 0, -0.075,
     0.2445, 0.8225, 0.083, 0, -0.075,
@@ -191,6 +193,14 @@ export function applyLook(
 ): Uint8Array {
     const m = look.matrix;
     const n = width * height;
+    if (
+        !Number.isSafeInteger(width) ||
+        !Number.isSafeInteger(height) ||
+        width <= 0 ||
+        height <= 0 ||
+        pixels.length !== n * 3
+    )
+        throw new RangeError("Expected a full RGB image");
     const out = new Uint8Array(n * 3);
 
     let glow: Float32Array | null = null;
@@ -199,7 +209,10 @@ export function applyLook(
         for (let i = 0; i < n; i++) {
             const j = i * 3;
             const l =
-                (0.2126 * pixels[j]! + 0.7152 * pixels[j + 1]! + 0.0722 * pixels[j + 2]!) / 255;
+                (0.2126 * (pixels[j] ?? 0) +
+                    0.7152 * (pixels[j + 1] ?? 0) +
+                    0.0722 * (pixels[j + 2] ?? 0)) /
+                255;
             highlight[i] = smoothstep(0.7, 1, l);
         }
         const radius = Math.max(width, height) * 0.006;
@@ -218,7 +231,7 @@ export function applyLook(
                 for (const [dx, dy] of offsets) {
                     const xx = Math.min(width - 1, Math.max(0, x + dx));
                     const yy = Math.min(height - 1, Math.max(0, y + dy));
-                    g += highlight[yy * width + xx]!;
+                    g += highlight[yy * width + xx] ?? 0;
                 }
                 glow[y * width + x] = g / 8;
             }
@@ -230,18 +243,18 @@ export function applyLook(
         for (let x = 0; x < width; x++) {
             const i = y * width + x;
             const j = i * 3;
-            let r = pixels[j]! / 255;
-            let g = pixels[j + 1]! / 255;
-            let b = pixels[j + 2]! / 255;
+            let r = (pixels[j] ?? 0) / 255;
+            let g = (pixels[j + 1] ?? 0) / 255;
+            let b = (pixels[j + 2] ?? 0) / 255;
             if (glow) {
-                const h = glow[i]! * look.halation * 0.5;
+                const h = (glow[i] ?? 0) * look.halation * 0.5;
                 r += h;
                 g += 0.45 * h;
                 b += 0.25 * h;
             }
-            let R = m[0]! * r + m[1]! * g + m[2]! * b + m[4]!;
-            let G = m[5]! * r + m[6]! * g + m[7]! * b + m[9]!;
-            let B = m[10]! * r + m[11]! * g + m[12]! * b + m[14]!;
+            let R = m[0] * r + m[1] * g + m[2] * b + m[4];
+            let G = m[5] * r + m[6] * g + m[7] * b + m[9];
+            let B = m[10] * r + m[11] * g + m[12] * b + m[14];
             R += look.warmth * 0.05;
             B -= look.warmth * 0.05;
             const dx = (x + 0.5) / width - 0.5;

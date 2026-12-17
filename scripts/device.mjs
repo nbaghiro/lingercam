@@ -35,7 +35,7 @@ function baseOrigins() {
 
 const URL_KEYS = ["EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_JOIN_URL", "EXPO_PUBLIC_SITE_URL"];
 
-/** Sets or clears the app's backend addresses, keeping anything else, such as APPLE_TEAM_ID. */
+/** @param {{label:string,command:string,api:string,join:string,site:string}|null} urls */
 function writeAppEnv(urls) {
     const kept = existsSync(APP_ENV)
         ? readFileSync(APP_ENV, "utf8")
@@ -56,6 +56,7 @@ function writeAppEnv(urls) {
     else writeFileSync(APP_ENV, `${all.join("\n")}\n`);
 }
 
+/** @param {...string} files */
 function compose(...files) {
     execFileSync("docker", [...COMPOSE, ...files, "up", "-d", "storage"], {
         cwd: ROOT,

@@ -29,11 +29,12 @@ export async function deleteEvent(event: EventRow): Promise<void> {
     await removeLater(keys.event(event.id), afterUploadsExpire());
 }
 
-export async function deleteHost(hostId: string, device: string | null = null): Promise<void> {
+export async function deleteHost(hostId: string, device: string | null = null): Promise<string[]> {
     const owned = await db.select().from(events).where(eq(events.hostId, hostId));
     for (const event of owned) await deleteEvent(event);
     if (device) await db.delete(pushTokens).where(eq(pushTokens.device, device));
     await db.delete(hosts).where(eq(hosts.id, hostId));
+    return owned.map((event) => event.code);
 }
 
 export async function startDeletionWorkers(): Promise<void> {

@@ -15,6 +15,7 @@ import {
     shoot,
     upload,
     waitFor,
+    field,
 } from "./testing.ts";
 import { exists, keys } from "./storage.ts";
 
@@ -53,7 +54,7 @@ describe("the full lifecycle", () => {
 
         const cover = await call("POST", `/v1/events/${event.id}/cover`, { token });
         expect(cover.status).toBe(200);
-        expect(await upload(String(cover.body.uploadUrl), await samplePhoto())).toBe(200);
+        expect(await upload(field(cover, "uploadUrl"), await samplePhoto())).toBe(200);
         expect(await exists(keys.cover(event.id))).toBe(true);
         expect((await call("POST", `/v1/events/${event.id}/cover/done`, { token })).status).toBe(
             200,
@@ -123,6 +124,7 @@ describe("the full lifecycle", () => {
         ]);
         expect(moved[0]?.contentAvailable).toBe(true);
         expect(moved[0]?.body).toBeUndefined();
+        await expect.poll(() => pushed(event.code, "revealed").length).toBe(2);
         const ready = pushed(event.code, "revealed");
         expect(ready.map((m) => m.to).sort()).toEqual([
             "ExponentPushToken[host-device]",

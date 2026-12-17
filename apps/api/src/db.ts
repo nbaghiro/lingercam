@@ -236,7 +236,9 @@ export const QUEUES = [
     "push-receipts",
 ] as const;
 
-export const role = (process.env.ROLE ?? "all") as "all" | "api" | "worker";
+export const role = process.env.ROLE ?? "all";
+if (role !== "api" && role !== "worker" && role !== "all")
+    throw new Error("ROLE must be api, worker or all");
 export const runsJobs = role !== "api";
 
 // pg-boss keeps a LISTEN connection and takes session locks, so DATABASE_URL must be a direct

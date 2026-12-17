@@ -1,5 +1,6 @@
 appId: app.lingercam
 env:
+  TEST_PICKER: ${TEST_PICKER || "0"}
   BROWSER_GUESTS: ${BROWSER_GUESTS || "0"}
 ---
 - runFlow: open.yaml
@@ -14,7 +15,10 @@ env:
 - evalScript: ${output.email = "maestro" + Date.now() + "@example.com"}
 - tapOn: "Continue with email"
 - tapOn: "you@example.com"
+- waitForAnimationToEnd
+- eraseText: 50
 - inputText: ${output.email}
+- assertVisible: "^${output.email}$"
 - tapOn: "Send code"
 - extendedWaitUntil: { visible: "Check your email", timeout: 20000 }
 - runScript:
@@ -43,7 +47,10 @@ env:
 - tapOn: "Sign out"
 - tapOn: "Continue with email"
 - tapOn: "you@example.com"
+- waitForAnimationToEnd
+- eraseText: 50
 - inputText: ${output.email}
+- assertVisible: "^${output.email}$"
 - tapOn: "Send code"
 - extendedWaitUntil: { visible: "Check your email", timeout: 20000 }
 - runScript:
@@ -57,6 +64,20 @@ env:
 - assertVisible: "What's it called?"
 - inputText: "Account check"
 - pressKey: Enter
+- runFlow:
+    when:
+      true: ${TEST_PICKER === "1"}
+    commands:
+      - scrollUntilVisible:
+          element: "Choose a cover photo"
+      - tapOn: "Choose a cover photo"
+      - extendedWaitUntil: { visible: "Cancel", timeout: 15000 }
+      - pressKey: Home
+      - launchApp:
+          stopApp: false
+      - tapOn: "Cancel"
+      - assertVisible: "Choose a cover photo"
+      - assertVisible: "Account check"
 - tapOn: "Continue"
 - assertVisible: "How should it work?"
 - tapOn: "Continue"
@@ -94,3 +115,6 @@ env:
 - extendedWaitUntil: { visible: "Continue with email", timeout: 20000 }
 - runFlow: open.yaml
 - assertVisible: "Continue with email"
+- runFlow: signin.yaml
+- extendedWaitUntil: { visible: "Your events", timeout: 20000 }
+- assertNotVisible: "Account check.*"

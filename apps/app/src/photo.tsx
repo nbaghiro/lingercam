@@ -1,7 +1,7 @@
 import { LOOKS } from "@linger/core/film";
 import type { GalleryItem } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -105,10 +105,17 @@ export function PhotoScreen() {
 
     const leave = () => {
         if (router.canGoBack()) router.back();
-        else router.replace(`/e/${code}` as Href);
+        else router.replace({ pathname: "/e/[code]", params: { code } });
     };
 
+    const waitingForNext = useRef<string | null>(null);
     const goTo = (to: number) => {
+        waitingForNext.current = null;
+        if (to === items.length && gallery.cursor) {
+            waitingForNext.current = current;
+            loadMoreGallery(code, guest).catch(() => null);
+            return;
+        }
         const next = items[to];
         if (!next) return;
         setCurrent(next.id);
@@ -116,6 +123,20 @@ export function PhotoScreen() {
         if (to >= items.length - 3) loadMoreGallery(code, guest).catch(() => null);
     };
 
+    const advance = useEffectEvent(() => {
+        if (
+            waitingForNext.current !== current ||
+            gallery.error ||
+            (!gallery.cursor && !items[index + 1])
+        ) {
+            waitingForNext.current = null;
+        } else if (items[index + 1]) goTo(index + 1);
+    });
+    useEffect(() => {
+        if (!waitingForNext.current) return;
+        const frame = requestAnimationFrame(() => advance());
+        return () => cancelAnimationFrame(frame);
+    }, [current, items, gallery.cursor, gallery.error]);
     const onKey = useEffectEvent((key: string) => {
         if (key === "ArrowRight") goTo(index + 1);
         else if (key === "ArrowLeft") goTo(index - 1);
@@ -285,7 +306,7 @@ export function PhotoScreen() {
     const openRoll = () => {
         showRoll(code, item.photographer);
         if (router.canGoBack()) router.back();
-        else router.replace(`/e/${code}` as Href);
+        else router.replace({ pathname: "/e/[code]", params: { code } });
     };
 
     return (

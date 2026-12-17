@@ -33,6 +33,7 @@ import {
     shoot,
     upload,
     waitFor,
+    field,
 } from "./testing.ts";
 import { keys, list } from "./storage.ts";
 
@@ -164,7 +165,7 @@ describe("email sign-in", () => {
         expect(ok.body.host?.email).toBe(email.toLowerCase());
         expect(ok.body.host?.name).toBe("Ines");
         expect(ok.body.isNew).toBe(true);
-        const token = String(ok.body.session);
+        const token = field(ok, "session");
         expect((await call("GET", "/v1/me", { token })).body.host?.name).toBe("Ines");
 
         const reused = await call("POST", "/v1/auth/email/verify", { json: { email, code } });
@@ -209,7 +210,7 @@ describe("email sign-in", () => {
                 call("POST", "/v1/auth/email/verify", { json: { email, code: wrong(i) } }),
             ),
         );
-        const codes = replies.map((r) => String(r.body.code));
+        const codes = replies.map((r) => r.body.code);
         expect(codes.filter((c) => c === "wrong-code")).toHaveLength(5);
         expect(codes.filter((c) => c === "code-locked")).toHaveLength(15);
         const late = await call("POST", "/v1/auth/email/verify", { json: { email, code: real } });
@@ -280,11 +281,25 @@ describe("the demo host and the profile", () => {
 });
 
 describe("account deletion", () => {
+    test("deletion returns all owned codes without listing events and leaves other hosts alone", async () => {
+        const { token } = await newHost();
+        const other = await newHost();
+        const first = await newEvent(token, { live: true });
+        const second = await newEvent(token);
+        const unrelated = await newEvent(other.token, { live: true });
+        const result = await call("DELETE", "/v1/me?include=codes", { token });
+        expect(result.status).toBe(200);
+        expect(result.body.codes).toEqual(expect.arrayContaining([first.code, second.code]));
+        expect(result.body.codes).toHaveLength(2);
+        expect(
+            (await call("GET", `/v1/events/${unrelated.id}`, { token: other.token })).status,
+        ).toBe(200);
+    });
     test("DELETE /v1/me removes the host's rows and every stored object", async () => {
         const { token, hostId } = await newHost();
         const event = await newEvent(token, { live: true });
         const cover = await call("POST", `/v1/events/${event.id}/cover`, { token });
-        await upload(String(cover.body.uploadUrl), await samplePhoto());
+        await upload(field(cover, "uploadUrl"), await samplePhoto());
         const guest = await join(event.code);
         await shoot(event.code, guest.device);
         expect((await list(keys.event(event.id))).length).toBeGreaterThanOrEqual(2);
