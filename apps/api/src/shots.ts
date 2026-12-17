@@ -65,10 +65,8 @@ import {
 
 export type ShotRow = typeof shots.$inferSelect;
 
-/** Long edge of the developed photo and of its thumbnail. */
 export const DEVELOPED_EDGE = 2048;
 export const THUMB_EDGE = 512;
-/** Larger inputs are refused instead of decoded: 50 MP is past any phone camera. */
 export const MAX_INPUT_PIXELS = 50_000_000;
 const PAGE_SIZE = 60;
 
@@ -90,16 +88,13 @@ export function shotJson(shot: ShotRow): Shot {
 export interface Developed {
     developed: Buffer;
     thumb: Buffer;
-    /** A thumbhash, base64: about 25 bytes the app draws as a blurred preview while the photo loads. */
     placeholder: string;
     width: number;
     height: number;
 }
 
-/** Thumbhash works on images up to 100 px on each side. */
 const PLACEHOLDER_EDGE = 100;
 
-/** Turns an original into the developed photo (2048 px, JPEG q85) and its 512 px thumbnail. */
 export async function developImage(
     original: Buffer,
     look: LookId,
@@ -133,7 +128,6 @@ function seedFor(shotId: string): number {
     return createHash("sha256").update(shotId).digest().readUInt32LE(0);
 }
 
-/** Gives a shot back to its guest: their allowance goes up by one again. */
 async function refund(guestId: string): Promise<void> {
     await db
         .update(guests)
@@ -141,10 +135,6 @@ async function refund(guestId: string): Promise<void> {
         .where(eq(guests.id, guestId));
 }
 
-/**
- * Marks an uploaded shot failed, gives it back to the guest and removes its files. Returns the
- * failed row, or null when something else got to the shot first.
- */
 async function failShot(shot: ShotRow, reason: string): Promise<ShotRow | null> {
     log("warn", "photo could not be developed", { shotId: shot.id, reason });
     const [failed] = await db
@@ -158,18 +148,12 @@ async function failShot(shot: ShotRow, reason: string): Promise<ShotRow | null> 
     return failed;
 }
 
-/** Retried with backoff for about three hours, which rides out a storage outage. */
 const DEVELOP_RETRIES = { retryLimit: 10, retryDelay: 30, retryBackoff: true, retryDelayMax: 1800 };
 
 function queueDevelop(shotId: string): Promise<string | null> {
     return boss.send("develop", { shotId }, DEVELOP_RETRIES);
 }
 
-/**
- * The develop job: original in, developed photo and thumbnail out, then the original is deleted,
- * so nothing with the camera's metadata is kept. A file that can't be decoded as a photo marks
- * the shot failed and gives it back to the guest; storage errors throw, so the job retries.
- */
 export async function developShot(shotId: string): Promise<ShotRow | null> {
     const [row] = await db
         .select({ shot: shots, look: sql<LookId>`${events.settings}->>'look'` })
@@ -203,7 +187,6 @@ export async function developShot(shotId: string): Promise<ShotRow | null> {
         .where(eq(shots.id, shot.id))
         .returning();
     if (!updated) {
-        // The shot, its event or its host was deleted while this ran, so nothing may stay behind.
         await removePrefix(keys.shotFolder(shot.eventId, shot.id));
         return null;
     }
@@ -211,15 +194,9 @@ export async function developShot(shotId: string): Promise<ShotRow | null> {
     return updated;
 }
 
-/** Uploaded shots this old are queued again when no develop job is waiting for them. */
 export const STUCK_MINUTES = 30;
-/** After this an uploaded shot is given up on: marked failed and given back to the guest. */
 export const GIVE_UP_HOURS = 6;
 
-/**
- * Catches uploaded shots that never developed: a lost job is queued again, and a shot still
- * stuck after GIVE_UP_HOURS is failed and refunded instead of being kept forever.
- */
 export async function sweepUploaded(now = new Date()): Promise<{ queued: number; failed: number }> {
     const stuckBefore = new Date(now.getTime() - STUCK_MINUTES * 60_000);
     const giveUpBefore = now.getTime() - GIVE_UP_HOURS * 3_600_000;
@@ -245,10 +222,6 @@ export async function sweepUploaded(now = new Date()): Promise<{ queued: number;
     return { queued, failed };
 }
 
-/**
- * Releases reservations that were never confirmed, giving the shot back to the guest and
- * deleting anything uploaded for them.
- */
 export async function releaseExpired(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - RESERVATION_MINUTES * 60_000);
     await keepUploaded(cutoff);
@@ -329,7 +302,6 @@ async function reserve(
 ): Promise<ShotRow | null> {
     return db.transaction(async (tx) => {
         if (clientId) {
-            // Locking the guest serialises retries of the same photo.
             await tx
                 .select({ id: guests.id })
                 .from(guests)
@@ -376,7 +348,6 @@ function who(viewer: Seen): string {
     return viewer.kind === "host" ? `host:${viewer.hostId}` : `guest:${viewer.guestId}`;
 }
 
-/** The shot and its event, if the viewer may see the photo. Otherwise it doesn't exist for them. */
 async function visibleShot(c: Context, shotId: string) {
     const missing = new ApiError(404, "not-found", "We couldn't find that photo.");
     uuidOr(shotId, missing);
@@ -403,7 +374,6 @@ function decodeCursor(cursor: string): { takenAt: Date; id: string } | null {
 
 type Row = { shot: ShotRow; name: string; likedByMe: boolean };
 
-/** A photo as the gallery returns it, with fresh signed URLs. Reports are the host's to see. */
 export async function galleryItem(row: Row, viewer: Seen): Promise<GalleryItem> {
     const { shot, name, likedByMe } = row;
     return {
@@ -430,7 +400,6 @@ function rowColumns(viewer: Seen) {
     };
 }
 
-/** The developed photos a viewer may see in an event: not hidden unless they're the host. */
 function visibleFilters(event: EventRow, viewer: Seen, access: "own" | "all", own: string): SQL[] {
     const filters: SQL[] = [eq(shots.eventId, event.id), eq(shots.state, "developed")];
     if (viewer.kind !== "host") filters.push(eq(shots.hidden, false));
@@ -456,7 +425,6 @@ async function gallery(
             })
             .from(shots)
             .where(taken);
-        // Names aren't secret, and the developing tiles are signed with them.
         const named = await db
             .select({ name: guests.name })
             .from(shots)
@@ -531,11 +499,6 @@ function before(a: readonly number[], b: readonly number[]): boolean {
     return false;
 }
 
-/**
- * Picks `n` photos spread across the night: the photos, in the order they were taken, are cut
- * into `n` runs, and each run gives the photo whose photographer has been picked least so far,
- * then the most liked, then the one nearest the middle of the run.
- */
 function spread(candidates: Candidate[], n: number, picked: Map<string, number>): Candidate[] {
     const out: Candidate[] = [];
     if (n <= 0 || candidates.length === 0) return out;
@@ -562,13 +525,6 @@ function spread(candidates: Candidate[], n: number, picked: Map<string, number>)
     return out;
 }
 
-/**
- * Chooses the moment's cards or the recap's slides from photos in the order they were taken,
- * returned in that order. The moment takes one of the viewer's own photos when they have one
- * (their most liked), then different photographers across the night. The recap takes the most
- * liked once anyone has liked something; before that, one or two per photographer across the
- * night.
- */
 export function pickHighlights(
     candidates: Candidate[],
     purpose: HighlightsFor,
@@ -601,7 +557,6 @@ export function pickHighlights(
 
 const ReserveRequest = z.object({
     takenAt: z.iso.datetime({ offset: true }).optional(),
-    /** The app's id for the photo, sent again on every retry. */
     clientId: z
         .string()
         .regex(/^[A-Za-z0-9_-]{8,64}$/)
@@ -626,7 +581,6 @@ shotRoutes.get("/v1/e/:code/gallery", async (c) => {
     );
 });
 
-/** The moment's three cards or the recap's twelve slides, signed, chosen by the server. */
 shotRoutes.get("/v1/e/:code/highlights", async (c) => {
     const event = await eventByCode(c);
     const { viewer, guest } = await viewerFor(c, event);
@@ -638,23 +592,31 @@ shotRoutes.get("/v1/e/:code/highlights", async (c) => {
     if (access === "none") {
         throw new ApiError(409, "not-revealed", "The photos aren't out yet.");
     }
-    const candidates = await db
-        .select({ id: shots.id, guestId: shots.guestId, likes: shots.likes })
-        .from(shots)
-        .where(and(...visibleFilters(event, viewer, access, guest.id), eq(shots.hidden, false)))
-        .orderBy(asc(shots.takenAt), asc(shots.id));
-    const chosen = pickHighlights(candidates, purpose.data, guest.id);
-    if (chosen.length === 0) return c.json({ items: [] } satisfies Highlights);
+    const visible = and(
+        ...visibleFilters(event, viewer, access, guest.id),
+        eq(shots.hidden, false),
+    );
+    const requested = c.req.query("ids");
+    let ids: string[];
+    if (requested !== undefined) {
+        const parsed = z.array(z.uuid()).min(1).max(12).safeParse(requested.split(","));
+        if (purpose.data !== "recap" || !parsed.success)
+            throw new ApiError(400, "invalid-request", "Expected up to twelve recap photo ids.");
+        ids = parsed.data;
+    } else {
+        const candidates = await db
+            .select({ id: shots.id, guestId: shots.guestId, likes: shots.likes })
+            .from(shots)
+            .where(visible)
+            .orderBy(asc(shots.takenAt), asc(shots.id));
+        ids = pickHighlights(candidates, purpose.data, guest.id).map((p) => p.id);
+    }
+    if (!ids.length) return c.json({ items: [] } satisfies Highlights);
     const rows = await db
         .select(rowColumns(viewer))
         .from(shots)
         .innerJoin(guests, eq(guests.id, shots.guestId))
-        .where(
-            inArray(
-                shots.id,
-                chosen.map((p) => p.id),
-            ),
-        )
+        .where(and(visible, inArray(shots.id, ids)))
         .orderBy(asc(shots.takenAt), asc(shots.id));
     const items = await Promise.all(rows.map((row) => galleryItem(row, viewer)));
     return c.json({ items } satisfies Highlights);
@@ -705,7 +667,6 @@ shotRoutes.post("/v1/shots/:id/confirm", async (c) => {
     if (!row) throw expired();
     const guest = await requireGuest(c, row.event);
     if (row.shot.guestId !== guest.id) {
-        // A host who joined their own event from this device before shooting as the host.
         const device = deviceOf(c);
         const earlier = device ? await guestFor(row.event.id, device) : null;
         if (earlier?.id !== row.shot.guestId) throw missing;
@@ -773,8 +734,6 @@ shotRoutes.post("/v1/shots/:id/report", async (c) => {
             .where(eq(shots.id, shot.id))
             .returning({ reports: shots.reports, hidden: shots.hidden });
         if (!counted) return { reports: shot.reports, hidden: shot.hidden, added: false };
-        // Only the report that reaches the threshold hides the photo, so a host's decision to
-        // show it again sticks until someone new reports it.
         if (added && counted.reports === REPORTS_TO_HIDE && !counted.hidden) {
             await tx.update(shots).set({ hidden: true }).where(eq(shots.id, shot.id));
             return { reports: counted.reports, hidden: true, added: true };
@@ -790,7 +749,6 @@ shotRoutes.post("/v1/shots/:id/report", async (c) => {
             .select({ name: guests.name })
             .from(guests)
             .where(eq(guests.id, shot.guestId));
-        // Sent without waiting: the guest's report is recorded whether or not the email goes.
         emailReport({
             code: event.code,
             title: event.settings.title,
@@ -815,7 +773,6 @@ shotRoutes.post("/v1/shots/:id/hide", async (c) => {
     return c.json({ shot: shotJson(updated ?? shot) });
 });
 
-/** A photographer takes back one of their own photos. The shot isn't given back. */
 shotRoutes.delete("/v1/shots/:id", async (c) => {
     const { shot, event } = await visibleShot(c, c.req.param("id"));
     const { guest } = await viewerFor(c, event);

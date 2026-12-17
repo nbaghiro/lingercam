@@ -1,7 +1,5 @@
-/** The longest edge of a photo made smaller after the server said it was too large. */
 const SMALLER_EDGE = 2048;
 
-/** Draws a smaller JPEG copy of a photo and returns it as a `blob:` uri the caller revokes. */
 export async function shrinkPhoto(uri: string, edge = SMALLER_EDGE): Promise<string> {
     const bitmap = await createImageBitmap(await (await fetch(uri)).blob());
     const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
@@ -17,7 +15,6 @@ export async function shrinkPhoto(uri: string, edge = SMALLER_EDGE): Promise<str
     return URL.createObjectURL(blob);
 }
 
-/** Releases a copy made by `shrinkPhoto`. */
 export function dropCopy(uri: string): void {
     URL.revokeObjectURL(uri);
 }

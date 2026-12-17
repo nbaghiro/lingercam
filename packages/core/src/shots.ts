@@ -5,9 +5,7 @@ import { revealTime } from "./reveal.ts";
 export const ShotState = z.enum(["reserved", "uploaded", "developed", "failed"]);
 export type ShotState = z.infer<typeof ShotState>;
 
-/** Reports that hide a photo until the host reviews it. */
 export const REPORTS_TO_HIDE = 3;
-/** Minutes before an unconfirmed reservation is released. */
 export const RESERVATION_MINUTES = 10;
 
 export const Shot = z.object({
@@ -30,27 +28,18 @@ export const GalleryItem = z.object({
     thumbUrl: z.string(),
     width: z.number().int(),
     height: z.number().int(),
-    /** A thumbhash, base64, to draw while the photo loads; null for photos developed before it. */
     placeholder: z.string().nullable(),
     takenAt: z.iso.datetime({ offset: true }),
     photographer: z.object({ id: z.string(), name: z.string() }),
     likes: z.number().int(),
     likedByMe: z.boolean(),
-    /** Only true in the host's view; hidden photos are left out for everyone else. */
     hidden: z.boolean(),
-    /** How many people reported it. Only the host sees the real count; everyone else gets 0. */
     reports: z.number().int(),
 });
 export type GalleryItem = z.infer<typeof GalleryItem>;
 
-/** First names the developing page lists, one per photo, so the tiles can be signed. */
 export const PENDING_NAMES = 40;
 
-/**
- * Before the reveal the gallery is counts only, plus the first names of who took each photo in
- * the order they were taken (names aren't secret). After it, signed photos a page at a time.
- * `mine` counts the viewer's own photos in both.
- */
 export const GalleryPage = z.discriminatedUnion("kind", [
     z.object({
         kind: z.literal("developing"),
@@ -71,11 +60,9 @@ export const GalleryPage = z.discriminatedUnion("kind", [
 ]);
 export type GalleryPage = z.infer<typeof GalleryPage>;
 
-/** Cards the reveal moment fans out, and slides the recap plays. */
 export const HIGHLIGHT_COUNTS = { moment: 3, recap: 12 } as const;
 export type HighlightsFor = keyof typeof HIGHLIGHT_COUNTS;
 
-/** `GET /v1/e/:code/highlights`: chosen by the server, in the order they were taken. */
 export const Highlights = z.object({ items: z.array(GalleryItem) });
 export type Highlights = z.infer<typeof Highlights>;
 
@@ -89,10 +76,6 @@ type VisibleEvent = Pick<Event, "state" | "hostId"> & {
     >;
 };
 
-/**
- * Which photos a viewer may see: none, only their own, or all. Nobody sees anything before the
- * reveal, the host included. With "host-only" visibility a guest sees only the photos they took.
- */
 export function photoAccess(
     event: VisibleEvent,
     viewer: Viewer,
@@ -125,7 +108,6 @@ export function canSeePhotos(event: VisibleEvent, viewer: Viewer, now: Date): bo
     return photoAccess(event, viewer, now) !== "none";
 }
 
-/** Whether one photo is visible to a viewer. Hidden photos stay visible only to the host. */
 export function canSeeShot(
     event: VisibleEvent,
     viewer: Viewer,
@@ -140,7 +122,6 @@ export function canSeeShot(
     return true;
 }
 
-/** What the shooting rules need, from an EventSummary or an Event's state and settings. */
 export interface ShootingWindow {
     state: Event["state"];
     startsAt: string;
@@ -149,11 +130,6 @@ export interface ShootingWindow {
 
 export type ShootingPhase = "before" | "open" | "closed";
 
-/**
- * Where an event is in its shooting window. A draft, or a live event before its start, is
- * "before": guests can join and read the rules, and the camera opens at the start. Live between
- * the start and the end is "open". Everything else is "closed".
- */
 export function shootingPhase(event: ShootingWindow, now: Date): ShootingPhase {
     const t = now.getTime();
     if (event.state === "draft") return "before";
@@ -161,29 +137,17 @@ export function shootingPhase(event: ShootingWindow, now: Date): ShootingPhase {
     return t < Date.parse(event.startsAt) ? "before" : "open";
 }
 
-/** Guests can take photos while the event is live, from its start until its end. */
 export function canShoot(event: ShootingWindow, now: Date): boolean {
     return shootingPhase(event, now) === "open";
 }
 
-/** Days after the reveal that a photo taken while the camera was open is still accepted. */
 export const LATE_UPLOAD_DAYS = 7;
 
-/**
- * The last moment a late photo is accepted: LATE_UPLOAD_DAYS after the reveal, or after the end
- * when the reveal comes first (right-away events).
- */
 export function lateUploadsUntil(event: { endsAt: string; revealsAt: string }): Date {
     const from = Math.max(Date.parse(event.endsAt), Date.parse(event.revealsAt));
     return new Date(from + LATE_UPLOAD_DAYS * 86_400_000);
 }
 
-/**
- * Whether a photo taken at `takenAt` can be reserved now. While the camera is open, any photo.
- * After the end, a photo taken while the camera was open still gets through until
- * `lateUploadsUntil`, whether the event has ended or already revealed, so a guest who opens the
- * app the next morning still gets their photos in. The allowance caps it either way.
- */
 export function canReserve(
     event: ShootingWindow & { revealsAt: string },
     takenAt: Date,

@@ -8,7 +8,6 @@ import { emailReveal, eventTokens, revealLine, sendPush } from "./notify.ts";
 
 const DAY_MS = 86_400_000;
 
-/** Photos everyone can see once the event is revealed, and how many people took them. */
 export async function revealedCounts(eventId: string): Promise<{ photos: number; people: number }> {
     const [row] = await db
         .select({ photos: count(), people: countDistinct(shots.guestId) })
@@ -19,10 +18,6 @@ export async function revealedCounts(eventId: string): Promise<{ photos: number;
     return { photos: row?.photos ?? 0, people: row?.people ?? 0 };
 }
 
-/**
- * Tells the host and every guest with a stored token that the photos are in, with the counts,
- * and queues one email for each guest who left an address and hasn't had it yet.
- */
 export async function notifyReveal(event: EventRow): Promise<number> {
     const { photos, people } = await revealedCounts(event.id);
     const line = revealLine(event.settings.title, photos, people);
@@ -47,13 +42,8 @@ export async function notifyReveal(event: EventRow): Promise<number> {
     return sent + waiting.length;
 }
 
-/** About an hour of retries, for a mail provider that's down for a while. */
 const EMAIL_RETRIES = { retryLimit: 8, retryDelay: 30, retryBackoff: true, retryDelayMax: 900 };
 
-/**
- * Sends one guest's reveal email and marks it sent only once it has gone, so a crash or a failed
- * send leaves it for the retry. Returns false when there was nothing to send.
- */
 export async function sendRevealEmail(guestId: string, line: string): Promise<boolean> {
     const [row] = await db
         .select({ guest: guests, event: events })
@@ -68,10 +58,6 @@ export async function sendRevealEmail(guestId: string, line: string): Promise<bo
     return true;
 }
 
-/**
- * Moves an event to whatever state its times call for and, when that is the reveal, sends the
- * notifications. Safe to run any number of times.
- */
 export async function advance(eventId: string, now = new Date()): Promise<EventRow | null> {
     const result = await db.transaction(async (tx) => {
         const [event] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
@@ -95,7 +81,6 @@ export async function advance(eventId: string, now = new Date()): Promise<EventR
     return result.event;
 }
 
-/** Queues a check at the end time and at the reveal time; each check runs `advance`. */
 export async function scheduleReveal(event: EventRow): Promise<void> {
     const now = Date.now();
     const times = new Set([
@@ -107,14 +92,8 @@ export async function scheduleReveal(event: EventRow): Promise<void> {
     }
 }
 
-/** How long past its reveal time an event can stay unrevealed before it's reported as an error. */
 const LATE_REVEAL_MS = 10 * 60_000;
 
-/**
- * Reveals, ends or archives everything that is overdue, for example after downtime. An event
- * that can't be moved on, or is still unrevealed well past its reveal time, is logged as an error,
- * which Sentry turns into an alert.
- */
 export async function revealOverdue(now = new Date()): Promise<number> {
     const archiveBefore = new Date(now.getTime() - ARCHIVE_AFTER_DAYS * DAY_MS);
     const due = await db
@@ -146,9 +125,7 @@ export async function revealOverdue(now = new Date()): Promise<number> {
     return changed;
 }
 
-/** Every minute, in case a reveal job fired early or was lost. */
 export async function startRevealWorker(): Promise<void> {
-    // Many events reveal on the same minute, so several are worked on side by side.
     await boss.work<{ eventId: string }>("reveal", { localConcurrency: 4 }, async (jobs) => {
         for (const job of jobs) await advance(job.data.eventId);
     });
@@ -166,7 +143,6 @@ export async function startRevealWorker(): Promise<void> {
     await boss.schedule("reveal-sweep", "* * * * *");
 }
 
-/** Drops the queued end, reveal and archive checks of an event that is being deleted. */
 export async function cancelReveal(eventId: string): Promise<number> {
     const jobs = await boss.findJobs<{ eventId: string }>("reveal", {
         data: { eventId },

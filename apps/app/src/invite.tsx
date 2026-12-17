@@ -33,7 +33,6 @@ import {
     useReduceMotion,
 } from "@/ui";
 
-/** The QR code's drawing, which can render itself to a base64 PNG for printing. */
 export interface QrHandle {
     toDataURL: (callback: (base64Png: string) => void) => void;
 }
@@ -42,18 +41,15 @@ export interface InviteCardProps {
     title: string;
     url: string;
     caption: string;
-    /** The join code, letter-spaced under the QR so it can be read aloud or written down. */
     code?: string;
     size?: number;
     qrRef?: (ref: QrHandle | null) => void;
 }
 
-/** "M A Y A 3 X", so a screen reader reads the code letter by letter. */
 function spelled(code: string): string {
     return code.split("").join(" ");
 }
 
-/** The cream card with the mark, a real QR code for the join link, the code and the name. */
 export function InviteCard({ title, url, caption, code, size = 220, qrRef }: InviteCardProps) {
     const label = [title, caption, code ? t("invite.code", { code: spelled(code) }) : null]
         .filter((part): part is string => Boolean(part))
@@ -86,10 +82,6 @@ export function InviteCard({ title, url, caption, code, size = 220, qrRef }: Inv
     );
 }
 
-/**
- * Opens the share sheet with the link once. iOS takes the link as `url` and the words as
- * `message`, so `text` (the words without the link) goes there when given.
- */
 export async function shareLink(
     title: string,
     url: string,
@@ -108,12 +100,10 @@ export async function shareLink(
     await Share.share({ message });
 }
 
-/** Puts the join link on the clipboard. */
 export async function copyLink(url: string): Promise<void> {
     await Clipboard.setStringAsync(url);
 }
 
-/** A "Copy link" button that reads "Link copied" for 2 seconds after a tap. */
 export function CopyLinkButton({ url, style }: { url: string; style?: StyleProp<ViewStyle> }) {
     const [copied, setCopied] = useState(false);
     useEffect(() => {
@@ -148,9 +138,6 @@ function share(title: string, url: string): void {
     ).catch(() => null);
 }
 
-// Table cards
-
-/** What a table card says about the event. An `Event` and an `EventSummary` both supply it. */
 export interface CardFacts {
     title: string;
     code: string;
@@ -186,13 +173,8 @@ export function factsOfSummary(summary: EventSummary): CardFacts {
     };
 }
 
-/** True where the table cards can be printed: the print sheet exists on iOS and Android. */
 export const canPrint = Platform.OS !== "web";
 
-/**
- * Printing table cards. The QR code renders itself to a PNG, so the caller places a QR, either a
- * visible invite card or `PrintQr`, and passes its ref through `setQr`.
- */
 export function useTableCards(facts: CardFacts | null) {
     const qr = useRef<QrHandle | null>(null);
     const [printing, setPrinting] = useState(false);
@@ -218,7 +200,6 @@ export function useTableCards(facts: CardFacts | null) {
     };
 }
 
-/** A QR code drawn out of sight, for printing from a screen that doesn't show one. */
 export function PrintQr({ url, onRef }: { url: string; onRef: (ref: QrHandle | null) => void }) {
     return (
         <View
@@ -240,10 +221,6 @@ export function PrintQr({ url, onRef }: { url: string; onRef: (ref: QrHandle | n
 
 let embeddedFont: Promise<string> | null = null;
 
-/**
- * The serif as a base64 font face, so the cards print in Newsreader without a connection. If the
- * file can't be read, the cards fall back to Georgia.
- */
 function fontCss(): Promise<string> {
     embeddedFont ??= (async () => {
         const [asset] = await Asset.loadAsync(require("../assets/fonts/Newsreader-Text.ttf"));
@@ -264,10 +241,6 @@ function escape(text: string): string {
     );
 }
 
-/**
- * When the photos appear, phrased for someone reading the card at the event rather than on the
- * day it was printed: "tomorrow at 10:00" is the morning after the event starts.
- */
 function cardWhen(facts: CardFacts): string {
     const zone = facts.timeZone;
     const starts = new Date(facts.startsAt);
@@ -281,7 +254,6 @@ function cardWhen(facts: CardFacts): string {
     return t("revealWhen.date", { date: day, time });
 }
 
-/** The card's rules line: "24 shots each. Photos appear tomorrow at 10:00." */
 export function cardRules(facts: CardFacts): string {
     const shots = facts.shotsPerGuest;
     if (facts.revealMode === "right-away") {
@@ -293,12 +265,9 @@ export function cardRules(facts: CardFacts): string {
     return shots === null ? t("print.rulesUnlimited", { when }) : t("print.rules", { shots, when });
 }
 
-/** 12 mm, in points. The margin is set here once, so two rows of 110 mm cards fit one page. */
 const PAGE_MARGINS = { top: 34, right: 34, bottom: 34, left: 34 };
 
-/** Four table cards on one A4 or Letter page, to cut out and fold. */
 export function tableCards(facts: CardFacts, qrPng: string, fontFace = ""): string {
-    // A long name at 20 pt wraps to three lines and pushes the fourth card onto a second page.
     const titleSize = facts.title.length > 40 ? 14 : facts.title.length > 24 ? 16 : 20;
     const card = `<div class="card">
         <svg width="28" height="28" viewBox="0 0 32 32"><circle cx="12" cy="16" r="9" fill="none" stroke="#121210" stroke-width="2.2"/><circle cx="20" cy="16" r="9" fill="#121210" fill-opacity=".9"/></svg>
@@ -324,8 +293,6 @@ export function tableCards(facts: CardFacts, qrPng: string, fontFace = ""): stri
         .how { font-size: 9pt; color: #6D6B65; margin: 0; }
     </style></head><body><div class="sheet">${card.repeat(4)}</div></body></html>`;
 }
-
-// The invite sheet, from the event and the camera
 
 export function InviteSheet({
     visible,
@@ -375,8 +342,6 @@ export function InviteSheet({
     );
 }
 
-// The invite after creating
-
 export function Invite({ event, onDone }: { event: Event; onDone: () => void }) {
     const url = joinLink(event.code);
     const title = event.settings.title;
@@ -386,7 +351,6 @@ export function Invite({ event, onDone }: { event: Event; onDone: () => void }) 
     const startsAt = new Date(event.settings.startsAt);
     const scheduled = startsAt.getTime() > now.getTime();
 
-    // Going live: a success haptic, and the card settles in from 96%.
     const scale = useSharedValue(still ? 1 : 0.96);
     const opacity = useSharedValue(0);
     useEffect(() => {
@@ -475,7 +439,6 @@ const styles = StyleSheet.create({
         color: color.ink,
         fontSize: 17,
         letterSpacing: 5,
-        // Letter spacing trails the last letter too; this keeps the code centred.
         paddingLeft: 5,
         marginBottom: 10,
     },

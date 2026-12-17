@@ -16,10 +16,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, asApiError, useLoad, type ApiError } from "@/api";
+import { useCode, api, asApiError, useLoad, useOnForeground, type ApiError } from "@/api";
 import { momentsFromPeople, problem, t } from "@/copy";
-import { useCode } from "@/event";
-import { isHiddenPerson, sizeNoteOnce } from "@/gallery";
+import { earliestExpiry, RENEW_BEFORE_MS, isHiddenPerson, sizeNoteOnce } from "@/gallery";
 import { openPhotoSettings, PhotosDenied, savePhoto, sharePhoto } from "@/save";
 import {
     Button,
@@ -53,11 +52,6 @@ type Slides =
     | { state: "ready"; items: GalleryItem[] }
     | { state: "error"; error: ApiError };
 
-/**
- * The recap: the photos the server picked, played as a story. The set is fixed when it opens,
- * so likes made while it plays don't reshuffle it. Under Reduce Motion it holds still and moves
- * on only when tapped.
- */
 export function RecapScreen() {
     const code = useCode();
     const router = useRouter();
@@ -101,6 +95,51 @@ export function RecapScreen() {
     const count = items.length;
     const slide = items[Math.min(index, count - 1)];
 
+    const renew = useEffectEvent(async (current: GalleryItem[]) => {
+        const { items: fresh } = await api.guest.highlights(
+            code,
+            "recap",
+            current.map((item) => item.id),
+        );
+        const byId = new Map(fresh.map((item) => [item.id, item]));
+        return current.flatMap((item) => {
+            const photo = byId.get(item.id);
+            return photo && !isHiddenPerson(code, photo.photographer.id) ? [photo] : [];
+        });
+    });
+    const [foreground, setForeground] = useState(0);
+    useOnForeground(() => setForeground((n) => n + 1));
+    useEffect(() => {
+        if (slides.state !== "ready") return;
+        const active = slides.items;
+        const expiry = earliestExpiry(active);
+        if (expiry === null) return;
+        let live = true;
+        const refresh = () => {
+            renew(active)
+                .then((next) => {
+                    if (!live) return;
+                    setIndex((i) =>
+                        Math.max(
+                            0,
+                            next.findIndex((item) => item.id === active[i]?.id),
+                        ),
+                    );
+                    setFrom(null);
+                    setSlides({ state: "ready", items: next });
+                })
+                .catch(() => {
+                    if (live) timer = setTimeout(refresh, 30000);
+                });
+        };
+        const timerDelay = expiry - RENEW_BEFORE_MS - Date.now();
+        let timer = setTimeout(refresh, Math.max(1000, timerDelay));
+        return () => {
+            live = false;
+            clearTimeout(timer);
+        };
+    }, [slides, code, foreground]);
+
     const go = (to: number) => {
         if (to >= count) {
             setEnded(true);
@@ -116,7 +155,6 @@ export function RecapScreen() {
 
     const advance = useEffectEvent(() => go(index + 1));
 
-    // Each slide plays for 5 s; the bar and the slow zoom or pan read the same progress.
     useEffect(() => {
         if (count === 0 || ended || paused || still) return;
         const remaining = SLIDE_MS * (1 - progress.get());
@@ -128,7 +166,6 @@ export function RecapScreen() {
         };
     }, [count, index, ended, paused, still, play, progress]);
 
-    // The title shows over the first slide and fades after 3 s.
     useEffect(() => {
         if (count === 0) return;
         titleOpacity.set(1);
@@ -373,11 +410,6 @@ function Bar({
     );
 }
 
-/**
- * One slide. Portrait photos zoom slowly; landscape ones fill the height and pan across the
- * frame, so nothing is cropped for good. The current slide fades in over the one before once its
- * photo has loaded; the next one waits underneath, already loading.
- */
 function Slide({
     photo,
     role,

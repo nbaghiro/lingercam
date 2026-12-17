@@ -232,7 +232,6 @@ describe("joining", () => {
         const summary = await call("GET", `/v1/e/${event.code}`);
         expect(summary.body.event?.full).toBe(true);
 
-        // A paid tier makes room.
         await call("POST", "/v1/billing/dev-claim", {
             token,
             json: { eventId: event.id, productId: "linger.tier.30" },
@@ -274,7 +273,6 @@ describe("joining", () => {
         });
         expect(late.status).toBe(200);
 
-        // Two hours on, the late-join hour is over.
         const [row] = await db.select().from(events).where(eq(events.id, event.id));
         if (!row) throw new Error("missing event");
         const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString();
@@ -341,7 +339,6 @@ describe("auth", () => {
             expect((await call(method, path, { device: stranger })).status, path).toBe(403);
             expect((await call(method, path, { device: "short" })).status, path).toBe(401);
         }
-        // The host may look at the gallery and people, and shoots under their own row.
         expect((await call("GET", `/v1/e/${event.code}/gallery`, { token })).status).toBe(200);
         expect((await call("POST", `/v1/e/${event.code}/shots`, { token })).status).toBe(201);
     });
@@ -630,7 +627,6 @@ describe("guessing codes", () => {
     test("one phone's misses on a venue's Wi-Fi don't lock out the guests around it", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true });
-        // The app sends its device with every request, so its misses are counted apart.
         const ana = newDevice();
         const joined = await call("POST", `/v1/e/${event.code}/join`, {
             device: ana,
@@ -644,7 +640,6 @@ describe("guessing codes", () => {
             status = (await call("GET", `/v1/e/${code}`, { device: typo })).status;
         }
         expect(status).toBe(429);
-        // Ana is already in the event, and a new guest at the same venue can still join.
         const gallery = await call("GET", `/v1/e/${event.code}/gallery`, { device: ana });
         expect(gallery.status).toBe(200);
         expect((await call("GET", `/v1/e/${event.code}`, { device: newDevice() })).status).toBe(

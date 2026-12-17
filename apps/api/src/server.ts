@@ -43,7 +43,6 @@ export function createApp(): Hono {
         if (c.req.path === "/health") return;
         log("info", "request", {
             method: c.req.method,
-            // Join codes open events, so they stay out of the logs.
             path: c.req.path.replace(/^\/v1\/e\/[^/]+/, "/v1/e/:code"),
             status: c.res.status,
             ms: Math.round(performance.now() - started),
@@ -55,7 +54,6 @@ export function createApp(): Hono {
         cors({
             origin: origins,
             allowHeaders: ["Authorization", "Content-Type", "X-Device"],
-            // The app reads the server's clock from Date for countdowns.
             exposeHeaders: ["Date"],
             allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
             maxAge: 600,
@@ -71,8 +69,6 @@ export function createApp(): Hono {
         }),
     );
 
-    // Render's check: only this instance's own state, so a storage blip doesn't restart every
-    // instance at once. Monitoring polls /health/deep, which includes storage.
     app.get("/health", async (c) => {
         const database = await reachable();
         return c.json({ ok: database, database }, database ? 200 : 503);
@@ -108,7 +104,6 @@ export function createApp(): Hono {
     return app;
 }
 
-/** Starts the job workers and catches up on anything that fell due while the server was down. */
 export async function startWorkers(): Promise<void> {
     await startQueue();
     await startAccountWorkers();
@@ -131,7 +126,6 @@ async function main(): Promise<void> {
     }
     const gaps = isProduction ? launchGaps() : [];
     if (gaps.length > 0) log("warn", "not ready for the stores: settings missing", { gaps });
-    // In production migrations run once per deploy, in Render's pre-deploy step.
     if (role === "all") await migrate();
     if (runsJobs) await startWorkers();
     else await startQueue();

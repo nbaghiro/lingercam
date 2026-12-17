@@ -22,7 +22,6 @@ const sent: ExpoPushMessage[] = [];
 
 beforeAll(async () => {
     await startQueue();
-    // Earlier test files queue develops without a worker; this file's worker shouldn't wait on them.
     await boss.deleteQueuedJobs("develop");
     await startShotWorkers();
     await startRevealWorker();
@@ -32,7 +31,6 @@ beforeAll(async () => {
     };
 });
 
-/** What was pushed for one event, of one kind. */
 function pushed(code: string, type: string): ExpoPushMessage[] {
     return sent.filter((m) => m.data?.code === code && m.data.type === type);
 }
@@ -83,7 +81,6 @@ describe("the full lifecycle", () => {
             await shoot(event.code, theo.device),
         ];
 
-        // The develop worker picks the shots up from the queue.
         await waitFor(async () => {
             for (const id of shots) {
                 if (!(await exists(keys.shot(event.id, id, "thumb")))) return false;
@@ -106,7 +103,6 @@ describe("the full lifecycle", () => {
         const like = await call("POST", `/v1/shots/${shots[0]}/like`, { device: theo.device });
         expect(like.status).toBe(404);
 
-        // Moving the end two seconds out schedules the reveal job, which the worker then runs.
         const soon = new Date(Date.now() + 2000).toISOString();
         const patched = await call("PATCH", `/v1/events/${event.id}`, {
             token,
@@ -120,7 +116,6 @@ describe("the full lifecycle", () => {
         });
         expect(revealed.revealedAt).not.toBeNull();
 
-        // Moving the end moved the reveal, so every device heard quietly first.
         const moved = pushed(event.code, "reveal-changed");
         expect(moved.map((m) => m.to).sort()).toEqual([
             "ExponentPushToken[host-device]",
@@ -259,7 +254,6 @@ describe("telling people", () => {
         const link = /\/j\/([A-Z0-9]{6})\?restore=([A-Za-z0-9_-]+)/.exec(email.text);
         expect(link?.[1]).toBe(event.code);
 
-        // The link moves Sam to a new browser, with Sam's photo.
         const browser = "new-browser-device-01";
         const restored = await call("POST", `/v1/e/${event.code}/restore`, {
             json: { token: link?.[2], device: browser },
@@ -311,7 +305,6 @@ describe("telling people", () => {
 
         const phone = "kim-second-phone-0001";
         expect((await restore(phone)).body.guest?.id).toBe(kim.guestId);
-        // Opening it again where it landed just opens the event; anywhere else it's used up.
         expect((await restore(phone)).body.guest?.id).toBe(kim.guestId);
         expect((await restore("kim-third-browser-001")).body.code).toBe("bad-link");
 

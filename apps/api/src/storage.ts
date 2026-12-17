@@ -30,24 +30,16 @@ export function s3Client(endpoint: string): S3Client {
 
 const endpoint = process.env.S3_ENDPOINT ?? "http://localhost:8174";
 
-/** The API's own client, which reaches storage at S3_ENDPOINT. */
 export const s3 = s3Client(endpoint);
 
-/**
- * Signs the URLs devices use. With S3_PUBLIC_ENDPOINT set (a LAN address in development, so a
- * phone or an emulator can reach local storage), signed URLs point there; otherwise at S3_ENDPOINT.
- */
 export function signerFor(env: Record<string, string | undefined> = process.env): S3Client {
     return env.S3_PUBLIC_ENDPOINT ? s3Client(env.S3_PUBLIC_ENDPOINT) : s3;
 }
 
 export const signer = signerFor();
 
-/** Seconds an upload URL stays valid. */
 export const UPLOAD_SECONDS = 15 * 60;
-/** The largest original or cover the API accepts. The app sends photos well under this. */
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
-/** Seconds a photo URL stays valid; the app refetches the gallery for fresh ones. */
 export const PHOTO_SECONDS = 60 * 60;
 
 export type ShotVariant = "original" | "developed" | "thumb";
@@ -60,14 +52,9 @@ export const keys = {
         `${keys.shotFolder(eventId, shotId)}${variant}.jpg`,
 };
 
-/** Image types a cover may be uploaded as. Shots are always JPEG. */
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/heic", "image/webp"] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
 
-/**
- * A signed PUT. The content type is part of the signature, so the stored object is always served
- * as that image type; sizes are checked when an upload is confirmed.
- */
 export function uploadUrl(key: string, contentType: ImageType = "image/jpeg"): Promise<string> {
     return getSignedUrl(
         signer,
@@ -86,7 +73,6 @@ export function downloadUrl(
     });
 }
 
-/** For files that never change once written, such as a developed photo and its thumbnail. */
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 
 /**
@@ -115,7 +101,6 @@ export async function put(key: string, data: Buffer, cacheControl?: string): Pro
     );
 }
 
-/** Copies an object inside the bucket without downloading it. */
 export async function copy(from: string, to: string): Promise<void> {
     await s3.send(
         new CopyObjectCommand({ Bucket: bucket, CopySource: `${bucket}/${from}`, Key: to }),
@@ -128,7 +113,6 @@ export async function get(key: string): Promise<Buffer> {
     return Buffer.from(await res.Body.transformToByteArray());
 }
 
-/** The object's size in bytes, or null when there is no such object. */
 export async function objectSize(key: string): Promise<number | null> {
     try {
         const res = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
@@ -162,7 +146,6 @@ export async function list(prefix: string): Promise<string[]> {
     return found;
 }
 
-/** Deletes every object under a prefix. */
 export async function removePrefix(prefix: string): Promise<number> {
     const found = await list(prefix);
     for (let i = 0; i < found.length; i += 1000) {

@@ -27,10 +27,8 @@ const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || null;
 const joinUrl = process.env.JOIN_URL ?? "http://localhost:8173";
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
 
-/** Upgrades only make sense before the reveal. */
 const OVER_STATES = new Set(["revealed", "archived"]);
 
-/** Refuses a purchase that would charge the host for nothing. */
 function assertWorthBuying(event: EventRow, productId: string): void {
     if (OVER_STATES.has(event.state)) {
         throw new ApiError(409, "wrong-state", "This event is over, so it can't be upgraded.");
@@ -39,7 +37,6 @@ function assertWorthBuying(event: EventRow, productId: string): void {
     if (bought.kind === "tier" && bought.tier.guests <= event.guestLimit) {
         throw new ApiError(409, "already-covered", "This event already has room for that many.");
     }
-    // More places are worth nothing once no one new can join.
     if (
         bought.kind === "tier" &&
         event.state !== "draft" &&
@@ -58,10 +55,6 @@ function product(productId: string): Product {
     return found;
 }
 
-/**
- * Applies a purchase to an event once per store transaction. A tier raises the guest limit;
- * the add-on makes shots unlimited.
- */
 export async function applyPurchase(input: {
     hostId: string;
     eventId: string;
@@ -115,10 +108,6 @@ export async function applyPurchase(input: {
     });
 }
 
-/**
- * Marks purchases refunded. Store transactions match exactly; a Stripe payment matches every
- * product bought with it (`<payment intent>:<product>`).
- */
 async function markRefunded(
     store: Store,
     match: { transactionId: string } | { paymentIntent: string },
@@ -133,7 +122,6 @@ async function markRefunded(
         .set({ refundedAt: new Date() })
         .where(and(eq(purchases.store, store), which, isNull(purchases.refundedAt)))
         .returning({ id: purchases.id, eventId: purchases.eventId });
-    // The event keeps its limits: guests already in shouldn't lose their place.
     for (const r of rows)
         log("warn", "purchase refunded", { purchaseId: r.id, eventId: r.eventId });
 }
@@ -149,7 +137,6 @@ interface RevenueCatTransaction {
     store?: string;
 }
 
-/** Looks the transaction up on RevenueCat, which the app identifies by the host's id. */
 async function verifyWithRevenueCat(
     host: Host,
     productId: string,
@@ -282,11 +269,6 @@ const RevenueCatEvent = z.object({
     subscriber_attributes: z.record(z.string(), z.object({ value: z.string() })).optional(),
 });
 
-/**
- * RevenueCat's webhook. A purchase is applied here too, in case the app's claim never arrived
- * (the app sets the `eventId` attribute before buying); applying is once per transaction, so the
- * claim and the webhook can both run. Refunds are recorded.
- */
 billing.post("/v1/billing/webhooks/revenuecat", async (c) => {
     if (
         !revenueCatWebhookAuth ||
@@ -365,14 +347,11 @@ billing.post("/v1/billing/webhooks/stripe", async (c) => {
                     unapplied.push(productId);
                 }
             }
-            // The host paid for something the event can no longer get, for example a checkout
-            // finished after the reveal. Give the money back instead of letting Stripe retry.
             if (unapplied.length > 0 && typeof session.payment_intent === "string") {
                 const cents = unapplied.reduce((sum, id) => {
                     const bought = product(id);
                     return sum + (bought.kind === "tier" ? bought.tier : bought.addOn).priceCents;
                 }, 0);
-                // Stripe retries webhooks, so the same refund must not be paid twice.
                 await stripe.refunds.create(
                     { payment_intent: session.payment_intent, amount: cents },
                     { idempotencyKey: `refund:${session.id}:${unapplied.join(",")}` },

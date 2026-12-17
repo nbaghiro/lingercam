@@ -18,7 +18,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | --- | --- |
 | 1. App Store blockers (B1 to B3) | Done 2026-11-04 |
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
-| 3. Storage on R2 (B8, B9, F1 to F7) | In progress: B8, B9, F1 to F6 done; F7 left |
+| 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done |
 | 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
 | 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted |
@@ -220,7 +220,8 @@ Grouped by area. Each one has a failure that a real event can hit.
       HEIC and no location (`cover.ts`), then confirms at `/cover/done`, which checks the file
       arrived and is at most 3 MB before the event shows it. Only JPEG is signed. API tests; the
       missing GPS is still to check on a phone (S5).
-- [ ] **F7.** The recap never renews its URLs, and Save all stops at about 6,000 photos.
+- [x] **F7.** Renew recap links and remove the page limit from Save all.
+      The server rechecks visibility on renewal. Downloads follow cursors to exhaustion and reject loops.
 
 **Joining and abuse**
 
@@ -384,6 +385,8 @@ HEIC. No App Store Connect upload has run, so the binary checks and the privacy 
 unconfirmed.
 
 ## Change log
+
+- 2026-12-17. F7 implemented. Added Vancouver clock regression cases for both historical DST and the permanent offset. Store, device and signing checks still require release evidence.
 
 - 2026-11-04: written from the three code reviews in `.docs/review/`; blockers re-checked against
   the code.

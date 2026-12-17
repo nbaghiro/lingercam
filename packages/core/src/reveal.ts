@@ -1,8 +1,6 @@
 import type { EventSettings } from "./events.ts";
 
-/** Local hour the next-morning reveal happens at. */
 export const MORNING_HOUR = 10;
-/** An event that ends before this local hour reveals the same morning, not the day after. */
 export const SMALL_HOURS_END = 4;
 
 type RevealSettings = Pick<EventSettings, "startsAt" | "endsAt" | "timeZone" | "revealMode"> & {
@@ -16,6 +14,25 @@ interface WallTime {
     hour: number;
     minute: number;
     weekday: string;
+}
+
+// Older device zone databases still roll Vancouver back in November 2026.
+const oldPacificRules =
+    new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Vancouver",
+        hour: "2-digit",
+        hourCycle: "h23",
+    }).format(new Date("2026-11-01T17:00:00Z")) === "09";
+
+export function zoneAt(at: Date, zone: string): string {
+    if (
+        oldPacificRules &&
+        zone === "America/Vancouver" &&
+        at.getTime() >= Date.UTC(2026, 2, 8, 10)
+    ) {
+        return "Etc/GMT+7";
+    }
+    return zone;
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -38,10 +55,9 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
     return f;
 }
 
-/** The wall-clock time at an instant in a time zone. */
 export function wallTime(at: Date, timeZone: string): WallTime {
     const parts: Record<string, string> = {};
-    for (const p of formatter(timeZone).formatToParts(at)) parts[p.type] = p.value;
+    for (const p of formatter(zoneAt(at, timeZone)).formatToParts(at)) parts[p.type] = p.value;
     return {
         year: Number(parts.year),
         month: Number(parts.month),
@@ -52,7 +68,6 @@ export function wallTime(at: Date, timeZone: string): WallTime {
     };
 }
 
-/** The instant a wall-clock time happens in a time zone. */
 export function zonedInstant(
     year: number,
     month: number,
@@ -63,7 +78,6 @@ export function zonedInstant(
 ): Date {
     const target = Date.UTC(year, month - 1, day, hour, minute);
     let guess = target;
-    // Two passes settle the offset, including when the guess and the answer straddle a DST change.
     for (let i = 0; i < 2; i++) {
         const w = wallTime(new Date(guess), timeZone);
         const seen = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
@@ -72,7 +86,6 @@ export function zonedInstant(
     return new Date(guess);
 }
 
-/** When everyone sees the photos. */
 export function revealTime(settings: RevealSettings): Date {
     switch (settings.revealMode) {
         case "right-away":
@@ -105,14 +118,8 @@ function dayNumber(w: WallTime): number {
     return Date.UTC(w.year, w.month - 1, w.day) / 86_400_000;
 }
 
-/** Below this, the countdown is in hours and minutes instead of naming the day. */
 export const COUNTDOWN_HOURS = 12;
 
-/**
- * How far off the reveal is, as data for the app to phrase: past; a countdown in hours and
- * minutes under COUNTDOWN_HOURS; then today, tomorrow, a weekday within a week, or a date. `time`
- * is the 24-hour clock time of the reveal in the viewer's zone (the device zone by default).
- */
 export type RevealCountdown =
     | { kind: "past" }
     | { kind: "in"; hours: number; minutes: number }

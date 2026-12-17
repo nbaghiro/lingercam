@@ -1,8 +1,4 @@
-import { defineConfig, devices } from "@playwright/test";
-
-// The web end-to-end run: the site on 8170, the API on 8171 and the Expo web app on 8173, with the
-// docker compose services already up. Servers that are already running are reused.
-// E2E_SITE_URL, E2E_API_URL and E2E_APP_URL point the run at servers started elsewhere.
+import { defineConfig } from "@playwright/test";
 
 const site = process.env.E2E_SITE_URL ?? "http://127.0.0.1:8170";
 const api = process.env.E2E_API_URL ?? "http://localhost:8171";
@@ -18,32 +14,47 @@ export default defineConfig({
     retries: 0,
     reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
     use: {
-        ...devices["Desktop Chrome"],
         viewport: { width: 430, height: 932 },
         baseURL: app,
         trace: "retain-on-failure",
         screenshot: "only-on-failure",
-        launchOptions: {
-            args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
-        },
     },
+    projects: [
+        {
+            name: "chromium",
+            use: {
+                browserName: "chromium",
+                launchOptions: {
+                    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+                },
+            },
+        },
+        {
+            name: "webkit",
+            testMatch: /\/(site|home|guest)\.e2e\.ts$/,
+            grep: /site\.e2e|home\.e2e|live and open:|an unknown code|offline with nothing cached: a line|an email link moves/,
+            use: { browserName: "webkit" },
+        },
+    ],
     webServer: [
         {
-            command: "pnpm --filter site dev",
+            command:
+                "pnpm --filter site build && pnpm --filter site exec astro preview --ignore-lock --host 127.0.0.1 --port 8170",
             url: site,
-            reuseExistingServer: true,
+            reuseExistingServer: !process.env.CI,
             timeout: 120_000,
         },
         {
             command: "pnpm --filter api start",
+            env: { ROLE: process.env.E2E_SPLIT ? "api" : "all" },
             url: `${api}/health`,
-            reuseExistingServer: true,
+            reuseExistingServer: !process.env.CI,
             timeout: 120_000,
         },
         {
             command: "pnpm --filter app web",
             url: app,
-            reuseExistingServer: true,
+            reuseExistingServer: !process.env.CI,
             timeout: 180_000,
             env: { CI: "1" },
         },

@@ -75,8 +75,6 @@ import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
 import { t } from "@/copy";
 
-// Tokens. Sizes are iOS points, matching the approved design.
-
 export const color = {
     night: "#0D0D0D",
     surface: "#1C1C19",
@@ -86,19 +84,13 @@ export const color = {
     faint: "#6D6B65",
     candle: "#E9C99A",
     line: "rgba(255, 255, 255, 0.08)",
-    /** Primary button fill and the invite card. */
     cream: "#F7F5F0",
-    /** Text on cream and paper. */
     ink: "#121210",
-    /** Text on candle. */
     candleInk: "#1A1610",
-    /** The selected segment. */
     segment: "#34342F",
-    /** A selected row. */
     selected: "#23231F",
     track: "#2C2C28",
     rule: "#3A3A35",
-    /** Labels under stats and other soft text on photos. */
     soft: "#CFCBC3",
     sheet: "#161614",
     chip: "#1E1E1C",
@@ -107,7 +99,6 @@ export const color = {
     white: "#FFFFFF",
 } as const;
 
-/** Spacing, in points. Screens use these instead of literal paddings and margins. */
 export const space = {
     xxs: 2,
     xs: 4,
@@ -119,7 +110,6 @@ export const space = {
     xxxl: 40,
 } as const;
 
-/** Corner radii, in points, from small tags to the sheet. */
 export const radius = {
     tag: 7,
     s: 12,
@@ -132,7 +122,6 @@ export const radius = {
     round: 999,
 } as const;
 
-/** The one divider between rows. */
 export const divider = {
     borderBottomWidth: StyleSheet.hairlineWidth * 2,
     borderBottomColor: color.line,
@@ -140,12 +129,7 @@ export const divider = {
 
 export const gutter = space.xl;
 
-/** The gap between the two columns of tiles, and the grid's side margin. */
 export const grid = { gap: 6, side: 12 } as const;
-
-// Fonts. Newsreader comes in two cuts made from the variable font: Text (optical size 16) for
-// names and serif text up to 23 pt, Display (36, italic 28) for titles and numbers above that.
-// Both families are Latin subsets; the web loads woff2 and shows a system font until they arrive.
 
 const display = FontDisplay.SWAP;
 
@@ -184,7 +168,6 @@ export const FONTS: Record<string, FontSource> = {
             : require("../assets/fonts/Pretendard-Bold.otf"),
 };
 
-/** On the web a family falls back to a system font while its file loads. */
 function family(name: string, fallback: "serif" | "sans"): string {
     if (Platform.OS !== "web") return name;
     return fallback === "serif"
@@ -206,19 +189,14 @@ const SANS = {
     bold: family("Pretendard-Bold", "sans"),
 } as const;
 
-/** The Dynamic Type cap for labels inside fixed-size chrome: stats, tiles, camera controls. */
 export const CHROME_SCALE = 1.3;
 
-/** Serif text from this size up uses the Display cut. */
 const DISPLAY_FROM = 24;
 
-/** The serif family for a size: the Display cut for titles and numbers, Text below. */
 export function serifFamily(fontSize: number, italic = false): string {
     if (fontSize >= DISPLAY_FROM) return italic ? SERIF.displayItalic : SERIF.display;
     return italic ? SERIF.textItalic : SERIF.text;
 }
-
-// Text
 
 interface Variant {
     serif: boolean;
@@ -226,45 +204,29 @@ interface Variant {
     fontSize: number;
     lineHeight: number;
     letterSpacing?: number;
-    /** The largest Dynamic Type scale; titles stop growing so they still fit the screen. */
     maxScale?: number;
 }
 
 const VARIANTS = {
-    /** Serif 42, screen titles like "What are we capturing?" */
     display: { serif: true, fontSize: 42, lineHeight: 44.5, letterSpacing: -0.84, maxScale: 1.2 },
-    /** Serif 33, step and section titles. */
     title: { serif: true, fontSize: 33, lineHeight: 36.3, letterSpacing: -0.5, maxScale: 1.25 },
-    /** Serif 38, the event name over its cover. */
     cover: { serif: true, fontSize: 38, lineHeight: 40, letterSpacing: -0.57, maxScale: 1.2 },
-    /** Serif 30, the name on the invite card and sheet titles. */
     heading: { serif: true, fontSize: 30, lineHeight: 33, letterSpacing: -0.3, maxScale: 1.3 },
-    /** Serif 21, card titles and the camera header. */
     name: { serif: true, fontSize: 21, lineHeight: 25, maxScale: 1.5 },
-    /** Serif italic 27, numbers in the stat row. */
     number: { serif: true, italic: true, fontSize: 27, lineHeight: 30, maxScale: 1.3 },
-    /** Sans 17, rows and controls. */
     body: { serif: false, fontSize: 17, lineHeight: 23, maxScale: 2 },
-    /** Sans 15, supporting text. */
     small: { serif: false, fontSize: 15, lineHeight: 21.75, maxScale: 2 },
-    /** Sans 13, captions and tick labels. */
     caption: { serif: false, fontSize: 13, lineHeight: 17, maxScale: 2 },
 } as const satisfies Record<string, Variant>;
 
 export type TextVariant = keyof typeof VARIANTS;
 export type Tone = "paper" | "ash" | "faint" | "candle" | "ink" | "soft" | "white";
 
-/** Faint on Night is about 3.6:1, so text smaller than this reads in Ash instead. */
 const FAINT_FROM = 15;
 
-/** Serif variants whose last two words are kept on one line. */
 const TITLES: ReadonlySet<TextVariant> = new Set(["display", "title", "cover", "heading", "name"]);
 
-/**
- * Joins the last two words with a no-break space, so a title never ends on one short word. iOS
- * does this itself with the push-out line break strategy.
- */
-export function keepLastWordsTogether(text: string): string {
+function keepLastWordsTogether(text: string): string {
     const words = text.trim().split(" ");
     if (words.length < 3) return text;
     return `${words.slice(0, -1).join(" ")}\u00a0${words[words.length - 1] ?? ""}`;
@@ -274,7 +236,6 @@ export interface TextProps {
     children: ReactNode;
     variant?: TextVariant;
     tone?: Tone;
-    /** Overrides the variant's role: serif for anything emotional, sans for controls. */
     serif?: boolean;
     italic?: boolean;
     weight?: keyof typeof SANS;
@@ -282,9 +243,7 @@ export interface TextProps {
     numberOfLines?: number;
     style?: StyleProp<TextStyle>;
     accessibilityRole?: "header" | "text" | "link" | "alert";
-    /** Overrides the variant's Dynamic Type cap, for labels inside fixed-size chrome. */
     maxScale?: number;
-    /** Announces changes on the web; native screens announce through `useAnnounce`. */
     accessibilityLiveRegion?: "polite" | "assertive";
 }
 
@@ -340,11 +299,8 @@ export function Text({
     );
 }
 
-// Haptics and motion
-
 export type HapticKind = "selection" | "light" | "medium" | "success" | "warning";
 
-/** One haptic. Does nothing on the web. */
 export function haptic(kind: HapticKind): void {
     if (Platform.OS === "web") return;
     const done = () => null;
@@ -381,7 +337,6 @@ AccessibilityInfo.addEventListener("reduceMotionChanged", (on) => {
     for (const listener of motionListeners) listener();
 });
 
-/** True when the person asked the system for less motion: cross-fades instead of slides. */
 export function useReduceMotion(): boolean {
     return useSyncExternalStore(
         (listener) => {
@@ -395,14 +350,11 @@ export function useReduceMotion(): boolean {
     );
 }
 
-/** Reads a line aloud with VoiceOver or TalkBack whenever it changes. The web uses live regions. */
-export function useAnnounce(message: string | null | undefined): void {
+function useAnnounce(message: string | null | undefined): void {
     useEffect(() => {
         if (message && Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(message);
     }, [message]);
 }
-
-// Icons. Regular for controls, duotone for occasions and features, fill for selected states.
 
 export const icons = {
     camera: CameraIcon,
@@ -459,8 +411,6 @@ export function Icon({ icon: Glyph, size = 21, color: tint = color.paper, weight
     );
 }
 
-// The mark: an outline circle and a solid circle overlapping it, a photo and its afterimage.
-
 export function Mark({ size = 22, tint = color.paper }: { size?: number; tint?: string }) {
     return (
         <View aria-hidden style={{ width: size, height: size }}>
@@ -498,16 +448,12 @@ export function Wordmark({ size = 40 }: { size?: number }) {
     );
 }
 
-// Buttons
-
 export interface ButtonProps {
     label?: string;
     onPress?: () => void;
     variant?: "primary" | "dark" | "glass";
     icon?: PhosphorIcon;
-    /** "fill" for a selected state, such as a liked photo. */
     iconWeight?: "regular" | "fill";
-    /** 56 pt for screen actions, 48 pt for the row under an event cover. */
     size?: "regular" | "compact";
     loading?: boolean;
     disabled?: boolean;
@@ -528,7 +474,6 @@ export function Button({
     style,
 }: ButtonProps) {
     const primary = variant === "primary";
-    // A disabled button is Raised with Faint text, so it can't be mistaken for a pressable one.
     const fg = disabled ? color.faint : primary ? color.ink : color.paper;
     const inactive = disabled || loading;
     return (
@@ -608,8 +553,6 @@ export function IconButton({
     );
 }
 
-// Selection controls
-
 export interface SegmentedProps<T extends string> {
     options: readonly { value: T; label: string }[];
     value: T;
@@ -667,7 +610,6 @@ export interface OptionRowProps {
     onPress: () => void;
 }
 
-/** A selectable row with a duotone icon, as on the occasion step. */
 export function OptionRow({ icon, label, selected, onPress }: OptionRowProps) {
     return (
         <Pressable
@@ -700,7 +642,6 @@ export interface TierRowProps {
     price: string;
     selected: boolean;
     onPress: () => void;
-    /** Shows the candle tag, such as "Popular". */
     tag?: string;
 }
 
@@ -770,16 +711,13 @@ export function Toggle({ value, onChange, accessibilityLabel }: ToggleProps) {
 }
 
 export interface SliderProps {
-    /** Evenly spaced stops. The thumb snaps to them, so the value is always one of these. */
     stops: readonly { value: number; label: string }[];
     value: number;
     onChange: (value: number) => void;
     accessibilityLabel: string;
-    /** What a screen reader says for a value, such as "Unlimited". */
     describe?: (value: number) => string;
 }
 
-/** Where a value sits on the track, 0 to 1. A value between stops sits between them. */
 function sliderPosition(stops: SliderProps["stops"], value: number): number {
     const segments = stops.length - 1;
     if (segments <= 0) return 0;
@@ -791,7 +729,6 @@ function sliderPosition(stops: SliderProps["stops"], value: number): number {
     return 1;
 }
 
-/** The index of the stop nearest a position on the track. */
 function nearestStop(stops: SliderProps["stops"], position: number): number {
     const segments = stops.length - 1;
     return Math.round(Math.min(1, Math.max(0, position)) * segments);
@@ -857,15 +794,10 @@ export function Slider({ stops, value, onChange, accessibilityLabel, describe }:
     );
 }
 
-// Layout
-
 export interface ScreenProps {
     children: ReactNode;
-    /** Scrolls the content. The footer stays pinned either way. */
     scroll?: boolean;
-    /** Pinned to the bottom, above the home indicator, such as the main action. */
     footer?: ReactNode;
-    /** Adds the 22 pt side gutter and the top spacing from the design. */
     padded?: boolean;
     style?: StyleProp<ViewStyle>;
 }
@@ -909,7 +841,6 @@ export function Screen({ children, scroll = false, footer, padded = true, style 
     );
 }
 
-/** The five bars at the top of the create flow. */
 export function Progress({ step, total = 5 }: { step: number; total?: number }) {
     return (
         <View
@@ -938,7 +869,6 @@ function ProgressBar({ filled }: { filled: boolean }) {
     );
 }
 
-/** A section label, 15 pt Ash, with an optional value on the right. */
 export function Label({ children, right }: { children: string; right?: ReactNode }) {
     return (
         <View style={styles.label}>
@@ -971,7 +901,6 @@ export function KeyValue({ label, value, onPress }: KeyValueProps) {
     );
 }
 
-/** The large serif text field with the candle caret. */
 export function Field(props: TextInputProps) {
     return (
         <TextInput
@@ -984,7 +913,6 @@ export function Field(props: TextInputProps) {
     );
 }
 
-/** A plain sans input for email and codes. */
 export function Input(props: TextInputProps) {
     return (
         <TextInput
@@ -1003,10 +931,6 @@ export interface SheetProps {
     children: ReactNode;
 }
 
-/**
- * A bottom sheet on a dimmed backdrop, as in the join screen. It closes when its screen loses
- * focus, since a modal would otherwise stay on top of the screen a link or notification opens.
- */
 export function Sheet(props: SheetProps) {
     const latest = useRef(props);
     useEffect(() => {
@@ -1023,7 +947,6 @@ export function Sheet(props: SheetProps) {
     return <ModalSheet {...props} />;
 }
 
-/** The sheet itself, for the root layout's confirm, which sits outside any screen. */
 function ModalSheet({ visible, onClose, children }: SheetProps) {
     const insets = useSafeAreaInsets();
     const still = useReduceMotion();
@@ -1060,9 +983,6 @@ function ModalSheet({ visible, onClose, children }: SheetProps) {
     );
 }
 
-// Event surfaces
-
-/** A vertical gradient over a photo, so text on it stays readable. */
 export function Scrim({
     stops,
     tint = color.night,
@@ -1070,7 +990,6 @@ export function Scrim({
     stops: readonly (readonly [number, number])[];
     tint?: string;
 }) {
-    // Gradient ids are global on the web, so each scrim gets its own.
     const id = useId().replace(/:/g, "");
     return (
         <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -1096,12 +1015,10 @@ const COVER_SHADE = [
 export interface CoverProps {
     source: ImageSource | number | string | null;
     title: string;
-    /** Under the title, usually a Stats row. */
     children?: ReactNode;
     height?: number;
 }
 
-/** A full-bleed photo that fades into Night, with the event name and stats over it. */
 export function Cover({ source, title, children, height = 470 }: CoverProps) {
     return (
         <View style={{ height, backgroundColor: color.surface }}>
@@ -1162,20 +1079,15 @@ export function Stats({ items }: { items: readonly Stat[] }) {
 
 export interface TileProps {
     source?: ImageSource | number | string | null;
-    /** The photo's thumbhash, drawn until the photo arrives. */
     placeholder?: string | null;
-    /** The photographer, written in the corner after the reveal. */
     name?: string;
-    /** Before the reveal: blurred or blank, with "Developing" over it. */
     developing?: boolean;
     developingLabel?: string;
-    /** Moves a developing photo by this many points, so neighbouring tiles differ. */
     shift?: { x: number; y: number };
     onPress?: () => void;
     accessibilityLabel?: string;
 }
 
-/** The width of one tile in the two-column grid, which keeps a fixed gap at any screen width. */
 export function useTileWidth(): number {
     const { width } = useWindowDimensions();
     return Math.floor((width - grid.side * 2 - grid.gap) / 2);
@@ -1246,17 +1158,12 @@ export function Tile({
     );
 }
 
-/** Under a photographer's name on a tile, so it reads on a bright photo. */
 const TILE_SHADE = [
     [0.55, 0],
     [1, 0.6],
 ] as const satisfies readonly [number, number][];
 
-// iOS blurs in points at a smaller scale than CSS, so it needs a larger radius to look the same.
 const DEVELOPING_BLUR = Platform.OS === "web" ? 18 : 42;
-
-// Confirmations. Native screens use the system alert; the browser gets the app's own sheet
-// instead of window.confirm. Either way a warning haptic marks the moment.
 
 interface Confirmation {
     title: string;
@@ -1273,7 +1180,6 @@ function setConfirm(next: Confirmation | null): void {
     for (const listener of confirmListeners) listener();
 }
 
-/** Asks before something that can't be undone. */
 export function confirm(title: string, body: string, action: string, onConfirm: () => void): void {
     haptic("warning");
     if (Platform.OS === "web") {
@@ -1286,7 +1192,6 @@ export function confirm(title: string, body: string, action: string, onConfirm: 
     ]);
 }
 
-/** Shows web confirmations. Rendered once, in the root layout. */
 export function ConfirmHost() {
     const asking = useSyncExternalStore(
         (listener) => {
@@ -1323,10 +1228,6 @@ export function ConfirmHost() {
     );
 }
 
-/**
- * A short line for a failure: Paper with a warning icon, since Candle is kept for progress and
- * badges. It is announced when it appears.
- */
 export function Notice({ children }: { children: string }) {
     useAnnounce(children);
     return (
@@ -1344,9 +1245,6 @@ export function Notice({ children }: { children: string }) {
         </View>
     );
 }
-
-// Toasts: a line that floats over the bottom of the screen for a few seconds, such as "Saved to
-// Photos" or "Hidden from guests. Undo". Announced to screen readers.
 
 export interface ToastAction {
     label: string;
@@ -1369,7 +1267,6 @@ function setToast(next: ToastMessage | null): void {
     for (const listener of toastListeners) listener();
 }
 
-/** Shows a toast for 3 s, or 5 s when it has an action. */
 export function showToast(text: string, action?: ToastAction): void {
     if (toastTimer) clearTimeout(toastTimer);
     toastId += 1;
@@ -1382,7 +1279,6 @@ export function hideToast(): void {
     setToast(null);
 }
 
-/** Shows toasts. Rendered once, in the root layout. */
 export function ToastHost() {
     const insets = useSafeAreaInsets();
     const current = useSyncExternalStore(
@@ -1435,18 +1331,13 @@ export function ToastHost() {
     );
 }
 
-// Rows in Surface groups, as in Settings and Manage.
-
 export interface RowProps {
     label: string;
-    /** On the right, such as "On" or the event's name. */
     value?: string;
     icon?: PhosphorIcon;
     onPress?: () => void;
-    /** A destructive row: Paper text with the trash icon. Candle is never used for it. */
     destructive?: boolean;
     disabled?: boolean;
-    /** One line under the label, such as why a row can't change. */
     note?: string;
 }
 
@@ -1478,22 +1369,14 @@ export function Row({ label, value, icon, onPress, destructive, disabled, note }
     );
 }
 
-/** A Surface group of rows with dividers between them. */
 export function RowGroup({ children }: { children: ReactNode }) {
     return <View style={styles.group}>{children}</View>;
 }
 
-// Images
-
-/**
- * An image source for a signed photo URL that caches by the photo and its size, so a re-signed
- * URL for the same photo doesn't download it again.
- */
 export function photoSource(url: string, id: string, size: "thumb" | "full"): ImageSource {
     return { uri: url, cacheKey: `${id}:${size}` };
 }
 
-/** A photo's thumbhash as a placeholder: its colours, blurred, while the photo downloads. */
 export function hashSource(hash: string | null | undefined): ImageSource | null {
     return hash ? { thumbhash: hash } : null;
 }
@@ -1574,7 +1457,6 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 2 },
         elevation: 4,
     },
-    // The labels sit under their stops: the same inset as the track, each centred on its stop.
     ticks: { height: 17, marginHorizontal: 6, marginTop: 2 },
     tick: { position: "absolute", top: 0, width: 40, marginLeft: -20, alignItems: "center" },
     progress: { flexDirection: "row", gap: 5 },

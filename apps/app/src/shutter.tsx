@@ -1,10 +1,10 @@
-import { LATE_JOIN_MS, normalizeJoinCode } from "@linger/core/events";
+import { LATE_JOIN_MS } from "@linger/core/events";
 import { DEFAULT_LOOK, type LookId } from "@linger/core/film";
 import { shootingPhase, type ShootingPhase } from "@linger/core/shots";
 import { useNetInfo } from "@react-native-community/netinfo";
 import { File } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { closeActivity, trackShot } from "@/activity";
 import {
+    useCode,
     devChrome,
     api,
     invalidate,
@@ -48,31 +49,20 @@ import {
 } from "@/ui";
 import { enqueue, setShotsLeft, useShots, type ShotsState } from "@/uploads";
 
-// The camera screen's frame, shared by the native camera (camera.tsx) and the browser camera
-// (camera.web.tsx). Each supplies a Lens: the live view and a way to take a photo.
-
 export type FlashMode = "auto" | "on" | "off";
 
 export interface Capture {
-    /** The photo, kept where the upload queue can find it after a restart. */
     uri: string;
-    /** A small copy for the last-shot thumbnail, so it never decodes the full photo. */
     thumb: string;
 }
 
 export interface Lens {
-    /** Drawn inside the rounded viewfinder. */
     view: ReactNode;
-    /** Takes a photo with the chosen flash. */
     capture: (flash: FlashMode) => Promise<Capture>;
-    /** A real flash on the back camera, the screen as a flash on the front one, or none. */
     flash: "flash" | "screen" | "none";
-    /** The 0.5 lens, where the device has an ultra wide camera. */
     zoom: { wide: boolean; available: boolean; set: (wide: boolean) => void };
     flip: { available: boolean; run: () => void };
-    /** Sample photos stand in for a camera. */
     demo: boolean;
-    /** Something stops the camera, such as a refused permission, with a way to fix it. */
     blocked: { message: string; action?: { label: string; run: () => void } } | null;
 }
 
@@ -86,17 +76,10 @@ export interface CameraEvent {
     now: Date;
 }
 
-/** Ticks often enough for minute countdowns, and lands exactly on each boundary given. */
 const TICK_MS = 15_000;
-/** "Closes in 8 min" shows under this. */
 const CLOSING_SOON_MS = 10 * 60_000;
-/** The summary reloads this often while the camera is open, so End now reaches it. */
 const SUMMARY_POLL_MS = 60_000;
 
-/**
- * The server's time, rendered again at each of `marks` (ms since the epoch) and every 15 s, so a
- * screen switches state the moment the start, the end or the reveal passes.
- */
 export function useEventClock(marks: readonly number[]): Date {
     const [now, setNow] = useState(serverNow);
     const key = marks.join(",");
@@ -114,7 +97,6 @@ export function useEventClock(marks: readonly number[]): Date {
     return now;
 }
 
-/** The moments a camera or join sheet changes state. */
 export function eventMarks(summary: EventSummary | undefined): number[] {
     if (!summary) return [];
     const endsAt = Date.parse(summary.endsAt);
@@ -129,7 +111,6 @@ export function eventMarks(summary: EventSummary | undefined): number[] {
 
 const revealsAt = (summary: EventSummary) => Date.parse(summary.revealsAt);
 
-/** True once the photos are out, by the clock or by the server's state. */
 export function isRevealed(summary: EventSummary, now: Date): boolean {
     return (
         summary.state === "revealed" ||
@@ -138,12 +119,9 @@ export function isRevealed(summary: EventSummary, now: Date): boolean {
     );
 }
 
-/** The device knew this event, but the server no longer has it: the host deleted it. */
 export function isGone(data: unknown, error: ApiError | null): boolean {
     return data !== undefined && (error?.code === "not-found" || error?.code === "gone");
 }
-
-// Flash mode is remembered per device.
 
 const FLASH_KEY = "flashMode";
 
@@ -154,11 +132,8 @@ function readFlash(): FlashMode {
 
 const NEXT_FLASH: Record<FlashMode, FlashMode> = { auto: "on", on: "off", off: "auto" };
 
-// The last shot per event, so it is still there when the camera opens again.
-
 const lastKey = (code: string) => `lastShot:${code}`;
 
-/** Deletes a thumbnail the app made on the device. Web thumbnails are data URLs. */
 function forgetThumb(uri: string): void {
     if (!uri.startsWith("file:") || !uri.includes("/thumbs/")) return;
     try {
@@ -177,10 +152,8 @@ onForgetEvents((codes) => {
     }
 });
 
-/** Loads the event and this guest, and sends anyone who hasn't joined to the join sheet. */
 export function useCameraEvent(): CameraEvent {
-    const params = useLocalSearchParams<{ code: string }>();
-    const code = normalizeJoinCode(params.code ?? "") ?? params.code ?? "";
+    const code = useCode();
     const router = useRouter();
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code), {
         intervalMs: SUMMARY_POLL_MS,
@@ -197,8 +170,6 @@ export function useCameraEvent(): CameraEvent {
         if (me.error?.code === "not-joined") router.replace(`/j/${code}` as Href);
     }, [code, me.error, router]);
 
-    // A photo refused for good usually means the camera closed early, so check at once.
-    // Whether it was lost, saved to Photos or is waiting to be saved, it counts.
     const refused = shots.failed + shots.keptInPhotos + shots.refused;
     const lastRefused = useRef(refused);
     useEffect(() => {
@@ -217,7 +188,6 @@ export function useCameraEvent(): CameraEvent {
     };
 }
 
-/** Keeps the screen on while the camera is open. The browser drops its lock on a hidden tab. */
 function useStayAwake(): void {
     const [visits, setVisits] = useState(0);
     useOnForeground(() => setVisits((n) => n + 1));
@@ -268,7 +238,6 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
         return () => clearTimeout(id);
     }, [failed]);
 
-    // The Live Activity's job is the shooting window, so it closes with the camera.
     const closedOnce = useRef(false);
     useEffect(() => {
         if (summary && phase === "closed" && !closedOnce.current) {
@@ -326,7 +295,6 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 } else if (left !== null && left <= 3) {
                     after(240, () => haptic("light"));
                 }
-                // The web reads the counter's live region instead.
                 if (Platform.OS !== "web") {
                     AccessibilityInfo.announceForAccessibility(
                         left === null
@@ -639,7 +607,6 @@ function Cover({ children }: { children: ReactNode }) {
 }
 
 function Zoom({ zoom }: { zoom: Lens["zoom"] }) {
-    // One lens has nothing to choose between, so the pill isn't drawn at all.
     if (!zoom.available) return <View style={styles.zoomSpace} />;
     return (
         <View style={styles.zoom} accessibilityRole="radiogroup">
@@ -676,10 +643,8 @@ function Zoom({ zoom }: { zoom: Lens["zoom"] }) {
     );
 }
 
-/** Shots left with Candle marking the last three. */
 const LAST_SHOTS = 3;
 
-/** The shots left, with its neighbours either side, rolling over as each photo is taken. */
 function Counter({
     left,
     allowance,

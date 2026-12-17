@@ -26,15 +26,14 @@ import {
     SITE_URL,
     api,
     asApiError,
-    cached,
     dismissSignedOutNotice,
-    invalidate,
+    invalidateHostEvents,
     joinLink,
     serverNow,
     siteLink,
     storage,
     useAction,
-    useLoad,
+    useHostEvents,
     useOnForeground,
     useSession,
     useSignedOutNotice,
@@ -81,28 +80,18 @@ import {
 } from "@/ui";
 import { useShots } from "@/uploads";
 
-const WELCOME_PHOTO = require("../assets/demo/w-hero.jpg");
+const WELCOME_PHOTO = require("../../../brand/photos/w-hero.jpg");
 
-/** The key the host's events load under, shared by the list, Settings and create. */
-const eventsKey = (hostId: string) => `events:${hostId}`;
-
-/**
- * Set while an email sign-in is being verified. The session arrives before the verify call
- * returns, so the events list reads this to know the sign-in came through email.
- */
 const EMAIL_SIGN_IN_KEY = "emailSignIn";
 
-/** Behind the welcome text: a fade into Night, then Night nearly opaque. */
 const WELCOME_FADE = [
     [0, 0],
     [1, 0.9],
 ] as const satisfies readonly [number, number][];
 const WELCOME_SHADE = "rgba(13, 13, 13, 0.9)";
 
-/** Long enough for a closing sheet to finish leaving. */
 const SHEET_GONE_MS = 500;
 
-/** An account this new is treated as a first sign-in. */
 const NEW_ACCOUNT_MS = 10 * 60_000;
 
 export function HomeScreen() {
@@ -112,14 +101,11 @@ export function HomeScreen() {
     return <Events session={session} />;
 }
 
-// Signed out
-
 function Welcome() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const [signingIn, setSigningIn] = useState(false);
     const [enteringCode, setEnteringCode] = useState(false);
-    // Read once: the notice shows on this visit to Welcome and not again.
     const signedOut = useSignedOutNotice();
     const [showSignedOut] = useState(signedOut);
     useEffect(() => {
@@ -242,7 +228,6 @@ export function LegalLine({ sentence = t("welcome.legal") }: { sentence?: string
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESEND_SECONDS = 30;
 
-/** What to say about a failed sign-in step, from the server's code. */
 function signInProblem(step: "start" | "verify", code: string): string {
     if (step === "start" && code === "too-many") return t("signIn.tooMany");
     return problem(code);
@@ -447,7 +432,6 @@ function TextLink({ label, onPress, disabled = false }: TextLinkProps) {
     );
 }
 
-/** "What should guests call you?", after a first sign-in and from Settings. */
 function NameSheet({
     visible,
     initial,
@@ -460,7 +444,6 @@ function NameSheet({
     const [name, setName] = useState(initial);
     const [opened, setOpened] = useState(false);
     const rename = useAction(api.me.rename);
-    // Start from the saved name each time the sheet opens.
     if (visible !== opened) {
         setOpened(visible);
         if (visible) setName(initial);
@@ -519,13 +502,10 @@ function NameSheet({
     );
 }
 
-// Signed in
-
 type Group = "live" | "upcoming" | "waiting" | "drafts" | "revealed" | "past";
 
 const GROUPS: readonly Group[] = ["live", "upcoming", "waiting", "drafts", "revealed", "past"];
 
-/** Where an event sits in the host's list, from its state as the server's clock has it now. */
 function groupOf(event: Event, now: Date): Group {
     const state = dueState(
         event.state,
@@ -551,7 +531,6 @@ function groupOf(event: Event, now: Date): Group {
 
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
-/** Soonest first for what's coming, most recent first for what's done. */
 function sortKey(group: Group, event: Event): number {
     switch (group) {
         case "live":
@@ -582,7 +561,6 @@ function grouped(list: readonly Event[], now: Date): { group: Group; events: Eve
     });
 }
 
-/** The one line under a card's title, in this device's time. */
 function cardLine(event: Event, group: Group, now: Date): string {
     switch (group) {
         case "live":
@@ -621,18 +599,15 @@ function chipLabel(event: Event, group: Group): string {
 
 function Events({ session }: { session: Session }) {
     const router = useRouter();
-    const events = useLoad(eventsKey(session.host.id), api.events.list);
+    const events = useHostEvents();
     const list = events.data;
     const [pulling, setPulling] = useState(false);
     const [inviting, setInviting] = useState<Event | null>(null);
-    // A first sign-in asks for the name guests see. Demo and returning hosts aren't asked.
     const [naming, setNaming] = useState(
         () =>
             storage.getString(EMAIL_SIGN_IN_KEY) === "1" &&
             Date.now() - Date.parse(session.host.createdAt) < NEW_ACCOUNT_MS,
     );
-    // The sign-in sheet is still closing as this list appears, and iOS won't present one sheet
-    // while another goes, so the name sheet waits until it has gone.
     const [settled, setSettled] = useState(false);
     useEffect(() => {
         storage.remove(EMAIL_SIGN_IN_KEY);
@@ -665,7 +640,7 @@ function Events({ session }: { session: Session }) {
                 api.events
                     .delete(event.id, event.code)
                     .then(() => {
-                        invalidate("events:");
+                        invalidateHostEvents();
                         showToast(t("home.deleted", { title: event.settings.title }));
                     })
                     .catch((error: unknown) => showToast(problem(asApiError(error).code)));
@@ -849,7 +824,6 @@ function Header({ onSettings }: { onSettings: () => void }) {
     );
 }
 
-/** Two card-shaped Surface blocks while the list loads for the first time. */
 function Placeholders() {
     return (
         <View style={{ gap: 12, paddingHorizontal: 12 }} aria-hidden>
@@ -885,7 +859,6 @@ interface EventCardProps {
     now: Date;
     onPress: () => void;
     onLongPress: () => void;
-    /** The long-press menu, offered to screen readers as actions. */
     actions: readonly { label: string; run: () => void }[];
 }
 
@@ -949,9 +922,6 @@ function EventCard({ event, group, now, onPress, onLongPress, actions }: EventCa
     );
 }
 
-// Settings
-
-/** Reports how many of one event's photos are still waiting to upload. */
 function PendingWatch({
     code,
     onCount,
@@ -966,7 +936,6 @@ function PendingWatch({
     return null;
 }
 
-/** Whether LingerCam may show notifications, read again whenever Settings comes into view. */
 function useNotificationsAllowed(): boolean | null {
     const [allowed, setAllowed] = useState<boolean | null>(null);
     const read = useCallback(() => {
@@ -993,8 +962,8 @@ function Settings() {
     const [naming, setNaming] = useState(false);
     const [pendingByCode, setPendingByCode] = useState<Record<string, number>>({});
     const notifications = useNotificationsAllowed();
-    const events = useLoad(session ? eventsKey(session.host.id) : null, api.events.list);
-    const list = events.data ?? (session ? cached<Event[]>(eventsKey(session.host.id)) : undefined);
+    const events = useHostEvents();
+    const list = events.data;
     const codes = (list ?? []).map((e) => e.code);
 
     const onCount = useCallback((code: string, pending: number) => {
@@ -1024,7 +993,6 @@ function Settings() {
     };
 
     const runSignOut = async () => {
-        // This device stops reminding the host about their own events.
         for (const code of codes) {
             storage.remove(`reminder:${code}`);
             await Notifications.cancelScheduledNotificationAsync(`reveal-${code}`).catch(
@@ -1070,7 +1038,6 @@ function Settings() {
     };
 
     return (
-        // On iOS settings is a sheet below the status bar, so it needs no safe-area top.
         <Screen scroll {...(Platform.OS === "ios" ? { style: { paddingTop: 24 } } : {})}>
             {codes.map((code) => (
                 <PendingWatch key={code} code={code} onCount={onCount} />
@@ -1164,8 +1131,6 @@ function Settings() {
         </Screen>
     );
 }
-
-// The web build serves guests. Its root is the guest home; host routes point to the apps.
 
 const APP_STORE_URL = process.env.EXPO_PUBLIC_APP_STORE_URL || `${SITE_URL}/support/#get-the-app`;
 const PLAY_STORE_URL = process.env.EXPO_PUBLIC_PLAY_STORE_URL || `${SITE_URL}/support/#get-the-app`;

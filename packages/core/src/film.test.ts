@@ -65,7 +65,6 @@ describe("lookUniforms", () => {
         expect(u.resolution).toEqual([400, 300]);
         expect(u.seed).toBe(7);
         expect(u.colorMatrix).toHaveLength(16);
-        // Column 0 holds each row's red coefficient.
         expect(u.colorMatrix.slice(0, 4)).toEqual([m[0], m[5], m[10], m[15]]);
         expect(u.colorOffset).toEqual([m[4], m[9], m[14], m[19]]);
     });
@@ -150,7 +149,6 @@ describe("FILM_SHADER", () => {
         expect(r).toBeGreaterThan(b + 10);
     });
 
-    /** A gradient with a bright square, so halation and the vignette both have work to do. */
     function testImage(width: number, height: number): Uint8Array {
         const rgb = new Uint8Array(width * height * 3);
         for (let y = 0; y < height; y++) {

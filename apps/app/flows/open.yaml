@@ -13,6 +13,9 @@ env:
       all: allow
       notifications: ${NOTIFICATIONS}
 - openLink: exp+linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}
+- extendedWaitUntil:
+    visible: "This is the developer menu.*|Toggle performance monitor|Your events|Continue with email"
+    timeout: 60000
 - runFlow:
     when:
       visible: "This is the developer menu.*"

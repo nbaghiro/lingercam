@@ -13,11 +13,10 @@ import { scheduleReveal } from "./reveal.ts";
 import { developShot } from "./shots.ts";
 import { copy, keys, put, removePrefix } from "./storage.ts";
 
-const PHOTOS = new URL("../../app/assets/demo/", import.meta.url);
+const PHOTOS = new URL("../../../brand/photos/", import.meta.url);
 const ZONE = "America/Vancouver";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Who takes each photo, by guest index: uneven, like a real night. */
 const SHOOTERS = [0, 1, 2, 0, 3, 4, 1, 5, 6, 0, 2, 7, 3, 1, 0, 4, 5, 2, 6, 0, 1, 7, 3, 2];
 
 export interface SeedEvent {
@@ -28,16 +27,11 @@ export interface SeedEvent {
     cover: string | null;
     revealedAt: Date | null;
     guests: string[];
-    /** Photo file names, shot by guests in turn. */
     photos: string[];
-    /** Who takes each photo, by guest index, in place of SHOOTERS. */
     shooters?: number[];
-    /** The guest the demo guest plays: their place moves to the device that asks. */
     you?: number;
     unlimited?: boolean;
-    /** A crowd's worth of photos on top of `photos`, for trying the app at scale. */
     crowdPhotos?: number;
-    /** Reports on photos by index; three hide a photo, as the report route would. */
     reported?: { photo: number; reports: number }[];
 }
 
@@ -75,7 +69,6 @@ const FIRST = [
 ];
 const LAST = "ABCDEFGHJKMNPRSTVWYZ";
 
-/** A crowd for the large events: "Ana A.", "Ben A.", ..., 600 different names. */
 function crowd(size: number): string[] {
     return Array.from({ length: size }, (_, i) => {
         const first = FIRST[i % FIRST.length] ?? "Guest";
@@ -103,9 +96,7 @@ function plan(now: Date): SeedEvent[] {
     const weddingStart = localDay(-13, 15);
     const weddingEnd = localDay(-13, 23, 30);
 
-    // Past the late-join hour, so someone new can't join any more.
     const juneEnd = new Date(now.getTime() - 2 * HOUR);
-    // A next-morning reveal from an end in the small hours would be this morning, not tomorrow.
     const nextMorning = wallTime(juneEnd, ZONE).hour >= SMALL_HOURS_END;
     const junReveal: Pick<EventSettings, "revealMode" | "revealAt"> = nextMorning
         ? { revealMode: "next-morning" }
@@ -164,7 +155,7 @@ function plan(now: Date): SeedEvent[] {
                 "p-dance.jpg",
                 "p-group.jpg",
                 "p-hug.jpg",
-                "b-laugh.jpg",
+                "p-hero.jpg",
             ],
         },
         {
@@ -187,9 +178,9 @@ function plan(now: Date): SeedEvent[] {
             },
             guests: ["Priya R.", "Theo P.", "Ines L.", "Marco D.", "Hana S."],
             photos: [
-                "b-laugh.jpg",
+                "p-hero.jpg",
                 "b-cup.jpg",
-                "b-hug.jpg",
+                "p-hug.jpg",
                 "b-table.jpg",
                 "b-cake.jpg",
                 "p-cheer.jpg",
@@ -226,7 +217,6 @@ function plan(now: Date): SeedEvent[] {
             ],
         },
         {
-            // Live but not started: guests can join and read the rules before the camera opens.
             code: "SATWED",
             you: 1,
             state: "live",
@@ -248,7 +238,6 @@ function plan(now: Date): SeedEvent[] {
             photos: [],
         },
         {
-            // A free event one guest short of full.
             code: "GAMENT",
             state: "live",
             tier: "free",
@@ -279,7 +268,6 @@ function plan(now: Date): SeedEvent[] {
             photos: ["p-cheer.jpg", "p-couch.jpg", "p-hug.jpg", "p-dance.jpg"],
         },
         {
-            // Right away: photos show as they develop while the camera is open.
             code: "BRNCH5",
             you: 0,
             state: "live",
@@ -300,15 +288,14 @@ function plan(now: Date): SeedEvent[] {
             guests: ["Ines L.", "Marco D.", "Hana S.", "Jun K.", "Lena W."],
             photos: [
                 "b-cup.jpg",
-                "b-laugh.jpg",
+                "p-hero.jpg",
                 "b-cake.jpg",
-                "b-hug.jpg",
+                "p-hug.jpg",
                 "b-table.jpg",
                 "p-cheer.jpg",
             ],
         },
         {
-            // Revealed, with one reported photo and one hidden by three reports.
             code: "BKCB27",
             you: 0,
             state: "revealed",
@@ -331,7 +318,7 @@ function plan(now: Date): SeedEvent[] {
                 "p-couch.jpg",
                 "b-cup.jpg",
                 "p-hug.jpg",
-                "b-laugh.jpg",
+                "p-hero.jpg",
                 "p-group.jpg",
                 "b-table.jpg",
             ],
@@ -341,7 +328,6 @@ function plan(now: Date): SeedEvent[] {
             ],
         },
         {
-            // A large revealed event, for the people list.
             code: "FSTV28",
             state: "revealed",
             tier: "tier-250",
@@ -372,12 +358,11 @@ function plan(now: Date): SeedEvent[] {
                 "p-group.jpg",
                 "t-van.jpg",
                 "w-dance.jpg",
-                "b-laugh.jpg",
+                "p-hero.jpg",
                 "p-hug.jpg",
             ],
         },
         {
-            // The demo guest has used every shot.
             code: "DRNKS4",
             you: 0,
             state: "live",
@@ -402,7 +387,7 @@ function plan(now: Date): SeedEvent[] {
                 "p-hug.jpg",
                 "p-dance.jpg",
                 "p-couch.jpg",
-                "b-laugh.jpg",
+                "p-hero.jpg",
                 "b-cup.jpg",
                 "w-clink.jpg",
                 "w-lights.jpg",
@@ -413,7 +398,6 @@ function plan(now: Date): SeedEvent[] {
             shooters: [0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0],
         },
         {
-            // Closes in a few minutes, for the last stretch of shooting.
             code: "FFCE7D",
             you: 0,
             state: "live",
@@ -432,10 +416,9 @@ function plan(now: Date): SeedEvent[] {
                 look: "natural@1",
             },
             guests: ["Ade O.", "Lena W.", "Tom B.", "Hana S.", "Marco D."],
-            photos: ["p-cheer.jpg", "p-hug.jpg", "b-laugh.jpg", "p-dance.jpg", "b-cup.jpg"],
+            photos: ["p-cheer.jpg", "p-hug.jpg", "p-hero.jpg", "p-dance.jpg", "b-cup.jpg"],
         },
         {
-            // Unlimited shots, only the host sees every photo, and a reveal at a picked time.
             code: "RTRT5W",
             you: 0,
             state: "live",
@@ -467,7 +450,6 @@ function plan(now: Date): SeedEvent[] {
             ],
         },
         {
-            // A free event with every place taken while the camera is open.
             code: "SPPR6C",
             state: "live",
             tier: "free",
@@ -485,10 +467,9 @@ function plan(now: Date): SeedEvent[] {
                 look: "warm-98@1",
             },
             guests: crowd(10),
-            photos: ["b-cup.jpg", "b-table.jpg", "b-laugh.jpg"],
+            photos: ["b-cup.jpg", "b-table.jpg", "p-hero.jpg"],
         },
         {
-            // A right-away event after it ended: the photos were out all along.
             code: "TRVA7M",
             you: 0,
             state: "revealed",
@@ -510,7 +491,6 @@ function plan(now: Date): SeedEvent[] {
             photos: ["e-fiesta.jpg", "e-couple.jpg", "b-cup.jpg", "p-hug.jpg", "e-hero.jpg"],
         },
         {
-            // Archived, 90 days after its reveal.
             code: "PCNC3S",
             state: "archived",
             tier: "free",
@@ -532,13 +512,12 @@ function plan(now: Date): SeedEvent[] {
                 "e-couple.jpg",
                 "p-couch.jpg",
                 "w-walk.jpg",
-                "b-laugh.jpg",
+                "p-hero.jpg",
                 "p-group.jpg",
                 "w-sil.jpg",
             ],
         },
         {
-            // Closed 20 minutes ago: someone who came late can still join for the rest of the hour.
             code: "KRK2NT",
             state: "ended",
             tier: "free",
@@ -557,10 +536,9 @@ function plan(now: Date): SeedEvent[] {
                 look: "natural@1",
             },
             guests: ["Hana S.", "Ben A.", "Lena W."],
-            photos: ["p-dance.jpg", "p-cheer.jpg", "b-laugh.jpg", "p-hug.jpg"],
+            photos: ["p-dance.jpg", "p-cheer.jpg", "p-hero.jpg", "p-hug.jpg"],
         },
         {
-            // A big wedding under way: 150 guests and 1,500 photos developing.
             code: "PRYA5M",
             state: "live",
             tier: "tier-150",
@@ -605,7 +583,6 @@ function plan(now: Date): SeedEvent[] {
     ];
 }
 
-/** A host partway in: one event waiting for its first guest, and a draft without a cover. */
 function halfPlan(): SeedEvent[] {
     return [
         {
@@ -662,7 +639,6 @@ async function removeEvent(code: string): Promise<void> {
     await db.delete(events).where(eq(events.id, existing.id));
 }
 
-/** A small, repeatable random sequence, so a reseed puts every photo in the same place. */
 function random(seed: number): () => number {
     let a = seed;
     return () => {
@@ -673,7 +649,6 @@ function random(seed: number): () => number {
     };
 }
 
-/** Each demo photo as it is, mirrored, cropped in, and both: four distinct images from one. */
 async function variants(file: string): Promise<Buffer[]> {
     const source = await photo(file);
     const { width = 0, height = 0 } = await sharp(source).metadata();
@@ -691,18 +666,12 @@ async function variants(file: string): Promise<Buffer[]> {
     ]);
 }
 
-/** Runs tasks a few at a time. */
 async function inBatches<T>(items: T[], size: number, task: (item: T) => Promise<void>) {
     for (let i = 0; i < items.length; i += size) {
         await Promise.all(items.slice(i, i + size).map(task));
     }
 }
 
-/**
- * Fills an event with `count` photos from the crowd. Each distinct image is developed once,
- * through the same path as a guest's photo, and every further shot gets a copy of its files made
- * inside the bucket, so thousands of photos take seconds rather than an hour.
- */
 async function seedCrowd(
     event: typeof events.$inferSelect,
     people: (typeof guests.$inferSelect)[],
@@ -724,7 +693,6 @@ async function seedCrowd(
             }
         }
     };
-    // Times are dealt out of order, so the four versions of one image don't sit side by side.
     const slots = Array.from({ length: count }, (_, i) => i);
     for (let i = slots.length - 1; i > 0; i--) {
         const j = Math.floor(next() * (i + 1));
@@ -921,10 +889,6 @@ export async function seedHost(
     return host.id;
 }
 
-/**
- * Puts the demo hosts and their events in place: the full demo host, a new host with nothing yet
- * and one partway in. Running it again resets them.
- */
 export async function seed(
     now = new Date(),
     { crowds = true }: { crowds?: boolean } = {},
@@ -937,7 +901,6 @@ export async function seed(
     return { hostId, codes: specs.map((s) => s.code) };
 }
 
-/** Gives a device the demo guest's places at the seeded events, so it sees them as that guest. */
 export async function adoptSeedGuests(device: string): Promise<string[]> {
     const mine = plan(new Date()).filter((spec) => spec.you !== undefined);
     const rows = await db
@@ -959,7 +922,6 @@ export async function adoptSeedGuests(device: string): Promise<string[]> {
         );
         const [open] = await db.select({ id: guests.id }).from(guests).where(seat);
         if (open) {
-            // A place this device had there from an earlier join gives way.
             await db
                 .delete(guests)
                 .where(and(eq(guests.eventId, event.id), eq(guests.device, device)));
@@ -970,7 +932,6 @@ export async function adoptSeedGuests(device: string): Promise<string[]> {
     return adopted;
 }
 
-/** Gives the demo guest's places back and drops any other place this device has as a guest. */
 export async function leaveSeedGuests(device: string): Promise<void> {
     const mine = plan(new Date()).filter((spec) => spec.you !== undefined);
     const rows = await db
@@ -999,7 +960,7 @@ if (import.meta.main && isProduction) {
 }
 
 if (import.meta.main) {
-    seed()
+    seed(new Date(), { crowds: !process.argv.includes("--quick") })
         .then(async (result) => {
             log("info", "seed done", result);
             await stopQueue();

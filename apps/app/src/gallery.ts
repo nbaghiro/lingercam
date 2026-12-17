@@ -7,6 +7,7 @@ import {
     api,
     asApiError,
     signedUrlExpiry,
+    onForgetEvents,
     storage,
     useOnForeground,
     type ApiError,
@@ -15,18 +16,12 @@ import {
 import { t } from "@/copy";
 import { canSaveAll, photoSaver, PhotosDenied } from "@/save";
 
-// The gallery is kept per join code outside React, so the photo viewer and the recap page
-// through the same photos the event screen loaded. A roll (one person's photos) is a gallery of
-// its own, paged by the server with `?guest=`.
-
 export interface GalleryState {
-    /** The latest first page: counts before the reveal, photos after. */
     first: GalleryPage | undefined;
     items: GalleryItem[];
     cursor: string | null;
     loading: boolean;
     error: ApiError | null;
-    /** When the first of the loaded signed URLs stops working, in ms since the epoch. */
     expiresAt: number | null;
 }
 
@@ -59,13 +54,12 @@ function read(key: string): GalleryState {
 
 function setGallery(key: string, patch: Partial<GalleryState>): void {
     const code = codeOf(key);
-    const items = patch.items?.filter((item) => !isHiddenPerson(code, item.photographer.id));
+    const hidden = new Set(hiddenPeople(code));
+    const items = patch.items?.filter((item) => !hidden.has(item.photographer.id));
     galleries.set(key, { ...read(key), ...patch, ...(items ? { items } : {}) });
     emit();
 }
 
-// People this device chose to hide at an event. Their photos stay at the event for everyone else,
-// and stop showing here.
 const hiddenKey = (code: string) => `hiddenPeople:${code}`;
 
 function hiddenPeople(code: string): string[] {
@@ -82,7 +76,6 @@ export function isHiddenPerson(code: string, guestId: string): boolean {
     return hiddenPeople(code).includes(guestId);
 }
 
-/** Stops showing one person's photos on this device, in every gallery of the event. */
 export function hidePerson(code: string, guestId: string): void {
     storage.set(hiddenKey(code), JSON.stringify([...new Set([...hiddenPeople(code), guestId])]));
     eachGallery(code, (state) => {
@@ -96,13 +89,18 @@ export function hidePerson(code: string, guestId: string): void {
     });
 }
 
-/** Drops everything loaded for an event, such as after the host removed a guest. */
 export function forgetGallery(code: string): void {
-    for (const key of [...galleries.keys()]) if (codeOf(key) === code) galleries.delete(key);
+    for (const key of galleries.keys())
+        if (codeOf(key) === code) {
+            nextGeneration(key);
+            renewals.delete(key);
+            galleries.delete(key);
+        }
+    rolls.delete(code);
     emit();
 }
 
-function earliestExpiry(items: readonly GalleryItem[]): number | null {
+export function earliestExpiry(items: readonly GalleryItem[]): number | null {
     let earliest: number | null = null;
     for (const item of items) {
         for (const url of [item.url, item.thumbUrl]) {
@@ -119,8 +117,6 @@ function photosOf(page: GalleryPage) {
         : { items: [], cursor: null };
 }
 
-// Each refresh starts a new generation; a page that arrives for an older one is dropped, so a
-// slow "load more" can't write stale photos and an old cursor over a fresh first page.
 const generations = new Map<string, number>();
 
 function nextGeneration(key: string): number {
@@ -129,7 +125,6 @@ function nextGeneration(key: string): number {
     return generation;
 }
 
-/** Loads the first page again, replacing what was loaded. `guest` loads one person's roll. */
 export async function refreshGallery(code: string, guest?: string): Promise<void> {
     const key = keyOf(code, guest);
     const generation = nextGeneration(key);
@@ -153,7 +148,6 @@ export async function refreshGallery(code: string, guest?: string): Promise<void
     }
 }
 
-/** Loads the next page of photos, if there is one. */
 export async function loadMoreGallery(code: string, guest?: string): Promise<void> {
     const key = keyOf(code, guest);
     const start = read(key);
@@ -187,40 +181,35 @@ export async function loadMoreGallery(code: string, guest?: string): Promise<voi
     }
 }
 
-/** Loads every page. */
-export async function loadWholeGallery(code: string, guest?: string): Promise<GalleryItem[]> {
-    const key = keyOf(code, guest);
-    for (let guard = 0; guard < 200; guard++) {
-        if (!read(key).cursor) return read(key).items;
-        await loadMoreGallery(code, guest);
-        if (read(key).error) break;
-    }
-    return read(key).items;
-}
-
-/** Fetches pages from the start until `count` photos are covered, without touching the store. */
 async function fetchPages(
     code: string,
     guest: string | undefined,
     count: number,
 ): Promise<{ first: GalleryPage; items: GalleryItem[]; cursor: string | null }> {
     const first = await api.guest.gallery(code, undefined, guest);
-    let { items, cursor } = photosOf(first);
-    for (let guard = 0; cursor && items.length < count && guard < 200; guard++) {
-        const page = await api.guest.gallery(code, cursor, guest);
-        const more = photosOf(page);
-        const seen = new Set(items.map((item) => item.id));
-        items = [...items, ...more.items.filter((item) => !seen.has(item.id))];
-        cursor = more.cursor;
+    const items: GalleryItem[] = [];
+    const ids = new Set<string>();
+    const cursors = new Set<string>();
+    const hidden = new Set(hiddenPeople(code));
+    let page = first;
+    let cursor: string | null;
+    for (;;) {
+        const next = photosOf(page);
+        for (const item of next.items) {
+            if (!ids.has(item.id) && !hidden.has(item.photographer.id)) items.push(item);
+            ids.add(item.id);
+        }
+        cursor = next.cursor;
+        if (!cursor || items.length >= count) break;
+        if (cursors.has(cursor)) throw new Error("Repeated gallery cursor");
+        cursors.add(cursor);
+        page = await api.guest.gallery(code, cursor, guest);
+        if (page.kind !== "photos") return { first: page, items: [], cursor: null };
     }
     return { first, items, cursor };
 }
 
-/**
- * Signs the loaded photos again, keeping as many pages as were loaded, so a screen left open
- * keeps its place and its images when the old URLs are about to stop working.
- */
-export async function renewGallery(code: string, guest?: string): Promise<void> {
+async function renewGallery(code: string, guest?: string): Promise<void> {
     const key = keyOf(code, guest);
     const before = read(key);
     if (!before.first) return refreshGallery(code, guest);
@@ -242,31 +231,39 @@ export async function renewGallery(code: string, guest?: string): Promise<void> 
     }
 }
 
-/** URLs are signed again this long before they expire. */
 export const RENEW_BEFORE_MS = 10 * 60_000;
 
-function dueForRenewal(state: GalleryState, now = Date.now()): boolean {
-    return state.expiresAt !== null && state.expiresAt - now <= RENEW_BEFORE_MS;
-}
+const renewals = new Map<string, Promise<void>>();
 
-/**
- * Keeps a gallery's signed URLs working while a screen shows it: on focus, on returning to the
- * foreground, and on a timer, each time only when they are within 10 minutes of expiry.
- */
-export function useFreshGallery(code: string, guest?: string): void {
-    const key = keyOf(code, guest);
-    const expiresAt = useGallery(code, guest).expiresAt;
+export function useFreshGallery(code: string, guest?: string | null): void {
+    const key = keyOf(code, guest ?? undefined);
+    const state = useGallery(code, guest ?? undefined);
+    const expiresAt = guest === null ? null : state.expiresAt;
     const renewIfDue = useCallback(() => {
-        if (dueForRenewal(read(key))) renewGallery(code, guest).catch(() => null);
+        const current = read(key);
+        if (
+            guest === null ||
+            current.loading ||
+            current.expiresAt === null ||
+            current.expiresAt - Date.now() > RENEW_BEFORE_MS ||
+            renewals.has(key)
+        )
+            return;
+        const run = renewGallery(code, guest).finally(() => {
+            if (renewals.get(key) === run) renewals.delete(key);
+        });
+        renewals.set(key, run);
     }, [code, guest, key]);
-
     useFocusEffect(renewIfDue);
     useOnForeground(renewIfDue);
     useEffect(() => {
-        if (expiresAt === null) return;
-        const id = setTimeout(renewIfDue, Math.max(0, expiresAt - RENEW_BEFORE_MS - Date.now()));
+        if (expiresAt === null || state.loading) return;
+        const id = setTimeout(
+            renewIfDue,
+            Math.max(state.error ? 30000 : 0, expiresAt - RENEW_BEFORE_MS - Date.now()),
+        );
         return () => clearTimeout(id);
-    }, [expiresAt, renewIfDue]);
+    }, [expiresAt, state.error, state.loading, renewIfDue]);
 }
 
 function eachGallery(code: string, change: (state: GalleryState) => Partial<GalleryState>): void {
@@ -276,14 +273,12 @@ function eachGallery(code: string, change: (state: GalleryState) => Partial<Gall
     emit();
 }
 
-/** Changes one photo in place in every gallery of the event, such as after a like. */
 export function patchPhoto(code: string, id: string, patch: Partial<GalleryItem>): void {
     eachGallery(code, (state) => ({
         items: state.items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     }));
 }
 
-/** Takes a photo out of every gallery of the event, after its photographer removed it. */
 export function removePhoto(code: string, id: string): void {
     eachGallery(code, (state) => {
         if (!state.items.some((item) => item.id === id)) return {};
@@ -307,16 +302,21 @@ export function useGallery(code: string, guest?: string): GalleryState {
     );
 }
 
-// The roll the event screen shows, so the viewer can open one from a photographer's name.
-
 export interface RollOwner {
     id: string;
     name: string;
 }
 
 const rolls = new Map<string, RollOwner | null>();
+onForgetEvents((codes) => {
+    for (const code of codes) {
+        stopSaving(code);
+        saveRuns.delete(code);
+        storage.remove(hiddenKey(code));
+        forgetGallery(code);
+    }
+});
 
-/** Shows one person's roll on the event screen, or everyone with `null`. */
 export function showRoll(code: string, owner: RollOwner | null): void {
     rolls.set(code, owner);
     emit();
@@ -332,9 +332,6 @@ export function useRoll(code: string): RollOwner | null {
         () => rolls.get(code) ?? null,
     );
 }
-
-// Saving every photo. It runs outside any screen, so leaving the event doesn't stop it, and the
-// event screen shows its progress whenever it is open.
 
 export type SaveAllStatus =
     | { state: "idle" }
@@ -355,11 +352,6 @@ function setSaveRun(code: string, status: SaveAllStatus): void {
     emit();
 }
 
-/**
- * Saves every photo of the event into an album named after it, asking for access once. URLs are
- * signed again before it starts and whenever they near expiry, a photo that fails is counted
- * and skipped, and `stopSaving` ends it after the photo in hand.
- */
 export async function saveWholeGallery(code: string, album: string): Promise<void> {
     const running = saveRuns.get(code);
     if (running?.state === "saving") return;
@@ -381,15 +373,20 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
         return;
     }
 
-    let items: GalleryItem[];
+    let items: (GalleryItem | undefined)[];
+    let total: number;
     try {
-        items = (await fetchPages(code, undefined, Number.POSITIVE_INFINITY)).items;
+        const snapshot = await fetchPages(code, undefined, Number.POSITIVE_INFINITY);
+        if (snapshot.first.kind !== "photos") throw new Error("Photos unavailable");
+        items = snapshot.items;
+        total = hiddenPeople(code).length
+            ? items.length
+            : Math.max(items.length, snapshot.first.total);
     } catch (error) {
         setSaveRun(code, { state: "failed", code: asApiError(error).code });
         return;
     }
 
-    const total = items.length;
     let saved = 0;
     for (let i = 0; i < items.length; i++) {
         if (stopping.has(code)) {
@@ -399,20 +396,21 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
         }
         let item = items[i];
         if (!item) continue;
-        // A long run outlives the URLs it started with; sign the rest again before they lapse.
         const expiry = signedUrlExpiry(item.url);
         if (expiry !== null && expiry - Date.now() < 2 * 60_000) {
             try {
                 const fresh = (await fetchPages(code, undefined, Number.POSITIVE_INFINITY)).items;
                 const byId = new Map(fresh.map((photo) => [photo.id, photo]));
-                items = items.map((photo) => byId.get(photo.id) ?? photo);
-                item = items[i] ?? item;
+                items = items.map((photo) => photo && byId.get(photo.id));
+                item = items[i];
+                if (!item) continue;
             } catch {
                 // Try the old URL; if it has lapsed, the photo counts as not saved.
             }
         }
         try {
-            await save(item.url);
+            if (item && !isHiddenPerson(code, item.photographer.id)) await save(item.url);
+            else continue;
             saved += 1;
         } catch {
             // Counted in the summary as a photo that couldn't be saved.
@@ -425,14 +423,8 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
     setSaveRun(code, { state: "done", saved, total, sizeNote: sizeNote && saved > 0 });
 }
 
-/** Stops "Download all" after the photo it is saving. */
 export function stopSaving(code: string): void {
     if (saveRuns.get(code)?.state === "saving") stopping.add(code);
-}
-
-/** Clears a finished run's line. */
-export function dismissSaving(code: string): void {
-    if (saveRuns.get(code)?.state !== "saving") setSaveRun(code, IDLE);
 }
 
 export function useSaveAll(code: string): SaveAllStatus {
@@ -446,10 +438,6 @@ export function useSaveAll(code: string): SaveAllStatus {
     );
 }
 
-/**
- * The line the event screen shows for a run: progress, the result, or what to do next. The
- * screen adds "Stop" while saving and "Open Settings" when access was refused.
- */
 export function saveAllLine(status: SaveAllStatus): string | null {
     switch (status.state) {
         case "idle":
@@ -478,7 +466,6 @@ export function saveAllLine(status: SaveAllStatus): string | null {
     }
 }
 
-/** The size line, the first time a photo is saved on this device, and never again. */
 export function sizeNoteOnce(): string | null {
     if (storage.getBoolean(SIZE_NOTED) ?? false) return null;
     storage.set(SIZE_NOTED, true);

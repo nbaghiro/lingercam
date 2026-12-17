@@ -9,12 +9,6 @@ import { Text, color } from "@/ui";
 const PERSONAS = ["power", "new", "half", "guest", "out"] as const;
 type Persona = (typeof PERSONAS)[number];
 
-/**
- * Development only: `linger://dev/<persona>` puts the device in a demo state and opens Home.
- * power, new and half sign in as those demo hosts; guest signs out and takes the demo guest's
- * places at the seeded events; out signs out with nothing joined. `?shots=1` hides the controls
- * only development builds have, for screenshots, and `?shots=0` brings them back.
- */
 export function DevScreen() {
     const { persona, shots } = useLocalSearchParams<{ persona: string; shots?: string }>();
     if (!__DEV__ || !PERSONAS.includes(persona as Persona)) return <MissingScreen />;
@@ -34,7 +28,6 @@ function Switch({ persona, shots }: { persona: Persona; shots: string | undefine
             if (persona === "power") await api.auth.demo();
             if (persona === "new" || persona === "half") await api.auth.demo(persona);
             await api.auth.demoGuest(persona !== "guest");
-            // Start Home afresh, so no screen from the last account stays underneath.
             if (router.canDismiss()) router.dismissAll();
             router.replace("/" as Href);
         })().catch((error: unknown) => setProblem(String(error)));

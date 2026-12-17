@@ -20,11 +20,6 @@ import {
 import { deviceZone, formatTime, problem, t } from "@/copy";
 import { Button, Input, Text, color, grid, haptic, radius, space } from "@/ui";
 
-// Notifications. A device that registered for push hears about the reveal from the server; one
-// that couldn't register gets a local reminder at the reveal time instead, never both. Guests are
-// asked from a card once they have a photo, hosts from the invite, never on opening a screen.
-
-/** What a reminder needs to know about an event: a summary, or a host's event mapped to it. */
 export type ReminderEvent = Pick<
     EventSummary,
     "code" | "title" | "revealsAt" | "revealMode" | "timeZone"
@@ -36,9 +31,6 @@ const answeredKey = (code: string) => `notifyAnswered:${code}`;
 const emailKey = (code: string) => `emailAnswered:${code}`;
 const HOME_HINT_KEY = "homeScreenHint";
 
-// Which events are on screen. The focused one gets no banner for its own news, and a tap on a
-// notification for an event already in the stack goes back to it instead of stacking a copy.
-
 let focused: string | null = null;
 const mounted = new Map<string, number>();
 const nudges = new Map<string, Set<() => void>>();
@@ -47,10 +39,6 @@ function nudge(code: string): void {
     for (const run of nudges.get(code) ?? []) run();
 }
 
-/**
- * Marks the event screen for `code` as open while it's mounted and focused. `onNews` runs when a
- * notification about this event arrives, so the screen can reload instead of showing a banner.
- */
 export function useEventOnScreen(code: string, onNews: () => void): void {
     const run = useEffectEvent(onNews);
     useEffect(() => {
@@ -95,7 +83,6 @@ if (Platform.OS !== "web") {
         handleNotification: async (notification) => {
             const data = notification.request.content.data;
             const code = codeOf(data);
-            // Nothing to show for a silent push, or for news about the event already on screen.
             const show = !isSilent(data) && (code === null || code !== focused);
             return {
                 shouldShowBanner: show,
@@ -106,8 +93,6 @@ if (Platform.OS !== "web") {
         },
     });
 
-    // Pushes that arrive while the app is open. Without a background task, a silent push that
-    // arrives while the app is closed is caught by `resyncReminders` on the next launch instead.
     Notifications.addNotificationReceivedListener((notification) => {
         const data = notification.request.content.data;
         const code = codeOf(data);
@@ -124,20 +109,13 @@ if (Platform.OS !== "web") {
     });
 }
 
-// Push registration
-
 let registration: { owner: string; done: Promise<boolean> } | null = null;
 
-/**
- * Sends this device's Expo push token to the API, once per launch and host. Resolves to true
- * when the server has it, so the reveal reaches this device by push.
- */
 function registerPush(): Promise<boolean> {
     const owner = currentHostId() ?? "";
     if (registration?.owner !== owner) {
         const done = sendPushToken().catch(() => false);
         registration = { owner, done };
-        // A failed attempt is tried again next time instead of being remembered.
         done.then((ok) => {
             if (!ok && registration?.done === done) registration = null;
         }).catch(() => null);
@@ -157,16 +135,11 @@ async function sendPushToken(): Promise<boolean> {
     return true;
 }
 
-/** Cancels this device's reminder for an event, such as one that was deleted. */
 export async function cancelReminder(code: string): Promise<void> {
     storage.remove(reminderKey(code));
     await Notifications.cancelScheduledNotificationAsync(reminderId(code));
 }
 
-/**
- * Keeps this device's reminder for one event right. Never asks for permission: without it there
- * is nothing to do. With push registered the server sends the reveal, so the local reminder goes.
- */
 export async function remindAtReveal(event: ReminderEvent): Promise<void> {
     if (Platform.OS === "web") return;
     const permission = await Notifications.getPermissionsAsync();
@@ -190,15 +163,8 @@ export async function remindAtReveal(event: ReminderEvent): Promise<void> {
     storage.set(reminderKey(event.code), event.revealsAt);
 }
 
-// Notification taps
-
 const opened = new Set<string>();
 
-/**
- * Opens the event a tapped notification points at. The root layout passes every tap here once
- * the navigator is ready, including the tap that launched the app; each tap opens once. An event
- * already on screen reloads, and one already in the stack is brought back instead of pushed again.
- */
 export function handleNotificationOpen(response: Notifications.NotificationResponse | null): void {
     if (!response) return;
     const request = response.notification.request;
@@ -214,7 +180,6 @@ export function handleNotificationOpen(response: Notifications.NotificationRespo
     else router.push(href);
 }
 
-/** Handles notification taps once the navigator is `ready`, including the tap that launched the app. */
 export function useNotificationTaps(ready: boolean): void {
     useEffect(() => {
         if (!ready || Platform.OS === "web") return;
@@ -225,10 +190,6 @@ export function useNotificationTaps(ready: boolean): void {
     }, [ready]);
 }
 
-/**
- * Brings every reminder on this device in line with the server: events this device joined and
- * any event with a reminder scheduled. A deleted event's reminder goes. Called once on launch.
- */
 export async function resyncReminders(): Promise<void> {
     if (Platform.OS === "web") return;
     const permission = await Notifications.getPermissionsAsync();
@@ -256,8 +217,6 @@ export async function resyncReminders(): Promise<void> {
     }
 }
 
-// The permission card
-
 type Permission = "unknown" | "granted" | "ask" | "off";
 
 async function readPermission(): Promise<Permission> {
@@ -268,15 +227,9 @@ async function readPermission(): Promise<Permission> {
 
 export interface NotifyCardProps {
     event: ReminderEvent;
-    /** The host is told on the invite; a guest once they have a photo. */
     audience: "host" | "guest";
 }
 
-/**
- * Asks for notifications with the reason in front: "Get a nudge at 10:00 when the photos are
- * ready." with Turn on and Not now. When notifications are off for the app, it points to
- * Settings instead. Shown until answered, once per event. Renders nothing on the web.
- */
 export function NotifyCard({ event, audience }: NotifyCardProps) {
     const [permission, setPermission] = useState<Permission>("unknown");
     const [answered, setAnswered] = useState(
@@ -296,7 +249,6 @@ export function NotifyCard({ event, audience }: NotifyCardProps) {
     useEffect(() => {
         if (Platform.OS !== "web") check();
     }, [event.code]);
-    // Back from Settings with notifications turned on, the reminder is set without a tap.
     useOnForeground(() => {
         if (Platform.OS !== "web") recheck();
     });
@@ -358,8 +310,6 @@ export function NotifyCard({ event, audience }: NotifyCardProps) {
     );
 }
 
-// Browser guests: no push, so an email at the reveal and a calendar entry instead.
-
 function isIosSafari(): boolean {
     if (Platform.OS !== "web" || typeof navigator === "undefined") return false;
     const ua = navigator.userAgent;
@@ -372,11 +322,6 @@ function isIosSafari(): boolean {
     return ios && safari && !installed;
 }
 
-/**
- * The browser guest's card: "Want to know when the photos are ready?" with an email field and
- * "Add to calendar". Once it's answered, iOS Safari shows "Add to Home Screen to come back
- * later" once. Renders nothing in the app.
- */
 export function EmailCard({ event }: { event: ReminderEvent }) {
     const [answered, setAnswered] = useState(
         () => Platform.OS === "web" && (storage.getBoolean(emailKey(event.code)) ?? false),
@@ -386,7 +331,6 @@ export function EmailCard({ event }: { event: ReminderEvent }) {
     const [saved, setSaved] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    // Decided once, so the hint stays for this visit after it's marked as shown.
     const [hint] = useState(
         () => isIosSafari() && !(storage.getBoolean(HOME_HINT_KEY) ?? false) && answered,
     );

@@ -7,11 +7,6 @@ const ZONE = "America/Vancouver";
 const HOUR = 3_600_000;
 const iso = (d: Date) => d.toISOString();
 
-/**
- * App Review's events. A live event with photos showing right away, so a reviewer who joins with
- * its code sees their own shots appear; a revealed event with a full gallery and recap; and a
- * draft. The codes go in the review notes. Running it again resets them.
- */
 function plan(now: Date): SeedEvent[] {
     return [
         {
@@ -86,7 +81,6 @@ function plan(now: Date): SeedEvent[] {
     ];
 }
 
-/** Puts the review host and their events in place. Runs in production, unlike the demo seed. */
 export async function seedReview(now = new Date()): Promise<string[]> {
     const review = reviewAccount();
     if (!review) throw new Error("Set REVIEW_EMAIL and a six-digit REVIEW_CODE first");

@@ -14,6 +14,7 @@ import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+    useCode,
     api,
     cached,
     invalidate,
@@ -28,7 +29,6 @@ import {
 } from "@/api";
 import { useCameraAccess } from "@/camera";
 import { formatWhen, momentsFromPeople, problem, revealWhen, t } from "@/copy";
-import { useCode } from "@/event";
 import { LegalLine } from "@/home";
 import { CodeEntry } from "@/joined";
 import { MissingScreen } from "@/missing";
@@ -48,12 +48,7 @@ import {
 } from "@/ui";
 import { setShotsLeft } from "@/uploads";
 
-// The join sheet over the event's blurred cover, as an App Clip would show it: the invite, then
-// the guest's name, then the camera. The browser join page is the same screen. The camera step
-// only appears when access was refused; otherwise Continue goes straight to the system prompt.
-
 const NAME_KEY = "guestName";
-/** Draft, full and not-yet-started sheets check this often, so the guest moves on by themselves. */
 const WAITING_POLL_MS = 15_000;
 
 type Step = "invite" | "name" | "camera" | "restore";
@@ -67,7 +62,6 @@ function rules(event: EventSummary, now: Date): string {
     return t("join.rules", { shots: event.shotsPerGuest, when });
 }
 
-/** Draft, full or not yet started: states that end without the guest doing anything. */
 function isWaiting(event: EventSummary, now: Date): boolean {
     const phase = shootingPhase(event, now);
     return phase === "before" || (phase === "open" && event.full && event.viewer.role === "none");
@@ -79,7 +73,6 @@ function restoreProblem(code: string | undefined): string {
     return problem(code);
 }
 
-/** Printed codes link to join.lingercam.app/<code>, which lands here; other paths don't exist. */
 export function CodeRedirect() {
     const { code } = useLocalSearchParams<{ code: string }>();
     const joinCode = normalizeJoinCode(code ?? "");
@@ -117,12 +110,9 @@ export function JoinScreen() {
     const gone = isGone(event, summary.error);
     const member = event !== undefined && event.viewer.role !== "none";
     const phase = event ? shootingPhase(event, now) : null;
-    // A right-away event is revealed from its start, but while the camera can open the sheet
-    // still invites guests to shoot.
     const revealed = event !== undefined && isRevealed(event, now) && phase === "closed";
     const full = event !== undefined && event.full && !member && phase === "open";
 
-    // The event sits under the camera, so leaving the camera lands on the event.
     const go = (camera: boolean) => {
         router.replace(`/e/${code}` as Href);
         if (camera) router.push(`/e/${code}/camera` as Href);
@@ -135,7 +125,6 @@ export function JoinScreen() {
         invalidate(`summary:${code}`);
     };
 
-    // An email link moves the guest to this device, then opens the event.
     const restoring = useRef(false);
     const restoreFrom = useEffectEvent((token: string) => {
         restore
@@ -153,7 +142,6 @@ export function JoinScreen() {
         restoreFrom(params.restore);
     }, [params.restore]);
 
-    /** Asks for the camera where needed, then opens it. The step shows only when refused. */
     const openCamera = async () => {
         if (access.granted === true && Platform.OS !== "web") {
             go(true);
@@ -408,7 +396,6 @@ interface InviteProps {
     onOtherDevice: () => void;
 }
 
-/** The first step: cover, byline, title, the rules and one button, per the event's state. */
 function Invite({
     event,
     now,
@@ -433,7 +420,6 @@ function Invite({
     const lateJoinOver = now.getTime() >= Date.parse(event.endsAt) + LATE_JOIN_MS;
     let action: ReactNode;
     let below: ReactNode = null;
-    // Set where the sheet's button joins someone new, so they see the terms they agree to.
     let joining = false;
 
     const joinLabel = !member && storedName ? t("join.as", { name: storedName }) : null;
@@ -453,12 +439,10 @@ function Invite({
         });
         action = <Button label={t("join.seePhotos")} onPress={onSeeEvent} />;
     } else if (revealed || (phase === "closed" && !member && lateJoinOver)) {
-        // An hour after the camera closes, someone new is treated as after the reveal.
         title = t("join.notMemberTitle");
         line = t("join.notMemberBody");
         action = <Button label={t("join.otherDevice")} variant="dark" onPress={onOtherDevice} />;
     } else if (phase === "closed") {
-        // Someone who came late can still join for an hour, and see the photos with everyone.
         title = t("join.endedTitle");
         line = t("join.endedBody", { when: reveal });
         action = member ? (
@@ -573,7 +557,6 @@ function Back({ onPress }: { onPress: () => void }) {
     );
 }
 
-/** The sheet's shape while the event loads: the cover as a Surface block and two lines. */
 function Placeholder() {
     return (
         <View accessible accessibilityLabel={t("join.loading")} style={{ gap: 14 }}>

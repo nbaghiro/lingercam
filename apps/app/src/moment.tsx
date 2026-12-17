@@ -25,24 +25,18 @@ import {
     useReduceMotion,
 } from "@/ui";
 
-// The reveal moment: three photos fanned out, shown once on each device. It sits over the
-// revealed grid; on "See every moment" the fan opens, then the cards settle into the first tiles
-// while the moment fades and the grid comes up beneath it.
-
 const CARD_WIDTH = 210;
 const CARD_HEIGHT = (CARD_WIDTH * 4) / 3;
 const CARD_TOP = 30;
 const FAN_MS = 900;
 const SETTLE_MS = 500;
 
-/** Where a grid tile sits on screen, in window points. */
 export interface TileTarget {
     x: number;
     y: number;
     width: number;
 }
 
-/** The top left of the fan's cards before they move, in window points. */
 interface Origin {
     x: number;
     y: number;
@@ -65,7 +59,6 @@ function FanCard({
     origin: Origin | null;
     target: TileTarget | undefined;
 }) {
-    // The centre of the card before it moves, and how far it travels to the tile's centre.
     const dx =
         origin && target ? target.x + target.width / 2 - (origin.x + CARD_WIDTH / 2) : side * 92;
     const dy =
@@ -88,7 +81,6 @@ function FanCard({
             ],
         };
     });
-    // The front card is the one people look at, so it's the developed photo, not the thumbnail.
     const source = front
         ? photoSource(item.url, item.id, "full")
         : photoSource(item.thumbUrl, item.id, "thumb");
@@ -107,13 +99,10 @@ function FanCard({
 }
 
 export interface MomentProps {
-    /** The server's three highlights, oldest first. */
     items: GalleryItem[];
     total: number;
     photographers: number;
-    /** The viewer's own photos that have arrived; 0 hides the personal line. */
     mine: number;
-    /** The first grid tiles, for the cards to settle into. */
     targets: readonly TileTarget[];
     onDone: () => void;
 }
@@ -136,7 +125,6 @@ export function Moment({ items, total, photographers, mine, targets, onDone }: M
         };
     }, []);
 
-    // Drawn back to front: the last card is on top.
     const cards = [items[2], items[1], items[0]].filter((item) => item !== undefined);
 
     const reveal = () => {

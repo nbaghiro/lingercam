@@ -55,29 +55,34 @@ describe("revealTime", () => {
     });
 
     test("next morning lands on 10:00 local when the clocks go back overnight", () => {
-        // Vancouver leaves daylight time at 02:00 on 1 November 2026.
         const at = revealTime({
             ...base,
-            endsAt: "2026-10-31T23:00:00-07:00",
+            startsAt: "2025-11-01T15:00:00-07:00",
+            endsAt: "2025-11-01T23:00:00-07:00",
             revealMode: "next-morning",
         });
-        expect(iso(at)).toBe("2026-11-01T18:00:00.000Z");
+        expect(iso(at)).toBe("2025-11-02T18:00:00.000Z");
         expect(wallTime(at, "America/Vancouver")).toMatchObject({
-            day: 1,
+            day: 2,
             hour: 10,
             minute: 0,
         });
+    });
+
+    test("Vancouver stays on UTC−7 after March 2026", () => {
+        expect(nextMorning("2026-10-31T23:00:00-07:00", "America/Vancouver")).toBe(
+            "2026-11-01T17:00:00.000Z",
+        );
+        expect(wallTime(new Date("2026-11-01T17:00Z"), "America/Vancouver").hour).toBe(10);
     });
 
     test("next morning lands on 10:00 local when the clocks go forward overnight", () => {
         expect(nextMorning("2026-03-07T22:00:00-08:00", "America/Vancouver")).toBe(
             "2026-03-08T17:00:00.000Z",
         );
-        // London moves to summer time on 29 March 2026.
         expect(nextMorning("2026-03-28T23:30:00Z", "Europe/London")).toBe(
             "2026-03-29T09:00:00.000Z",
         );
-        // Southern hemisphere: Sydney leaves daylight time on 5 April 2026.
         expect(nextMorning("2026-04-04T21:00:00+11:00", "Australia/Sydney")).toBe(
             "2026-04-05T00:00:00.000Z",
         );
@@ -92,9 +97,7 @@ describe("revealTime", () => {
 
     test("the same end instant reveals at different times in different zones", () => {
         const end = "2026-06-21T06:00:00Z";
-        // 15:00 in Tokyo, so the next day there.
         expect(nextMorning(end, "Asia/Tokyo")).toBe("2026-06-22T01:00:00.000Z");
-        // 23:00 the evening before in Vancouver.
         expect(nextMorning(end, "America/Vancouver")).toBe("2026-06-21T17:00:00.000Z");
     });
 });
@@ -168,10 +171,10 @@ describe("revealCountdown", () => {
             revealCountdown(at("2026-06-15T09:00:00-07:00"), at("2026-06-20T10:00:00-07:00"), zone),
         ).toEqual({ kind: "weekday", time: "10:00" });
         expect(
-            revealCountdown(at("2026-06-15T09:00:00-07:00"), at("2026-11-22T10:00:00-08:00"), zone),
+            revealCountdown(at("2026-06-15T09:00:00-07:00"), at("2026-11-22T10:00:00-07:00"), zone),
         ).toEqual({ kind: "date", time: "10:00", sameYear: true });
         expect(
-            revealCountdown(at("2026-06-15T09:00:00-07:00"), at("2027-01-05T10:00:00-08:00"), zone),
+            revealCountdown(at("2026-06-15T09:00:00-07:00"), at("2027-01-05T10:00:00-07:00"), zone),
         ).toEqual({ kind: "date", time: "10:00", sameYear: false });
     });
 
@@ -191,7 +194,7 @@ describe("revealCountdown", () => {
 
     test("counts calendar days across a DST change", () => {
         expect(
-            revealCountdown(at("2026-10-31T12:00:00-07:00"), at("2026-11-01T10:00:00-08:00"), zone),
+            revealCountdown(at("2025-11-01T12:00:00-07:00"), at("2025-11-02T10:00:00-08:00"), zone),
         ).toEqual({ kind: "tomorrow", time: "10:00" });
     });
 

@@ -23,7 +23,6 @@ export const MAX_SHOTS = 36;
 export const DEFAULT_SHOTS = 24;
 export const TITLE_MAX = 60;
 export const NAME_MAX = 40;
-/** Days a revealed event stays open before it is archived. */
 export const ARCHIVE_AFTER_DAYS = 90;
 
 const TRANSITIONS: Record<EventState, readonly EventState[]> = {
@@ -40,11 +39,6 @@ export function canTransition(from: EventState, to: EventState): boolean {
 
 const DAY_MS = 86_400_000;
 
-/**
- * The state an event should be in at `now`, from its times alone: live becomes ended at the end,
- * and revealed at the reveal (straight from live when they coincide); revealed becomes archived
- * ARCHIVE_AFTER_DAYS after the reveal. Drafts and archived events never move on their own.
- */
 export function dueState(
     state: EventState,
     settings: Parameters<typeof revealTime>[0],
@@ -69,14 +63,8 @@ export function dueState(
     }
 }
 
-/** How long after the camera closes someone new can still join, for a guest who came late. */
 export const LATE_JOIN_MS = 60 * 60_000;
 
-/**
- * Whether someone new can join: while the event is live, and for an hour after the camera
- * closes. After that only people who already joined get in, so a code passed on overnight
- * doesn't open the photos.
- */
 export function joinsOpen(
     state: EventState,
     settings: Parameters<typeof revealTime>[0],
@@ -114,7 +102,6 @@ const SettingsShape = z.object({
 
 type SettingsInput = z.infer<typeof SettingsShape>;
 
-/** Rules that span fields. Returns the problems found, empty when the settings hold together. */
 export function settingsProblems(s: SettingsInput): { path: string; message: string }[] {
     const problems: { path: string; message: string }[] = [];
     const starts = Date.parse(s.startsAt);
@@ -152,7 +139,6 @@ export const EventSettings = SettingsShape.superRefine((s, ctx) => {
 });
 export type EventSettings = z.infer<typeof EventSettings>;
 
-/** A PATCH body. The server merges it into the stored settings and validates the result. */
 export const EventSettingsPatch = SettingsShape.partial();
 export type EventSettingsPatch = z.infer<typeof EventSettingsPatch>;
 
@@ -166,11 +152,6 @@ const EDITABLE: Record<EventState, readonly SettingKey[]> = {
     archived: [],
 };
 
-/**
- * The keys in a patch that can't change now. Past the draft, the state limits which keys can
- * change, and guests who already shot are protected: visibility can only get stricter, and the
- * reveal can only move later (ending early through /end is the one way to bring it forward).
- */
 export function lockedSettings(
     event: { state: EventState; settings: EventSettings },
     patch: EventSettingsPatch,
@@ -210,21 +191,13 @@ export const Event = z.object({
     guestLimit: z.number().int(),
     coverUrl: z.string().nullable(),
     createdAt: Instant,
-    /** When the photos appear, worked out by the server so every device agrees. */
     revealsAt: Instant,
     revealedAt: Instant.nullable(),
-    /** Photos taken so far (confirmed uploads and developed photos), hidden ones included. */
     photoCount: z.number().int(),
-    /** Guests who joined. The host doesn't count. */
     guestCount: z.number().int(),
 });
 export type Event = z.infer<typeof Event>;
 
-/**
- * Who is asking, as the summary sees it. The host is "host" with the guest id their own photos
- * are filed under; a device that joined is "guest"; anyone else is "none" with the allowance a new
- * guest would get. `shotsLeft` is null when shots are unlimited.
- */
 export const SummaryViewer = z.object({
     role: z.enum(["host", "guest", "none"]),
     guestId: z.string().nullable(),
@@ -233,11 +206,6 @@ export const SummaryViewer = z.object({
 });
 export type SummaryViewer = z.infer<typeof SummaryViewer>;
 
-/**
- * What anyone with the join code may see before joining, plus who is viewing. `state` is the
- * time-driven state (`dueState`), so it says "revealed" the moment the reveal time passes, before
- * the reveal job has run. `now` is the server's clock, for countdowns that don't trust the device.
- */
 export const EventSummary = z.object({
     code: z.string(),
     title: z.string(),
@@ -252,12 +220,9 @@ export const EventSummary = z.object({
     revealsAt: Instant,
     shotsPerGuest: z.number().int().nullable(),
     look: z.enum(LOOK_IDS),
-    /** Guests who joined; the host doesn't count. */
     guestCount: z.number().int(),
     full: z.boolean(),
-    /** Only for the host; null for everyone else. */
     guestLimit: z.number().int().nullable(),
-    /** Photos taken so far; after the reveal, the photos everyone can see. */
     photoCount: z.number().int(),
     photographerCount: z.number().int(),
     viewer: SummaryViewer,
@@ -265,11 +230,6 @@ export const EventSummary = z.object({
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
-/**
- * One row of `GET /v1/e/:code/people`. The host comes first with `host` true, even before they
- * shoot. `shots` counts photos the viewer can see: before the reveal every photo taken, after it
- * only developed photos, without hidden ones for guests.
- */
 export const Person = z.object({
     id: z.string(),
     name: z.string(),
@@ -279,7 +239,6 @@ export const Person = z.object({
 });
 export type Person = z.infer<typeof Person>;
 
-/** The first word of a name, for developing tiles: "Priya" from "Priya R.". */
 export function firstName(name: string): string {
     return name.trim().split(/\s+/)[0] ?? "";
 }
@@ -293,7 +252,6 @@ export const Guest = z.object({
 });
 export type Guest = z.infer<typeof Guest>;
 
-/** A random id the app stores on first launch and sends as `X-Device`. */
 export const DeviceId = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
 
 export const JoinRequest = z.object({
@@ -305,22 +263,18 @@ export type JoinRequest = z.infer<typeof JoinRequest>;
 export const EMAIL_MAX = 254;
 const Email = z.string().trim().toLowerCase().max(EMAIL_MAX).pipe(z.email());
 
-/** `POST /v1/e/:code/email`: where a guest wants the reveal email; null forgets it. */
 export const GuestEmailRequest = z.object({ email: Email.nullable() });
 export type GuestEmailRequest = z.infer<typeof GuestEmailRequest>;
 
-/** `POST /v1/e/:code/restore/send`: "I joined on another device". */
 export const RestoreSendRequest = z.object({ email: Email });
 export type RestoreSendRequest = z.infer<typeof RestoreSendRequest>;
 
-/** `POST /v1/e/:code/restore`: the token from an email link moves that guest to this device. */
 export const RestoreRequest = z.object({
     token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/),
     device: DeviceId,
 });
 export type RestoreRequest = z.infer<typeof RestoreRequest>;
 
-/** Shots a guest has left, or null when the event has unlimited shots. */
 export function shotsLeft(
     event: Pick<Event, "settings" | "unlimitedShots">,
     guest: Pick<Guest, "shotsTaken">,
@@ -330,7 +284,6 @@ export function shotsLeft(
     return Math.max(0, allowance - guest.shotsTaken);
 }
 
-/** Unambiguous: no 0, 1, I, L, O or U. */
 export const JOIN_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const JOIN_CODE_LENGTH = 6;
 
@@ -340,7 +293,6 @@ function randomBytes(count: number): Uint8Array {
 
 export function joinCode(random: (count: number) => Uint8Array = randomBytes): string {
     const n = JOIN_ALPHABET.length;
-    // Rejection sampling keeps every character equally likely.
     const limit = 256 - (256 % n);
     let code = "";
     while (code.length < JOIN_CODE_LENGTH) {
@@ -351,7 +303,6 @@ export function joinCode(random: (count: number) => Uint8Array = randomBytes): s
     return code;
 }
 
-/** Uppercases and trims what someone typed; returns null if it can't be a join code. */
 export function normalizeJoinCode(input: string): string | null {
     const code = input.trim().toUpperCase();
     if (code.length !== JOIN_CODE_LENGTH) return null;

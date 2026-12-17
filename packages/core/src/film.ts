@@ -5,7 +5,6 @@ export interface Look {
     id: LookId;
     name: string;
     description: string;
-    /** Row-major 4x5 colour matrix on unpremultiplied RGBA in 0..1; the fifth column is an offset. */
     matrix: readonly number[];
     grain: number;
     vignette: number;
@@ -85,10 +84,6 @@ export interface LookUniforms {
     seed: number;
 }
 
-/**
- * Uniforms for FILM_SHADER. `colorMatrix` is column-major, the order SkSL reads a float4x4 in,
- * so the app and the server pass the same values. `seed` varies the grain between photos.
- */
 export function lookUniforms(id: LookId, width: number, height: number, seed = 0): LookUniforms {
     const look = LOOKS[id];
     const m = look.matrix;
@@ -109,7 +104,6 @@ export function lookUniforms(id: LookId, width: number, height: number, seed = 0
     };
 }
 
-/** One SkSL runtime effect for every look. The child shader `image` is the photo. */
 export const FILM_SHADER = `uniform shader image;
 uniform float2 resolution;
 uniform float4x4 colorMatrix;
@@ -169,7 +163,6 @@ half4 main(float2 xy) {
 }
 `;
 
-/** The uniforms as one flat list in declaration order, for CanvasKit's makeShaderWithChildren. */
 export function flatUniforms(u: LookUniforms): number[] {
     return [
         ...u.resolution,
@@ -188,12 +181,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
     return t * t * (3 - 2 * t);
 }
 
-/**
- * FILM_SHADER over raw RGB pixels, step for step: halation, colour matrix, warmth, vignette and
- * grain. The server develops with this because CanvasKit on the CPU took 7 to 11 s per 2048 px
- * photo; this takes about 0.1 s. film.test.ts checks it against the shader. Only the grain differs
- * on purpose: a seeded LCG in place of the shader's hash.
- */
+// The CPU path matches the shader except for seeded grain. CanvasKit is too slow for batch development.
 export function applyLook(
     pixels: Uint8Array,
     width: number,
@@ -256,7 +244,6 @@ export function applyLook(
             let B = m[10]! * r + m[11]! * g + m[12]! * b + m[14]!;
             R += look.warmth * 0.05;
             B -= look.warmth * 0.05;
-            // Pixel centres, as the shader sees them.
             const dx = (x + 0.5) / width - 0.5;
             const dy = (y + 0.5) / height - 0.5;
             const v =

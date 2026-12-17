@@ -1,13 +1,9 @@
+import { TIERS, UNLIMITED_SHOTS, formatPrice } from "@linger/core/pricing";
 import { expect, test } from "@playwright/test";
-
-// The marketing site on 8170 and the guest web app's shell on 8173: the copy says what ships, the
-// Try LingerCam code opens the guest home, unknown paths read as missing pages, and the join domain
-// serves its link files and preview tags.
 
 const SITE = process.env.E2E_SITE_URL ?? "http://127.0.0.1:8170";
 const JOIN = process.env.E2E_APP_URL ?? "http://localhost:8173";
 const API = process.env.E2E_API_URL ?? "http://localhost:8171";
-/** A seeded event (`pnpm --filter api seed`). */
 const SEEDED_CODE = "EMMADN";
 
 test.describe("site", () => {
@@ -58,7 +54,6 @@ test.describe("site", () => {
         ]) {
             await expect(page.locator(`${section} a.more`)).toHaveAttribute("href", path);
         }
-        // The home page keeps its seven questions; the Questions page has them all, by topic.
         await expect(page.locator("#faq details")).toHaveCount(7);
         await page.goto(`${SITE}/questions/`);
         expect(await page.locator("main details").count()).toBeGreaterThan(20);
@@ -73,10 +68,36 @@ test.describe("site", () => {
         await expect(page.locator(".try")).toContainText("Have a code?");
     });
 
+    test("legal pages and account deletion are reachable from the footer", async ({ page }) => {
+        await page.goto(SITE);
+        for (const [path, title] of [
+            ["terms", "Terms of use"],
+            ["delete-account", "Delete your account"],
+        ] as const) {
+            await page.locator(`footer a[href="/${path}/"]`).first().click();
+            await expect(page.locator("main h1")).toHaveText(title);
+        }
+    });
+    test("all guest limits and prices match checkout", async ({ page }) => {
+        await page.goto(`${SITE}/pricing/`);
+        const cards = page.locator(".tier-card");
+        await expect(cards).toHaveCount(TIERS.length);
+        for (const [index, tier] of TIERS.entries()) {
+            await expect(cards.nth(index).locator(".tier-guests")).toHaveText(
+                `Up to ${tier.guests} guests`,
+            );
+            await expect(cards.nth(index).locator(".tier-price")).toHaveText(
+                tier.priceCents ? formatPrice(tier.priceCents) : "Free",
+            );
+        }
+        await expect(page.locator(".tiers-addon")).toContainText(
+            formatPrice(UNLIMITED_SHOTS.priceCents),
+        );
+    });
+
     test("privacy covers the guest's optional email", async ({ page }) => {
         await page.goto(`${SITE}/privacy/`);
         await expect(page.locator("main")).toContainText("Email address, if you leave one.");
-        // Markdown turns the apostrophe into a typographic one.
         await expect(page.locator("main")).toContainText(
             /A guest['’]s email address is kept with their place in the event/,
         );
@@ -99,7 +120,7 @@ test.describe("join domain", () => {
             applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] };
         };
         const detail = apple.applinks.details[0];
-        expect(detail?.appIDs[0]).toMatch(/\.app\.galleo\.linger$/);
+        expect(detail?.appIDs[0]).toMatch(/\.app\.lingercam$/);
         expect(detail?.components.map((c) => c["/"])).toEqual(
             expect.arrayContaining(["/??????", "/j/*"]),
         );
@@ -125,14 +146,12 @@ test.describe("join domain", () => {
         const res = await request.get(`${API}/v1/e/${SEEDED_CODE}/page`);
         expect(res.ok()).toBe(true);
         const html = await res.text();
-        // The title is HTML-escaped, so the apostrophe arrives as &#39;.
         expect(html).toMatch(
             /<meta property="og:title" content="You(?:'|&#39;)re invited to shoot [^"]+">/,
         );
         expect(html).toContain(
             '<meta property="og:description" content="Scan to join. No download needed.">',
         );
-        // The rest of the page is the web app's own shell, so the link still opens the app.
         expect(html).toContain("viewport-fit=cover");
         expect(html).toContain('<div id="root">');
     });

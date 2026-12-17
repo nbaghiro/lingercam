@@ -40,7 +40,7 @@ the decisions every part of the code has to agree on.
 - Icons: Phosphor. Regular for controls, duotone for occasions (duotone layer in the icon colour at
   30%), fill for selected states.
 - Placeholder photography: the Pexels set in `../smallwares/.scratchpad/linger/photos`, copied into
-  `apps/app/assets/demo` and `apps/site/public/photos` with its CREDITS file.
+  `brand/photos` with credits. Astro generates the public copies and legacy aliases.
 
 ## Core contract (`packages/core`)
 
@@ -235,6 +235,8 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
     the seeded demo data loaded, the app open on the simulator signed in as the demo host.
 
 ## Results
+
+- 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
 
 Filled in as phases complete.
 

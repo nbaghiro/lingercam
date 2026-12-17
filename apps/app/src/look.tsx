@@ -6,13 +6,11 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 const effect = Skia.RuntimeEffect.Make(FILM_SHADER);
 
 export interface LookImageProps {
-    /** A bundled image (`require`) or a URL. */
     source: number | string;
     look: LookId;
     style?: StyleProp<ViewStyle>;
 }
 
-/** A photo drawn through the film shader from core, the same one the server develops with. */
 export function LookImage({ source, look, style }: LookImageProps) {
     const image = useImage(source);
     const [size, setSize] = useState({ width: 0, height: 0 });

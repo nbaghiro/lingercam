@@ -40,7 +40,7 @@ import {
     ApiError,
     api,
     asApiError,
-    invalidate,
+    invalidateHostEvents,
     storage,
     useLoad,
     useSession,
@@ -104,7 +104,6 @@ import {
 interface Cover {
     uri: string;
     mimeType: string;
-    /** Already stored on the server, as for a resumed draft's cover. */
     remote?: boolean;
 }
 
@@ -116,9 +115,7 @@ interface Draft {
     timeZone: string;
     cover: Cover | null;
     revealMode: RevealMode;
-    /** Only used when the reveal mode is custom. */
     revealAt: Date | null;
-    /** MIN_SHOTS to MAX_SHOTS, or UNLIMITED. */
     shots: number;
     visibility: Visibility;
     look: LookId;
@@ -126,7 +123,6 @@ interface Draft {
     unlimited: boolean;
 }
 
-/** Fields an occasion suggests. Once the host sets one by hand, a new occasion leaves it alone. */
 type Suggested = "endsAt" | "revealMode" | "shots" | "tier";
 
 const UNLIMITED = MAX_SHOTS + 1;
@@ -141,7 +137,6 @@ const SHOT_STOPS = [
 
 const MODES: readonly RevealMode[] = ["right-away", "at-end", "next-morning"];
 
-/** What each occasion suggests: when it ends (days after the start, at an hour), and the rules. */
 const SUGGESTIONS: Record<
     Occasion,
     {
@@ -159,26 +154,20 @@ const SUGGESTIONS: Record<
     everyday: { endDays: 0, endHour: 21, revealMode: "at-end", shots: 15, tier: "free" },
 };
 
-/** The sample photo each occasion previews the looks on until a cover is chosen. */
 const SAMPLES: Record<Occasion, number> = {
-    wedding: require("../assets/demo/w-dog.jpg"),
-    birthday: require("../assets/demo/b-cake.jpg"),
-    trip: require("../assets/demo/t-drive.jpg"),
-    party: require("../assets/demo/p-cheer.jpg"),
-    everyday: require("../assets/demo/e-couple.jpg"),
+    wedding: require("../../../brand/photos/w-dog.jpg"),
+    birthday: require("../../../brand/photos/b-cake.jpg"),
+    trip: require("../../../brand/photos/t-drive.jpg"),
+    party: require("../../../brand/photos/p-cheer.jpg"),
+    everyday: require("../../../brand/photos/e-couple.jpg"),
 };
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-/** Start hour on a day other than today. */
 const EVENING_HOUR = 18;
-/** Dates this far off get the time zone row, since the host may be planning a trip. */
 const FAR_OFF_MS = 3 * DAY;
 const NAME_HINT_FROM = 50;
-
-// Times are kept as instants and read as wall-clock times in the event's zone, which can differ
-// from the device's when a host plans a trip.
 
 function sameDay(a: Date, b: Date, zone: string): boolean {
     const x = wallTime(a, zone);
@@ -186,13 +175,11 @@ function sameDay(a: Date, b: Date, zone: string): boolean {
     return x.year === y.year && x.month === y.month && x.day === y.day;
 }
 
-/** The next :00 or :30 after now, in the zone. */
 function nextHalfHour(now: Date, zone: string): Date {
     const w = wallTime(now, zone);
     return zonedInstant(w.year, w.month, w.day, w.hour, w.minute < 30 ? 30 : 60, zone);
 }
 
-/** Where the start goes when the host picks a day: the next half hour today, 18:00 otherwise. */
 function startOn(day: Date, zone: string, now: Date): Date {
     if (sameDay(day, now, zone)) return nextHalfHour(now, zone);
     const w = wallTime(day, zone);
@@ -205,18 +192,15 @@ function suggestedEnd(occasion: Occasion, startsAt: Date, zone: string, now: Dat
     const end = zonedInstant(w.year, w.month, w.day + s.endDays, s.endHour, 0, zone);
     const from = Math.max(startsAt.getTime(), now.getTime());
     if (end.getTime() > from + HOUR) return end;
-    // The suggested hour has passed: give the event the rest of the evening.
     const later = wallTime(new Date(from + 3 * HOUR), zone);
     return zonedInstant(later.year, later.month, later.day, later.hour, 0, zone);
 }
 
-/** A device-local Date showing the event's wall-clock time, for the system pickers. */
 function toPicker(at: Date, zone: string): Date {
     const w = wallTime(at, zone);
     return new Date(w.year, w.month - 1, w.day, w.hour, w.minute);
 }
 
-/** The instant a picker's wall-clock time means in the event's zone. */
 function fromPicker(local: Date, zone: string): Date {
     return zonedInstant(
         local.getFullYear(),
@@ -281,26 +265,22 @@ function settingsOf(draft: Draft): EventSettings {
         timeZone: draft.timeZone,
         revealMode: draft.revealMode === "custom" && !custom ? "at-end" : draft.revealMode,
         ...(custom && draft.revealAt ? { revealAt: draft.revealAt.toISOString() } : {}),
-        // Unlimited needs the add-on. The purchase switches the event to unlimited once it's paid.
         shotsPerGuest: Math.min(draft.shots, MAX_SHOTS),
         visibility: draft.visibility,
         look: draft.look,
     };
 }
 
-/** The settings that differ from what the server has, for saving edits made after creating. */
 function changesFrom(event: Event, draft: Draft): EventSettingsPatch {
     const wanted = settingsOf(draft);
     const patch: Record<string, unknown> = {};
     for (const key of Object.keys(wanted) as (keyof EventSettings)[]) {
-        // Once the add-on is bought the server holds unlimited as null; the draft's 36 isn't a change.
         if (key === "shotsPerGuest" && event.unlimitedShots && draft.shots === UNLIMITED) continue;
         if (wanted[key] !== event.settings[key]) patch[key] = wanted[key];
     }
     return patch as EventSettingsPatch;
 }
 
-/** When the draft's photos would appear. Once the event exists, the server's revealsAt is used. */
 function whenPhrase(draft: Draft): string {
     return revealWhen(new Date(), revealTime(settingsOf(draft)));
 }
@@ -312,7 +292,6 @@ function problemsAt(draft: Draft, path: "endsAt" | "revealAt"): boolean {
     return settingsProblems(settingsOf(draft)).some((p) => p.path === path);
 }
 
-/** A draft kept on the device when the session ends mid-way, so signing in again resumes it. */
 const stashKey = (hostId: string) => `createDraft:${hostId}`;
 
 const Stash = z.object({
@@ -364,7 +343,6 @@ function unstash(hostId: string | undefined): Draft | null {
     }
 }
 
-/** Compared to tell whether anything changed since the flow opened. */
 const fingerprint = (draft: Draft) => JSON.stringify(draft);
 
 export function CreateScreen() {
@@ -406,7 +384,6 @@ function Create() {
     const latestCover = useRef<string | null>(null);
     const createdHere = useRef(false);
 
-    // A draft opened from the events list continues at the price step, with Back to every step.
     if (resume.data && resumed !== resume.data.id) {
         const restored = fromEvent(resume.data);
         setResumed(resume.data.id);
@@ -429,8 +406,6 @@ function Create() {
             .catch(() => null);
     }, [hostId]);
 
-    // A session the server ended keeps what was entered and goes to Welcome, which says why.
-    // Leaving on purpose (signed out, a deleted draft) skips the discard question.
     const leaving = exit ?? (session === null ? "home" : null);
     const latestDraft = useRef(draft);
     const lastHost = useRef(session?.host.id);
@@ -462,7 +437,7 @@ function Create() {
                         if (createdHere.current && event) {
                             api.events
                                 .delete(event.id, event.code)
-                                .then(() => invalidate("events:"))
+                                .then(() => invalidateHostEvents())
                                 .catch(() => null);
                         }
                         repeat();
@@ -474,7 +449,6 @@ function Create() {
 
     const update = (patch: Partial<Draft>) => {
         setDraft((d) => ({ ...d, ...patch }));
-        // Moving the start carries the end along; that isn't the host choosing an end.
         const set = (Object.keys(patch) as (keyof Draft)[]).filter(
             (k): k is Suggested =>
                 (k === "endsAt" && !("startsAt" in patch)) ||
@@ -528,14 +502,13 @@ function Create() {
         return () => sub.remove();
     }, []);
 
-    /** The server's draft, created once from what has been entered so far. */
     const ensureEvent = (): Promise<Event> => {
         if (event) return Promise.resolve(event);
         creating.current ??= api.events.create(settingsOf(draft)).then(
             (created) => {
                 createdHere.current = true;
                 setEvent(created);
-                invalidate("events:");
+                invalidateHostEvents();
                 return created;
             },
             (error: unknown) => {
@@ -553,7 +526,7 @@ function Create() {
         coverJob.current = sendCover(eventId, cover.uri).then(
             () => {
                 if (latestCover.current === cover.uri) setCoverState("done");
-                invalidate("events:");
+                invalidateHostEvents();
             },
             () => {
                 if (latestCover.current === cover.uri) setCoverState("failed");
@@ -563,7 +536,6 @@ function Create() {
 
     const canCreate = (d: Draft) => d.title.trim() !== "" && !problemsAt(d, "endsAt");
 
-    /** Starts the cover upload as soon as there is an event to attach it to. */
     const coverChosen = (cover: Cover | null) => {
         update({ cover });
         latestCover.current = cover?.uri ?? null;
@@ -574,7 +546,7 @@ function Create() {
                 coverJob.current = (coverJob.current ?? Promise.resolve())
                     .then(() => api.events.removeCover(id))
                     .then(
-                        () => invalidate("events:"),
+                        () => invalidateHostEvents(),
                         () => undefined,
                     );
             }
@@ -610,7 +582,7 @@ function Create() {
                 api.events
                     .delete(event.id, event.code)
                     .then(() => {
-                        invalidate("events:");
+                        invalidateHostEvents();
                         setExit("back");
                     })
                     .catch(() => null);
@@ -649,14 +621,13 @@ function Create() {
                     onNext={next}
                     onStarted={(started) => {
                         haptic("success");
-                        invalidate("events:");
+                        invalidateHostEvents();
                         setEvent(started);
                         setStep(6);
                     }}
                     onEvent={setEvent}
                     onEndPassed={() => go(2)}
                     onAttempted={() => {
-                        // From here the draft is the host's to keep, so leaving doesn't ask.
                         createdHere.current = false;
                         setBaseline(fingerprint(draft));
                     }}
@@ -705,8 +676,6 @@ function Create() {
     );
 }
 
-// Steps
-
 function OccasionStep({ value, onChange }: { value: Occasion; onChange: (o: Occasion) => void }) {
     return (
         <>
@@ -738,7 +707,6 @@ interface StepProps {
 
 type Picking = "day" | "start" | "end" | "reveal" | null;
 
-/** The system date and time pickers: a sheet on iOS, dialogs on Android. */
 function usePicker(zone: string) {
     const [picking, setPicking] = useState<Picking>(null);
 
@@ -818,7 +786,6 @@ function NameStep({ draft, onChange, coverState, onCover }: NameStepProps) {
         if (asset) onCover({ uri: asset.uri, mimeType: asset.mimeType ?? "image/jpeg" });
     };
 
-    // Moving the start keeps the event's length.
     const moveStart = (startsAt: Date) => {
         const length = draft.endsAt.getTime() - draft.startsAt.getTime();
         onChange({ startsAt, endsAt: new Date(startsAt.getTime() + Math.max(length, HOUR)) });
@@ -832,7 +799,6 @@ function NameStep({ draft, onChange, coverState, onCover }: NameStepProps) {
         moveStart(zonedInstant(day.year, day.month, day.day, time.hour, time.minute, zone));
     };
 
-    // A new zone keeps the wall-clock times: Saturday 18:00 stays 18:00 where the event is.
     const setZone = (next: string) => {
         const move = (at: Date) => {
             const w = wallTime(at, zone);
@@ -1011,7 +977,6 @@ interface DateSheetProps {
     onClose: () => void;
 }
 
-/** The iOS date picker in a sheet. Android uses the system dialogs instead. */
 function DateSheet({ visible, mode, value, minimumDate, onChange, onClose }: DateSheetProps) {
     return (
         <Sheet visible={visible} onClose={onClose}>
@@ -1033,7 +998,6 @@ function DateSheet({ visible, mode, value, minimumDate, onChange, onClose }: Dat
     );
 }
 
-/** Common zones, for engines without `Intl.supportedValuesOf`. */
 const COMMON_ZONES = [
     "America/Vancouver",
     "America/Los_Angeles",
@@ -1143,7 +1107,6 @@ function RulesStep({ draft, onChange, event, prices }: StepProps & PricedProps) 
     const revealValue =
         draft.revealAt ?? revealTime({ ...settingsOf(draft), revealMode: "at-end" });
 
-    // On iOS the sheet shows a time at once, so the reveal is custom from the moment it opens.
     const pickReveal = () => {
         if (Platform.OS !== "android") onChange({ revealMode: "custom", revealAt: revealValue });
         picker.open("reveal", revealValue, draft.endsAt, (revealAt) =>
@@ -1292,13 +1255,11 @@ function LookStep({ draft, onChange }: StepProps) {
     );
 }
 
-/** The store's price for a product when it has one (in the host's currency), else core's. */
 function priceOf(productId: string | null, cents: number, prices: Record<string, StorePrice>) {
     if (cents === 0 || !productId) return formatPrice(cents);
     return prices[productId]?.priceString ?? formatPrice(cents);
 }
 
-/** What is still due, in the store's currency when it priced every product. */
 function totalOf(owed: Due, prices: Record<string, StorePrice>): string {
     const ids = [owed.tier?.productId, owed.addOn?.productId].filter(
         (id): id is string => typeof id === "string",
@@ -1321,7 +1282,6 @@ function totalOf(owed: Due, prices: Record<string, StorePrice>): string {
 }
 
 interface GuestsStepProps extends StepProps, PricedProps {
-    /** Deletes the server's draft; null when there is none to delete. */
     onDelete: (() => void) | null;
 }
 
@@ -1402,8 +1362,6 @@ function GuestsStep({ draft, onChange, event, prices, onDelete }: GuestsStepProp
     );
 }
 
-// The main action at the bottom of each step
-
 interface FooterProps {
     step: number;
     draft: Draft;
@@ -1417,11 +1375,9 @@ interface FooterProps {
     onEvent: (event: Event) => void;
     onStarted: (event: Event) => void;
     onEndPassed: () => void;
-    /** Called once Start has created or reached the server's draft. */
     onAttempted: () => void;
 }
 
-/** A failure from the store itself, as opposed to the API, during a purchase. */
 class StoreFailure extends Error {}
 
 function Footer({
@@ -1444,8 +1400,6 @@ function Footer({
     const [problemLine, setProblemLine] = useState<string | null>(null);
     const [nameMissing, setNameMissing] = useState(false);
 
-    // Only what the event doesn't have yet, so a draft reopened after a part-finished purchase
-    // shows the right price.
     const owed = due(event, draft.tier, draft.unlimited);
     const blankTitle = step === 2 && draft.title.trim() === "";
     const blocked =
@@ -1466,7 +1420,6 @@ function Footer({
             return;
         }
         const { code, status } = asApiError(error);
-        // A dropped session sends the host to sign in; the draft is kept on the device.
         if (status === 401) return;
         if (code === "already-over") {
             setProblemLine(problem("already-over"));
@@ -1496,7 +1449,6 @@ function Footer({
             if (draft.cover && !draft.cover.remote && coverState === "idle") {
                 uploadCover(draft.cover, current.id);
             }
-            // The cover is optional: a failed upload has already said so and doesn't stop Start.
             await coverJob.current;
         } catch (error) {
             fail(error, event !== null);
@@ -1504,8 +1456,6 @@ function Footer({
         }
         const eventId = current.id;
         try {
-            // Work from the event as the server has it: an earlier purchase may have been applied
-            // even though its screen never heard back, and that must not be bought twice.
             await claimPending();
             current = await api.events.get(eventId);
             onEvent(current);
@@ -1523,7 +1473,7 @@ function Footer({
                 });
                 if (result.kind === "redirected") return;
                 onEvent(result.event);
-                invalidate("events:");
+                invalidateHostEvents();
                 if (result.kind === "cancelled") {
                     setBusy(false);
                     const tierPaid =
@@ -1556,7 +1506,6 @@ function Footer({
             {problemLine ? <Notice>{problemLine}</Notice> : null}
             {nameMissing ? <Notice>{t("create.name.required")}</Notice> : null}
             {step < 5 ? (
-                // A disabled button doesn't take the tap, so this says why it can't go on.
                 <Pressable
                     onPress={() => setNameMissing(true)}
                     disabled={!blankTitle}
@@ -1596,7 +1545,6 @@ function Footer({
 }
 
 const styles = StyleSheet.create({
-    // The back button sits on the progress line, so the title starts where the design puts it.
     top: {
         flexDirection: "row",
         alignItems: "center",

@@ -300,7 +300,6 @@ describe("account deletion", () => {
         } finally {
             push.send = send;
         }
-        // Each event was torn down: guests' reminders are cancelled and its checks are gone.
         expect(sent).toContain(guestPhone);
         expect(await cancelReveal(event.id)).toBe(0);
         expect(await db.select().from(pushTokens).where(eq(pushTokens.token, guestToken))).toEqual(

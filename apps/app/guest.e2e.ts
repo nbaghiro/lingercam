@@ -1,115 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-
-// The guest's side in the browser: every state of the join sheet, code entry, the joined list,
-// the camera's states as the clock crosses the start and the end, offline, and an event deleted
-// while a guest has it open. Each test makes its own events through the API and a fresh host, so
-// the seeded demo data is only read, never changed.
-
-const API = process.env.E2E_API_URL ?? "http://localhost:8171";
-const MAILPIT = "http://localhost:8176";
+import { call, eventsForFile, API, mail, startWorker, stopWorker } from "./testing";
+const makeEvent = eventsForFile();
 const MINUTE = 60_000;
-
-interface Json {
-    [key: string]: unknown;
-}
-
-async function call(
-    method: string,
-    path: string,
-    options: { token?: string; device?: string; body?: unknown } = {},
-): Promise<Json> {
-    const { token, device, body } = options;
-    const res = await fetch(`${API}${path}`, {
-        method,
-        headers: {
-            ...(token ? { authorization: `Bearer ${token}` } : {}),
-            ...(device ? { "x-device": device } : {}),
-            ...(body === undefined ? {} : { "content-type": "application/json" }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`${method} ${path} returned ${res.status}: ${text}`);
-    return text ? (JSON.parse(text) as Json) : {};
-}
-
-async function mail(to: string, subject: RegExp): Promise<string> {
-    for (let i = 0; i < 60; i++) {
-        const query = encodeURIComponent(`to:"${to}"`);
-        const res = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
-        const data = (await res.json()) as { messages?: { ID: string; Subject: string }[] };
-        const found = data.messages?.find((m) => subject.test(m.Subject));
-        if (found) {
-            const message = await fetch(`${MAILPIT}/api/v1/message/${found.ID}`);
-            const body = (await message.json()) as { Text: string; Subject: string };
-            return `${body.Subject}\n${body.Text}`;
-        }
-        await new Promise((r) => setTimeout(r, 250));
-    }
-    throw new Error(`No email matching ${subject} arrived for ${to}`);
-}
-
-/** A fresh host through email sign-in, deleted again by `cleanUp`. */
-async function signIn(): Promise<string> {
-    const email = `guest-e2e-${crypto.randomUUID().slice(0, 8)}@example.com`;
-    await call("POST", "/v1/auth/email/start", { body: { email } });
-    const text = await mail(email, /^\d{6} /);
-    const code = /^(\d{6}) /.exec(text)?.[1];
-    const verified = await call("POST", "/v1/auth/email/verify", {
-        body: { email, code, name: "Alex" },
-    });
-    return String(verified.session);
-}
-
-// One host for the whole file: the API starts at most 20 sign-ins per IP address in 15 minutes.
-let host: Promise<string> | undefined;
-
-test.afterAll(async () => {
-    if (host) await call("DELETE", "/v1/me", { token: await host }).catch(() => null);
-});
-
-interface Made {
-    id: string;
-    code: string;
-    token: string;
-}
-
-async function makeEvent(
-    settings: {
-        title?: string;
-        startsIn?: number;
-        endsIn?: number;
-        revealMode?: "right-away" | "at-end" | "next-morning" | "custom";
-        revealIn?: number;
-        shots?: number;
-    } = {},
-    live = true,
-): Promise<Made> {
-    host ??= signIn();
-    const token = await host;
-    const now = Date.now();
-    const created = await call("POST", "/v1/events", {
-        token,
-        body: {
-            occasion: "party",
-            title: settings.title ?? "Rooftop farewell",
-            startsAt: new Date(now + (settings.startsIn ?? -MINUTE)).toISOString(),
-            endsAt: new Date(now + (settings.endsIn ?? 60 * MINUTE)).toISOString(),
-            timeZone: "America/Vancouver",
-            revealMode: settings.revealMode ?? "next-morning",
-            ...(settings.revealMode === "custom"
-                ? { revealAt: new Date(now + (settings.revealIn ?? 0)).toISOString() }
-                : {}),
-            shotsPerGuest: settings.shots ?? 5,
-            visibility: "everyone",
-            look: "warm-98@1",
-        },
-    });
-    const event = created.event as { id: string; code: string };
-    if (live) await call("POST", `/v1/events/${event.id}/live`, { token });
-    return { ...event, token };
-}
-
 function device(): string {
     return `e2e-${crypto.randomUUID().replace(/-/g, "")}`;
 }
@@ -119,13 +11,11 @@ async function joinByApi(code: string, name: string, id = device()): Promise<str
     return id;
 }
 
-/** Joins through the sheet and lands on the camera. */
 async function joinInBrowser(page: Page, code: string, name: string): Promise<void> {
     await page.goto(`/j/${code}`);
     await page.getByRole("button", { name: /^(Open camera|Join as .+)$/ }).click();
     const camera = new RegExp(`/e/${code}/camera$`);
     const field = page.getByLabel("Your name");
-    // A first-time guest gets the name step; a returning one goes straight to the camera.
     const named = await Promise.race([
         field.waitFor().then(
             () => true,
@@ -143,10 +33,6 @@ async function joinInBrowser(page: Page, code: string, name: string): Promise<vo
     await expect(page).toHaveURL(camera);
 }
 
-/**
- * Chromium's emulated offline fires `online` and `offline` but not the connection's `change`
- * event, which is what NetInfo listens to on the web when `navigator.connection` exists.
- */
 async function connectionChanged(page: Page): Promise<void> {
     await page.evaluate(() =>
         (navigator as Navigator & { connection?: EventTarget }).connection?.dispatchEvent(
@@ -187,7 +73,6 @@ test.describe("the join sheet", () => {
         await page.getByRole("button", { name: "Join now" }).click();
         await page.getByLabel("Your name").fill("Robin");
         await page.getByRole("button", { name: "Continue" }).click();
-        // Joining early lands on the event, not the camera.
         await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
     });
 
@@ -261,7 +146,6 @@ test.describe("the join sheet", () => {
     test("an unknown code offers the code entry, prefilled", async ({ page }) => {
         await page.goto("/j/XQXQXQ");
         await expect(sheetTitle(page, "There's no event with that code")).toBeVisible();
-        // The sheet's field comes after the guest home's own, which sits behind it.
         const field = page.getByLabel("Join code").last();
         await expect(field).toHaveValue("XQXQXQ");
         await field.fill("");
@@ -296,7 +180,6 @@ test.describe("the join sheet", () => {
         await expect(page.getByRole("button", { name: "Join as Sam" })).toBeVisible();
         await page.getByRole("button", { name: "Not Sam?" }).click();
         await expect(sheetTitle(page, "What should we call you?")).toBeVisible();
-        // Back returns to the invite.
         await page.getByRole("button", { name: "Back" }).click();
         await expect(sheetTitle(page, "You're invited to shoot Second night")).toBeVisible();
         await page.getByRole("button", { name: "Join as Sam" }).click();
@@ -332,9 +215,48 @@ test.describe("the join sheet", () => {
         });
         await joinInBrowser(page, event.code, "Ana");
         await expect(page.getByLabel("5 shots left")).toBeVisible();
-        // One summary for the sheet and one after joining; `me` comes from the join itself.
         expect(reads.filter((p) => p === `/v1/e/${event.code}`).length).toBeLessThanOrEqual(2);
         expect(reads.filter((p) => p.endsWith("/me"))).toEqual([]);
+    });
+
+    test("the worker catches up a missed reveal and the email transfers access once", async ({
+        browser,
+    }) => {
+        test.skip(!process.env.E2E_SPLIT, "Requires the dedicated worker");
+        const event = await makeEvent({
+            title: "After hours",
+            endsIn: 6_000,
+            revealMode: "at-end",
+        });
+        const email = `transfer-${crypto.randomUUID()}@example.com`;
+        const original = await joinByApi(event.code, "Mia");
+        await call("POST", `/v1/e/${event.code}/email`, { device: original, body: { email } });
+        await stopWorker();
+        try {
+            const deadline = Date.now() + 6500;
+            await new Promise((resolve) => setTimeout(resolve, deadline - Date.now()));
+            expect(
+                (await call("GET", `/v1/events/${event.id}`, { token: event.token })).event,
+            ).toMatchObject({ state: "live" });
+        } finally {
+            startWorker();
+        }
+        const message = await mail(email, /the photos are ready$/);
+        const link = new URL(message.match(/https?:\/\/\S+\?restore=[A-Za-z0-9_-]+/)![0]);
+        const page = await browser.newPage();
+        await page.goto(link.pathname + link.search);
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        const old = await fetch(`${API}/v1/e/${event.code}/me`, {
+            headers: { "x-device": original },
+        });
+        expect(old.status).toBe(403);
+        const replay = device();
+        const response = await fetch(`${API}/v1/e/${event.code}/restore`, {
+            method: "POST",
+            headers: { "x-device": replay, "content-type": "application/json" },
+            body: JSON.stringify({ device: replay, token: link.searchParams.get("restore") }),
+        });
+        expect(await response.json()).toMatchObject({ code: "bad-link" });
     });
 
     test("an email link moves a guest to this browser", async ({ browser }) => {
@@ -347,7 +269,7 @@ test.describe("the join sheet", () => {
         const email = `moved-${crypto.randomUUID().slice(0, 8)}@example.com`;
         const id = await joinByApi(event.code, "Noor");
         await call("POST", `/v1/e/${event.code}/email`, { device: id, body: { email } });
-        await new Promise((r) => setTimeout(r, 8_000));
+        await mail(email, /the photos are ready$/);
 
         const context = await browser.newContext();
         const page = await context.newPage();
@@ -382,7 +304,6 @@ test.describe("the camera", () => {
         const event = await makeEvent({ endsIn: 9 * MINUTE });
         await joinInBrowser(page, event.code, "Lee");
         await expect(page.getByText(/^Closes in (9|10) min$/)).toBeVisible();
-        // The host ends it now; the open camera hears about it without a reload.
         await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
         await expect(page.getByText(/^The camera has closed\. Photos appear .+\.$/)).toBeVisible({
             timeout: 75_000,
@@ -450,7 +371,6 @@ test.describe("the camera", () => {
         await page.reload();
         await expect(page.getByText("This event couldn't be loaded")).toBeVisible();
         await page.unroute(`${API}/v1/e/${event.code}`);
-        // The screen can also retry by itself once requests work again, which removes the button.
         await page
             .getByRole("button", { name: "Try again" })
             .click({ timeout: 5_000 })
@@ -463,7 +383,6 @@ test.describe("the camera", () => {
     }) => {
         const event = await makeEvent();
         await joinInBrowser(page, event.code, "Wen");
-        // The fake camera has one lens and no torch.
         await expect(page.getByRole("radio", { name: "Zoom 0.5" })).toHaveCount(0);
         await expect(page.getByRole("radio", { name: "Zoom 1×" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Flash" })).toBeDisabled();

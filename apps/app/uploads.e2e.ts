@@ -1,86 +1,11 @@
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
-
-// The upload queue in the browser: photos taken without signal survive a reload, reconnecting
-// sends at once, a photo the event refuses is downloaded instead of lost, a `too-large` refusal
-// is retried once with a smaller copy, and a photo whose file is gone is reported.
-
-const API = process.env.E2E_API_URL ?? "http://localhost:8171";
+import { call, eventsForFile, API, STORAGE, type Made } from "./testing";
+const makeEvent = eventsForFile();
 const APP = process.env.E2E_APP_URL ?? "http://localhost:8173";
-const MAILPIT = "http://localhost:8176";
-const STORAGE = "localhost:8174";
-
-interface Json {
-    [key: string]: unknown;
-}
-
-async function call(method: string, path: string, token?: string, body?: unknown): Promise<Json> {
-    const res = await fetch(`${API}${path}`, {
-        method,
-        headers: {
-            ...(token ? { authorization: `Bearer ${token}` } : {}),
-            ...(body === undefined ? {} : { "content-type": "application/json" }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`${method} ${path} returned ${res.status}: ${text}`);
-    return text ? (JSON.parse(text) as Json) : {};
-}
-
-/** A fresh host through email sign-in, so the run leaves the seeded demo host untouched. */
-async function signIn(): Promise<string> {
-    const email = `e2e-${crypto.randomUUID().slice(0, 8)}@example.com`;
-    await call("POST", "/v1/auth/email/start", undefined, { email });
-    for (let i = 0; i < 50; i++) {
-        const query = encodeURIComponent(`to:"${email}"`);
-        const res = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
-        const data = (await res.json()) as { messages?: { Subject: string }[] };
-        const code = data.messages?.[0]?.Subject.match(/^(\d{6}) /)?.[1];
-        if (code) {
-            const verified = await call("POST", "/v1/auth/email/verify", undefined, {
-                email,
-                code,
-                name: "Riley",
-            });
-            return String(verified.session);
-        }
-        await new Promise((r) => setTimeout(r, 200));
-    }
-    throw new Error(`No sign-in email arrived for ${email}`);
-}
-
-interface Event {
-    id: string;
-    code: string;
-    token: string;
-}
-
-// One host for the whole file: the API starts at most 20 sign-ins per IP address in 15 minutes.
-let host: Promise<string> | undefined;
-
-async function liveEvent(title: string, shots: number): Promise<Event> {
-    host ??= signIn();
-    const token = await host;
-    const now = Date.now();
-    const created = await call("POST", "/v1/events", token, {
-        occasion: "party",
-        title,
-        startsAt: new Date(now - 60_000).toISOString(),
-        endsAt: new Date(now + 3_600_000).toISOString(),
-        timeZone: "America/Vancouver",
-        revealMode: "at-end",
-        shotsPerGuest: shots,
-        visibility: "everyone",
-        look: "warm-98@1",
-    });
-    const event = created.event as { id: string; code: string };
-    await call("POST", `/v1/events/${event.id}/live`, token);
-    return { ...event, token };
-}
-
-/** Photos that reached the server for this event, developing or developed. */
-async function arrived(event: Event): Promise<number> {
-    const gallery = await call("GET", `/v1/e/${event.code}/gallery`, event.token);
+const liveEvent = (title: string, shots: number) =>
+    makeEvent({ title, shots, revealMode: "at-end" });
+async function arrived(event: Made): Promise<number> {
+    const gallery = await call("GET", `/v1/e/${event.code}/gallery`, { token: event.token });
     return Number(gallery.total);
 }
 
@@ -107,7 +32,6 @@ async function shoot(page: Page, times: number): Promise<void> {
     }
 }
 
-/** How many photos the queue holds in IndexedDB. */
 function storedPhotos(page: Page): Promise<number> {
     return page.evaluate(
         () =>
@@ -130,7 +54,6 @@ function storedPhotos(page: Page): Promise<number> {
     );
 }
 
-/** Answers this event's reservation requests as if the signal had dropped. */
 async function holdReservations(context: BrowserContext, code: string): Promise<string> {
     const pattern = `${API}/v1/e/${code}/shots`;
     await context.route(pattern, (route: Route) =>
@@ -141,7 +64,6 @@ async function holdReservations(context: BrowserContext, code: string): Promise<
     return pattern;
 }
 
-/** A problem response from the API, with the CORS header the browser needs to read it. */
 function problem(route: Route, status: number, code: string): Promise<void> {
     return route.fulfill({
         status,
@@ -162,8 +84,6 @@ test("thirty photos taken without signal survive a reload and all upload", async
     await expect(page.getByLabel("No shots left", { exact: true })).toBeVisible();
     await expect.poll(() => storedPhotos(page)).toBe(30);
 
-    // Only small metadata goes to localStorage: no photo is kept there as a data: URL, apart from
-    // the camera's last-shot thumbnail, which is a few kilobytes.
     const local = await page.evaluate(() => ({ ...localStorage }));
     for (const [key, value] of Object.entries(local)) {
         if (key.includes("lastShot:")) expect(value.length).toBeLessThan(64_000);
@@ -181,6 +101,55 @@ test("thirty photos taken without signal survive a reload and all upload", async
     await context.close();
 });
 
+test("after PUT a reopened tab confirms exactly one shot", async ({ browser }) => {
+    const event = await liveEvent("Interrupted", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Rory");
+    await page.route("**/v1/shots/*/confirm", (route) => route.abort());
+    const confirmed = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/confirm"));
+    const uploaded = page.waitForResponse((r) => r.request().method() === "PUT" && r.ok());
+    await shoot(page, 1);
+    await uploaded;
+    await confirmed;
+    await expect.poll(() => storedPhotos(page)).toBe(1);
+    const url = page.url();
+    await page.close();
+    const next = await context.newPage();
+    await next.goto(url);
+    await expect.poll(() => arrived(event)).toBe(1);
+    await expect.poll(() => storedPhotos(next)).toBe(0);
+    await expect(next.getByLabel("4 shots left")).toBeVisible();
+});
+
+test("camera access can recover after the browser denies it", async ({ page }) => {
+    const event = await liveEvent("Camera access", 5);
+    await call("POST", `/v1/e/${event.code}/join`, {
+        device: event.id,
+        body: { name: "Sam", device: event.id },
+    });
+    await page.addInitScript((id) => localStorage.setItem("linger\\device", id), event.id);
+    const path = `/e/${event.code}/camera`;
+    await page.route(
+        path,
+        async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({
+                response,
+                headers: { ...response.headers(), "Permissions-Policy": "camera=()" },
+            });
+        },
+        { times: 1 },
+    );
+    await page.goto(path);
+    await expect(page.getByText(/The browser blocked the camera/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
+    await page.reload();
+    await expect
+        .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth))
+        .toBeGreaterThan(0);
+});
+
 test("reconnecting sends a waiting photo at once instead of at the next retry", async ({
     browser,
 }) => {
@@ -191,8 +160,18 @@ test("reconnecting sends a waiting photo at once instead of at the next retry", 
 
     await context.setOffline(true);
     await shoot(page, 1);
-    // Retries at 2, 4, 8 and 16 s fail, so the next one is about 32 s away.
-    await page.waitForTimeout(20_000);
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() => {
+                    const queue = JSON.parse(localStorage.getItem("linger\\uploads") ?? "[]") as {
+                        nextAt: number;
+                    }[];
+                    return (queue[0]?.nextAt ?? 0) - Date.now();
+                }),
+            { timeout: 30_000 },
+        )
+        .toBeGreaterThan(12_000);
     expect(await arrived(event)).toBe(0);
 
     const back = Date.now();
@@ -210,14 +189,18 @@ test("a photo the event refuses for good is kept until the guest downloads it", 
     const page = await context.newPage();
     await openCamera(page, event.code, "Cleo");
 
-    await context.route(`${API}/v1/e/${event.code}/shots`, (route) =>
-        route.request().method() === "POST" ? problem(route, 403, "not-open") : route.continue(),
+    await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+    // The HTTP Date used for capture timestamps has one-second precision.
+    await page.waitForFunction((ended) => Date.now() > ended + 1000, Date.now());
+    const refused = page.waitForResponse(
+        (r) => r.url().endsWith("/shots") && r.request().method() === "POST",
     );
     let downloads = 0;
     page.on("download", () => {
         downloads += 1;
     });
     await shoot(page, 1);
+    expect(await (await refused).json()).toMatchObject({ code: "not-shooting" });
     await expect.poll(() => storedPhotos(page)).toBe(1);
 
     await page.goto(`/e/${event.code}`);

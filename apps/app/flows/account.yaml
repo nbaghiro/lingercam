@@ -1,0 +1,59 @@
+appId: app.lingercam
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Your events"
+    commands:
+      - tapOn: "Settings"
+      - scrollUntilVisible:
+          element: "Sign out"
+      - tapOn: "Sign out"
+- evalScript: ${output.email = "maestro" + Date.now() + "@example.com"}
+- tapOn: "Continue with email"
+- tapOn: "you@example.com"
+- inputText: ${output.email}
+- tapOn: "Send code"
+- extendedWaitUntil: { visible: "Check your email", timeout: 20000 }
+- runScript:
+    file: screens/signin.js
+    env: { EMAIL: "${output.email}" }
+- inputText: '${output.code === "000000" ? "111111" : "000000"}'
+- assertVisible: "That code doesn't match.*"
+- extendedWaitUntil: { visible: "Send a new code", timeout: 40000 }
+- tapOn: "Send a new code"
+- assertVisible: "A new code is on its way."
+- runScript:
+    file: screens/signin.js
+    env: { EMAIL: "${output.email}" }
+- tapOn: "Sign-in code"
+- inputText: ${output.code}
+- extendedWaitUntil: { visible: "What should guests call you?", timeout: 20000 }
+- inputText: "Rowan"
+- tapOn: "Save name"
+- assertVisible: "No events yet"
+- tapOn: "Settings"
+- assertVisible: "Name, Rowan"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- tapOn: "Continue with email"
+- tapOn: "you@example.com"
+- inputText: ${output.email}
+- tapOn: "Send code"
+- extendedWaitUntil: { visible: "Check your email", timeout: 20000 }
+- runScript:
+    file: screens/signin.js
+    env: { EMAIL: "${output.email}" }
+- inputText: ${output.code}
+- extendedWaitUntil: { visible: "No events yet", timeout: 20000 }
+- tapOn: "Settings"
+- assertVisible: "Name, Rowan"
+- scrollUntilVisible:
+    element: "Delete account"
+- tapOn: "Delete account"
+- assertVisible: "Delete your account?"
+- tapOn: "Delete everything"
+- extendedWaitUntil: { visible: "Continue with email", timeout: 20000 }
+- runFlow: open.yaml
+- assertVisible: "Continue with email"

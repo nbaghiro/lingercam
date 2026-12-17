@@ -69,8 +69,6 @@ describe("reserving shots", () => {
         const extra = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
         expect(extra.body.code).toBe("no-shots-left");
 
-        // Two of them were made eleven minutes ago; one of those finished uploading in the
-        // background, so it's kept and confirmed, and only the other is released.
         const stale = new Date(Date.now() - 11 * 60_000);
         for (const r of reserved.slice(0, 2)) {
             await db
@@ -281,7 +279,6 @@ describe("developing failures", () => {
         const swept = await sweepUploaded();
         expect(swept.queued).toBeGreaterThanOrEqual(1);
         expect(await jobs(lost)).toHaveLength(1);
-        // A second sweep doesn't queue it twice.
         await sweepUploaded();
         expect(await jobs(lost)).toHaveLength(1);
         const [given] = await db.select().from(shots).where(eq(shots.id, stale));
@@ -362,7 +359,6 @@ describe("after the reveal", () => {
         const benShot = await shoot(event.code, ben.device);
         await developShot(benShot);
 
-        // Only the host can remove someone, and never the host's own row.
         const byGuest = await call("DELETE", `/v1/events/${event.id}/guests/${ben.guestId}`, {
             device: ana.device,
         });
@@ -417,8 +413,6 @@ describe("after the reveal", () => {
             (await call("GET", `/v1/e/${event.code}/gallery`, { device: ben.device })).body.total,
         ).toBe(1);
 
-        // The host's decision sticks: repeat reports, and new ones past the threshold, don't
-        // hide it again.
         await call("POST", `/v1/shots/${id}/report`, { device: ben.device });
         await call("POST", `/v1/shots/${id}/report`, { device: dev.device });
         await call("POST", `/v1/shots/${id}/report`, { token });
@@ -657,6 +651,15 @@ describe("highlights", () => {
         expect(String(items[0]?.url)).toMatch(/X-Amz-Signature/);
         const recap = await call("GET", `/v1/e/${event.code}/highlights?for=recap`, { token });
         expect(Object.values(recap.body.items ?? {})).toHaveLength(4);
+        const id = String(items[0]?.id);
+        const foreign = await shoot(later.code, g.device);
+        await developShot(foreign);
+        const path = `/v1/e/${event.code}/highlights?for=recap&ids=${id},${foreign}`;
+        const renewed = await call("GET", path, { device: a.device });
+        expect(renewed.body.items).toEqual([expect.objectContaining({ id })]);
+        await call("POST", `/v1/shots/${id}/hide`, { token, json: { hidden: true } });
+        expect((await call("GET", path, { device: a.device })).body.items).toEqual([]);
+        expect((await call("GET", path + ",bad", { token })).status).toBe(400);
     });
 });
 
@@ -714,7 +717,7 @@ describe("reports reach the host", () => {
 describe("developing", () => {
     test("a demo photo develops to 2048 px and a 512 px thumbnail in good time", async () => {
         const original = await readFile(
-            new URL("../../app/assets/demo/w-dance.jpg", import.meta.url),
+            new URL("../../../brand/photos/w-dance.jpg", import.meta.url),
         );
         const started = performance.now();
         const out = await developImage(original, "warm-98@1", 42);
@@ -723,7 +726,6 @@ describe("developing", () => {
         const thumb = await sharp(out.thumb).metadata();
         expect(Math.max(thumb.width ?? 0, thumb.height ?? 0)).toBe(512);
         expect((await sharp(out.developed).metadata()).format).toBe("jpeg");
-        // A thumbhash is about 25 bytes, so the gallery can carry one for every photo.
         expect(Buffer.from(out.placeholder, "base64").length).toBeLessThan(40);
         expect(ms).toBeLessThan(1500);
     });

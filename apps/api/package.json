@@ -6,6 +6,7 @@
     "scripts": {
         "dev": "DEV_ROUTES=1 node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.device --env-file-if-exists=../../.env.r2 --watch src/server.ts",
         "start": "node --env-file-if-exists=../../.env src/server.ts",
+        "seed:local": "node --env-file=../../.env src/seed.ts --quick",
         "seed": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.device --env-file-if-exists=../../.env.r2 src/seed.ts",
         "review-seed": "node --env-file-if-exists=../../.env src/review.ts",
         "db:generate": "drizzle-kit generate",

@@ -1,5 +1,3 @@
-// The demo events the site's phones show, one per occasion pill.
-
 export interface Occasion {
     label: string;
     icon: string;
@@ -11,7 +9,6 @@ export interface Occasion {
     lock: string;
     grid: string[];
     moments: string;
-    /** Where the open photo sits in the gallery, as the viewer shows it. */
     index: string;
     left: string;
     people: string;

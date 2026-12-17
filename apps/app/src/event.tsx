@@ -1,4 +1,3 @@
-import { normalizeJoinCode } from "@linger/core/events";
 import { shootingPhase, type GalleryItem } from "@linger/core/shots";
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -22,8 +21,8 @@ import {
     storage,
     useLoad,
     useOnForeground,
-    useSession,
-    type Event,
+    useCode,
+    useHostEvent,
     type GalleryPage,
 } from "@/api";
 import {
@@ -79,40 +78,15 @@ import {
 } from "@/ui";
 import { dismissFailed, saveRefused, useShots } from "@/uploads";
 
-/** The join code from the route, tidied the way core normalises codes typed by hand. */
-export function useCode(): string {
-    const params = useLocalSearchParams<{ code: string }>();
-    return normalizeJoinCode(params.code ?? "") ?? params.code ?? "";
-}
-
-/** The host's own event for this code, when the signed-in host owns it. */
-export function useHostEvent(code: string): Event | undefined {
-    const session = useSession();
-    const events = useLoad(session ? `host-events:${session.host.id}` : null, () =>
-        api.events.list(),
-    );
-    return events.data?.find((event) => event.code === code);
-}
-
-// The event screen
-
 const WEB = Platform.OS === "web";
 const POLL_MS = 30_000;
-/** After the reveal, how often and for how long the gallery checks for this device's late photos. */
 const CATCH_UP_POLL_MS = 4_000;
 const CATCH_UP_MS = 30_000;
-/** Polling in the last minute before the reveal and until the photos arrive. */
 const REVEAL_POLL_MS = 5_000;
-/** The server's reveal job gets this long before the screen asks for the photos. */
 const REVEAL_GRACE_MS = 3_000;
 const MAX_DEVELOPING = 40;
-/** Two caption lines, so upload and saving lines never move the grid. */
 const STATUS_HEIGHT = 40;
 
-/**
- * The time by the server's clock, ticking every minute in step with the nearest boundary and
- * every second in the last minute before it, so countdowns change when their text does.
- */
 function useNow(boundaries: readonly number[]): Date {
     const [now, setNow] = useState(() => serverNow());
     const key = boundaries.join(",");
@@ -134,7 +108,6 @@ function useNow(boundaries: readonly number[]): Date {
     return now;
 }
 
-/** Upload progress over an offline spell: how many were waiting, for "All 12 of your photos are in." */
 interface Spell {
     last: number;
     peak: number;
@@ -172,7 +145,6 @@ export function EventScreen() {
         () => storage.getNumber(`returnedSeen:${code}`) ?? 0,
     );
     const [refusedDenied, setRefusedDenied] = useState(false);
-    // Photos sent after the reveal are still developing when the queue empties.
     const catchUpUntil = shots.drained > 0 ? shots.drained + CATCH_UP_MS : 0;
 
     const event = summary.data;
@@ -190,7 +162,6 @@ export function EventScreen() {
     const phase = event ? shootingPhase(event, now) : "closed";
     const shooting = phase === "open";
     const rightAway = event?.revealMode === "right-away";
-    // Revealed once the photos are here and the camera has closed; until then the stat says "Now".
     const revealed =
         photos && !shooting
             ? true
@@ -200,14 +171,11 @@ export function EventScreen() {
         refreshGallery(code).catch(() => null);
         summary.reload();
     };
-    // Polls skip a backgrounded app or tab; coming back to the foreground reloads at once.
     const tick = useEffectEvent(() => {
         if (AppState.currentState !== "active") return;
         reloadAll();
     });
 
-    // The gallery reloads whenever the screen comes into view or the app comes back, so late
-    // photos slot in and signed URLs are fresh.
     useFocusEffect(
         useCallback(() => {
             refreshGallery(code).catch(() => null);
@@ -218,16 +186,12 @@ export function EventScreen() {
         setRefusedDenied(false);
     });
     useFreshGallery(code);
-    useFreshGallery(code, roll?.id);
+    useFreshGallery(code, roll?.id ?? null);
     useEffect(() => {
         if (roll) refreshGallery(code, roll.id).catch(() => null);
     }, [code, roll]);
     useEventOnScreen(code, reloadAll);
 
-    // Polling. Developing: every 30 s, then every 5 s from a minute before the reveal until the
-    // photos arrive. A right-away event that is shooting checks for new photos every 30 s.
-    // After the reveal, photos this device just sent are still developing when the queue drains,
-    // so the gallery checks every few seconds for a while until they're all there.
     const nearReveal = revealsAt - now.getTime() <= 60_000;
     const lateMine =
         photos && first?.kind === "photos" && event
@@ -249,7 +213,6 @@ export function EventScreen() {
         return () => clearInterval(id);
     }, [pollMs]);
 
-    // One refresh just after the reveal, so the moment doesn't wait for the next poll.
     useEffect(() => {
         if (!Number.isFinite(revealsAt) || photos) return;
         const wait = revealsAt + REVEAL_GRACE_MS - serverNow().getTime();
@@ -258,14 +221,12 @@ export function EventScreen() {
         return () => clearTimeout(id);
     }, [revealsAt, photos]);
 
-    // When the reveal lands while the screen is open, the summary catches up at once.
     const lastKind = useRef(first?.kind);
     useEffect(() => {
         if (lastKind.current === "developing" && first?.kind === "photos") tick();
         lastKind.current = first?.kind;
     }, [first?.kind]);
 
-    // Each photo this device finishes sending shows up without a pull to refresh.
     const lastPending = useRef(shots.pending);
     useEffect(() => {
         if (shots.pending < lastPending.current) tick();
@@ -303,7 +264,6 @@ export function EventScreen() {
         if (gallery.error?.code === "not-joined") router.replace(`/j/${code}` as Href);
     }, [code, gallery.error, router]);
 
-    // A reminder only when notifications are already allowed; the card asks otherwise.
     const remind = useEffectEvent(() => {
         if (event && developing) remindAtReveal(event).catch(() => null);
     });
@@ -367,9 +327,7 @@ export function EventScreen() {
               : shooting
                 ? { value: formatCountdown(endsAt - now.getTime()), label: t("event.left") }
                 : { value: formatCountdown(revealsAt - now.getTime()), label: t("event.toReveal") };
-    // The count from the polled summary, plus the host, as the people sheet lists them.
     const peopleCount = event.guestCount + 1;
-    // A gallery that failed falls back to the summary's count instead of a "0" that isn't real.
     const momentCount = first?.total ?? event.photoCount;
 
     const shown = roll ? rollGallery.items : items;
@@ -387,7 +345,6 @@ export function EventScreen() {
     const saving = saveRun.state === "saving";
     const saveLine = saveAllLine(saveRun);
 
-    // The roll line: allowance from the server, shots left counting photos not yet reserved.
     const serverLeft = viewer.shotsLeft;
     const left = shots.left === undefined ? serverLeft : shots.left;
     const taken =
@@ -403,7 +360,6 @@ export function EventScreen() {
         setReturnedSeen(returned);
     };
 
-    // One status line at a time, in a slot that keeps its height.
     let status: {
         text: string;
         onPress?: () => void;
@@ -486,7 +442,6 @@ export function EventScreen() {
                 show: true,
             }
           : null;
-    // With the camera closed and nothing to play, the button's place says what happens next.
     const closedLine =
         primary !== null
             ? null
@@ -681,7 +636,6 @@ export function EventScreen() {
                 </View>
             ) : null}
             {developingCount > 0 && !photos ? (
-                // The developing tiles read as this one line to VoiceOver instead of 40 stops.
                 <View
                     accessible
                     accessibilityRole="text"
@@ -803,7 +757,6 @@ export function EventScreen() {
     );
 }
 
-/** The moment with the server's three highlights, or the first photos if they can't load. */
 function MomentOver({
     code,
     fallback,
@@ -820,7 +773,6 @@ function MomentOver({
     const highlights = useLoad(`highlights:moment:${code}`, () =>
         api.guest.highlights(code, "moment"),
     );
-    // The first photos stand in until the highlights arrive, so an early tap never opens empty.
     const cards = highlights.data?.items ?? fallback.slice(0, 3);
     return (
         <Moment
@@ -886,10 +838,6 @@ function PhotoTile({
     );
 }
 
-/**
- * A tile for a photo still developing, drawn from counts and names only: its tint comes from its
- * place in the grid and the photographer's first name, so neighbouring tiles differ.
- */
 function DevelopingTile({ index, name }: { index: number; name: string | undefined }) {
     const width = useTileWidth();
     let seed = 0;

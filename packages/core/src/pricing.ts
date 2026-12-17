@@ -5,7 +5,6 @@ export interface Tier {
     id: TierId;
     guests: number;
     priceCents: number;
-    /** Consumable product id on the App Store and Google Play; null for the free tier. */
     productId: string | null;
     popular: boolean;
 }
@@ -60,6 +59,13 @@ export function isTierId(value: string): value is TierId {
     return (TIER_IDS as readonly string[]).includes(value);
 }
 
+export function productIds(id: TierId, unlimitedShots: boolean): string[] {
+    const product = tier(id).productId;
+    const ids = product ? [product] : [];
+    if (unlimitedShots) ids.push(UNLIMITED_SHOTS.productId);
+    return ids;
+}
+
 export function tier(id: TierId): Tier {
     const found = TIERS.find((t) => t.id === id);
     if (!found) throw new Error(`Unknown tier ${id}`);
@@ -76,10 +82,6 @@ export function productById(productId: string): Product | null {
 
 const priceFormats = new Map<string, Intl.NumberFormat>();
 
-/**
- * An amount in CURRENCY for a locale ("$9.99" in en-US). Zero is "$0.00": the word for a free
- * tier belongs to each app's copy, not to core.
- */
 export function formatPrice(cents: number, locale = "en-US"): string {
     let format = priceFormats.get(locale);
     if (!format) {
@@ -90,17 +92,11 @@ export function formatPrice(cents: number, locale = "en-US"): string {
 }
 
 export interface Due {
-    /** The tier to buy, or null when the event already has room for that many guests. */
     tier: Tier | null;
-    /** The add-on to buy, or null when it isn't chosen or the event already has it. */
     addOn: AddOn | null;
     cents: number;
 }
 
-/**
- * What a host still pays for a tier and, if chosen, unlimited shots: only what the event doesn't
- * already have, so nothing is bought twice. `event` is null before the event exists.
- */
 export function due(
     event: { guestLimit: number; unlimitedShots: boolean } | null,
     id: TierId,

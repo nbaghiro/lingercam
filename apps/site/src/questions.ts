@@ -1,14 +1,10 @@
-// Every question the site answers. The home page shows a few of them; /questions/ shows them all,
-// grouped. Facts come from core, so the answers can't drift from what the app does.
 import { LATE_JOIN_MS, MAX_SHOTS, MIN_SHOTS } from "@linger/core/events";
 import { LOOK_IDS, LOOKS } from "@linger/core/film";
 import { TIERS, UNLIMITED_SHOTS, formatPrice } from "@linger/core/pricing";
 
 export interface Question {
     q: string;
-    /** May hold simple inline HTML: links only. */
     a: string;
-    /** Shown on the home page as well. */
     home?: boolean;
 }
 
@@ -154,7 +150,6 @@ export const QUESTION_GROUPS: { title: string; questions: Question[] }[] = [
     },
 ];
 
-/** The home page's questions, in the order it has always shown them. */
 const HOME_ORDER = [
     "Do guests need to download an app?",
     "When do the photos appear?",

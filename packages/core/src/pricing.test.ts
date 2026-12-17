@@ -5,9 +5,17 @@ import {
     formatPrice,
     isTierId,
     productById,
+    productIds,
     tier,
     due,
 } from "./pricing.ts";
+
+test("orders the tier before the optional add-on", () => {
+    expect(productIds("free", false)).toEqual([]);
+    expect(productIds("free", true)).toEqual(["linger.addon.unlimited"]);
+    expect(productIds("tier-30", false)).toEqual(["linger.tier.30"]);
+    expect(productIds("tier-80", true)).toEqual(["linger.tier.80", "linger.addon.unlimited"]);
+});
 
 describe("tiers", () => {
     test("match the published prices", () => {

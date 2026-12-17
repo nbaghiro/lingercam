@@ -1,11 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The web build's root is the guest home, and host routes point to the apps: one button per store,
-// each with its own destination. Code entry and the joined list belong to guest.e2e.ts.
-
 const SITE = "http://localhost:8170";
 
-/** Records the URLs the page asks the browser to open, without leaving the page. */
 async function recordOpens(page: Page): Promise<() => Promise<string[]>> {
     await page.addInitScript(() => {
         const opened: string[] = [];
@@ -27,7 +23,6 @@ test("the web root is the guest home", async ({ page }) => {
     const opened = await recordOpens(page);
     await page.reload();
     await page.getByText("About LingerCam").click();
-    // The browser opens the site's root with its trailing slash.
     await expect.poll(opened).toContain(`${SITE}/`);
 });
 
@@ -41,8 +36,6 @@ test("host routes send each store button to its own place", async ({ page }) => 
     await page.getByText("Get it on Google Play").click();
     await expect.poll(async () => (await opened()).length).toBe(2);
     const [appStore, playStore] = await opened();
-    // Without listing URLs in the environment both go to the support page's app section, never
-    // to the site's front page.
     for (const url of [appStore, playStore]) {
         expect(url).not.toBe(SITE);
         expect(url).toMatch(

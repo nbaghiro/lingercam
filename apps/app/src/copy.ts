@@ -2,18 +2,11 @@ import "@formatjs/intl-pluralrules/polyfill.js";
 import "@formatjs/intl-pluralrules/locale-data/en.js";
 
 import type { EventState, Occasion, RevealMode, Visibility } from "@linger/core/events";
-import { revealCountdown } from "@linger/core/reveal";
+import { formatPrice as currency } from "@linger/core/pricing";
+import { revealCountdown, zoneAt } from "@linger/core/reveal";
 import { getCalendars } from "expo-localization";
 import { IntlMessageFormat } from "intl-messageformat";
 
-// Every user-facing string, as ICU messages. English is the only catalogue for now.
-//
-// Glossary, so the same thing is always called the same:
-// - film: the event as a whole ("Start my film", "Your film is ready").
-// - roll: one guest's shots at one event ("That's your roll", "Sam's roll").
-// - shot: the allowance unit ("24 shots each", "17 shots left").
-// - photo: what a shot becomes once it is developed and shown ("212 photos saved").
-// - moment: the count on the cover and in the reveal ("612 moments").
 const en = {
     "common.continue": "Continue",
     "common.cancel": "Cancel",
@@ -558,7 +551,6 @@ type Values = Record<string, string | number | Date>;
 const LOCALE = "en";
 const cache = new Map<MessageKey, IntlMessageFormat>();
 
-/** Formats a message from the catalogue. */
 export function t(key: MessageKey, values?: Values): string {
     let format = cache.get(key);
     if (!format) {
@@ -615,17 +607,10 @@ const PROBLEMS: Record<string, MessageKey> = {
     "already-joined": "join.alreadyJoined",
 };
 
-/**
- * What to tell the person about an API error code. Server messages are for logs only; anything
- * unknown, including a response the app couldn't read, is "Something went wrong. Try again."
- */
 export function problem(code: string | undefined): string {
     const key = code === undefined ? undefined : PROBLEMS[code];
     return t(key ?? "problem.generic");
 }
-
-// Event facts are shown in the event's time zone. Clock times follow the device's 12 or 24-hour
-// setting; days and dates read "Saturday 14 June".
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -641,7 +626,6 @@ function format(timeZone: string, options: Intl.DateTimeFormatOptions): Intl.Dat
 
 let twentyFour: boolean | undefined;
 
-/** True when the device shows a 24-hour clock. */
 export function uses24HourClock(): boolean {
     if (twentyFour === undefined) {
         const calendar = getCalendars()[0];
@@ -652,14 +636,14 @@ export function uses24HourClock(): boolean {
     return twentyFour;
 }
 
-/** "Saturday 14 June" */
 export function formatDay(at: Date, timeZone: string): string {
-    return format(timeZone, { weekday: "long", day: "numeric", month: "long" }).format(at);
+    return format(zoneAt(at, timeZone), { weekday: "long", day: "numeric", month: "long" }).format(
+        at,
+    );
 }
 
-/** "21:00" and "1:00" on a 24-hour device, "9:00 pm" and "1:00 am" on a 12-hour one. */
 export function formatTime(at: Date, timeZone: string): string {
-    const parts = format(timeZone, {
+    const parts = format(zoneAt(at, timeZone), {
         hour: "numeric",
         minute: "2-digit",
         hourCycle: "h23",
@@ -671,32 +655,33 @@ export function formatTime(at: Date, timeZone: string): string {
     return `${hour % 12 === 0 ? 12 : hour % 12}:${minute} ${period}`;
 }
 
-/** "Tonight, 21:00" on the start day, otherwise "Sunday, 1:00". */
 export function formatEnds(start: Date, end: Date, timeZone: string): string {
-    const day = format(timeZone, { year: "numeric", month: "numeric", day: "numeric" });
-    const weekday = format(timeZone, { weekday: "long" });
+    const day = (date: Date) =>
+        format(zoneAt(date, timeZone), {
+            year: "numeric",
+            month: "numeric",
+            day: "numeric",
+        }).format(date);
+    const weekday = format(zoneAt(end, timeZone), { weekday: "long" });
     const time = formatTime(end, timeZone);
-    if (day.format(start) === day.format(end)) {
-        const hour = Number(format(timeZone, { hour: "numeric", hourCycle: "h23" }).format(end));
+    if (day(start) === day(end)) {
+        const hour = Number(
+            format(zoneAt(end, timeZone), { hour: "numeric", hourCycle: "h23" }).format(end),
+        );
         return t(hour >= 17 ? "create.name.endsTonight" : "create.name.endsSameDay", { time });
     }
     return t("create.name.endsOn", { day: weekday.format(end), time });
 }
 
-/** "4,293" */
 export function formatCount(n: number): string {
     return new Intl.NumberFormat(LOCALE).format(n);
 }
 
-/** "$9.99", or "Free" for zero. Prices are in cents. */
 export function formatPrice(cents: number): string {
     if (cents === 0) return t("price.free");
-    return new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD" }).format(
-        cents / 100,
-    );
+    return currency(cents, LOCALE);
 }
 
-/** "1d 4h", "6h 05m" or "12m", the time left on the camera and the stat row; "Now" at zero. */
 export function formatDuration(ms: number): string {
     if (ms <= 0) return t("duration.now");
     const minutes = Math.ceil(ms / 60_000);
@@ -708,28 +693,21 @@ export function formatDuration(ms: number): string {
     return t("duration.minutes", { minutes: mins });
 }
 
-/** As `formatDuration`, but in seconds under a minute: the event screen counts the last one down. */
 export function formatCountdown(ms: number): string {
     if (ms > 0 && ms < 60_000) return t("duration.seconds", { seconds: Math.ceil(ms / 1000) });
     return formatDuration(ms);
 }
 
-/** "14 June" */
 function formatDate(at: Date, timeZone: string): string {
-    return format(timeZone, { day: "numeric", month: "long" }).format(at);
+    return format(zoneAt(at, timeZone), { day: "numeric", month: "long" }).format(at);
 }
 
 export const deviceZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** "Vancouver" for America/Vancouver: the place a zone is named after. */
 export function zoneName(timeZone: string): string {
     return (timeZone.split("/").pop() ?? timeZone).replace(/_/g, " ");
 }
 
-/**
- * "tomorrow at 10:00", "Saturday at 15:00", "in 3h 12m" or "now", always in this device's time,
- * so a guest abroad reads their own clock.
- */
 export function formatWhen(now: Date, at: Date): string {
     const timeZone = deviceZone();
     const when = revealCountdown(now, at, timeZone);
@@ -747,14 +725,14 @@ export function formatWhen(now: Date, at: Date): string {
             break;
         case "weekday":
             phrase = t("revealWhen.weekday", {
-                weekday: format(timeZone, { weekday: "long" }).format(at),
+                weekday: format(zoneAt(at, timeZone), { weekday: "long" }).format(at),
                 time: formatTime(at, timeZone),
             });
             break;
         case "date": {
             const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" };
             const date = format(
-                timeZone,
+                zoneAt(at, timeZone),
                 when.sameYear ? options : { ...options, year: "numeric" },
             );
             phrase = t("revealWhen.date", {
@@ -767,29 +745,30 @@ export function formatWhen(now: Date, at: Date): string {
     return phrase;
 }
 
-/** "tomorrow at 10:00", "in 3h 12m" or "now", for "Photos appear tomorrow at 10:00." */
 export function revealWhen(now: Date, at: Date): string {
     return formatWhen(now, at);
 }
 
-/** "Reveals tomorrow at 10:00", or "Revealed" once it has happened. */
 export function revealLabel(now: Date, at: Date): string {
     if (at.getTime() <= now.getTime()) return t("revealLabel.past");
     return t("revealLabel.future", { when: revealWhen(now, at) });
 }
 
-/** "Today", "Yesterday" or "14 June", for the day an event was revealed. */
 export function dayLabel(at: Date, now: Date): string {
     const timeZone = deviceZone();
-    const day = format(timeZone, { year: "numeric", month: "numeric", day: "numeric" });
-    if (day.format(at) === day.format(now)) return t("event.today");
-    if (day.format(at) === day.format(new Date(now.getTime() - 86_400_000))) {
+    const day = (date: Date) =>
+        format(zoneAt(date, timeZone), {
+            year: "numeric",
+            month: "numeric",
+            day: "numeric",
+        }).format(date);
+    if (day(at) === day(now)) return t("event.today");
+    if (day(at) === day(new Date(now.getTime() - 86_400_000))) {
         return t("event.yesterday");
     }
     return formatDate(at, timeZone);
 }
 
-/** "612 moments from 34 people" */
 export function momentsFromPeople(moments: number, people: number): string {
     return t("counts.momentsFromPeople", { moments, people });
 }

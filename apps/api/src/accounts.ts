@@ -11,7 +11,6 @@ import { deleteHost } from "./deletion.ts";
 
 export const DEMO_EMAIL = "demo@lingercam.app";
 
-/** The App Review login, when REVIEW_EMAIL and a six-digit REVIEW_CODE are both set. */
 export function reviewAccount(env = process.env): { email: string; code: string } | null {
     const email = env.REVIEW_EMAIL?.trim().toLowerCase();
     const code = env.REVIEW_CODE?.trim();
@@ -19,15 +18,10 @@ export function reviewAccount(env = process.env): { email: string; code: string 
     return { email, code };
 }
 export const DEMO_NAME = "Alex Morgan";
-/** The other demo hosts: one with no events yet and one partway in. */
 export const DEMO_PERSONAS = {
     new: { email: "new@lingercam.app", name: "Sam Rivera" },
     half: { email: "half@lingercam.app", name: "Jordan Lee" },
 } as const;
-/**
- * In development the seeded demo hosts sign in through the email form with this code, and no email
- * goes out. Production never has DEV_ROUTES, so the code works nowhere else.
- */
 export const DEMO_CODE = "000000";
 const DEMO_EMAILS: readonly string[] = [
     DEMO_EMAIL,
@@ -35,7 +29,6 @@ const DEMO_EMAILS: readonly string[] = [
     DEMO_PERSONAS.half.email,
 ];
 
-/** The fixed code an email signs in with, if it has one: the review login or a local demo host. */
 export function fixedCode(email: string): string | null {
     const review = reviewAccount();
     if (review !== null && email === review.email) return review.code;
@@ -47,7 +40,6 @@ export const CODE_ATTEMPTS = 5;
 export const SESSION_DAYS = 90;
 
 const DAY_MS = 86_400_000;
-// A code has a million values and five guesses; these keep the total guesses per address small.
 const startsPerEmail = limiter("start-email", 3, 15 * 60_000);
 const startsPerEmailDay = limiter("start-email-day", 10, DAY_MS);
 const startsPerIp = limiter("start-ip", 20, 15 * 60_000);
@@ -74,7 +66,6 @@ function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex");
 }
 
-/** Who a sign-in email belongs to, before they pick a name. */
 function nameFromEmail(email: string): string {
     const local = email.split("@")[0] ?? "";
     const word = local.split(/[._+-]/)[0] ?? "";
@@ -93,10 +84,6 @@ function bearer(c: Context): string | null {
 
 const sessionEnd = () => sql`now() + make_interval(days => ${SESSION_DAYS})`;
 
-/**
- * The signed-in host, or null when there is no valid bearer token. Using a session keeps it alive
- * for another SESSION_DAYS; one left unused that long stops working.
- */
 export async function currentHost(c: Context): Promise<Host | null> {
     const token = bearer(c);
     if (!token) return null;
@@ -125,7 +112,6 @@ export async function startAccountWorkers(): Promise<void> {
     await boss.schedule("expire-sessions", "17 * * * *");
 }
 
-/** The device value of a host's own guest row. X-Device can't carry a colon, so no device can. */
 export function hostDevice(hostId: string): string {
     return `host:${hostId}`;
 }
@@ -155,8 +141,6 @@ export const accounts = new Hono();
 accounts.post("/v1/auth/email/start", async (c) => {
     const { email } = await body(c, z.object({ email: Email }));
     startsPerIp.take(clientIp(c));
-    // App Review (REVIEW_EMAIL and REVIEW_CODE) and the local demo hosts sign in with a fixed code
-    // and no email. They may sign in many times, so the per-email limits don't apply.
     const fixed = fixedCode(email);
     if (fixed === null) {
         startsPerEmail.take(email);
@@ -196,8 +180,6 @@ accounts.post("/v1/auth/email/verify", async (c) => {
         }),
     );
     verifiesPerIp.take(clientIp(c));
-    // The attempt is counted before the code is compared, in one statement, so parallel guesses
-    // can't get past the limit.
     const [row] = await db
         .update(emailCodes)
         .set({ attempts: sql`${emailCodes.attempts} + 1` })
@@ -247,7 +229,6 @@ accounts.post("/v1/auth/demo-guest", async (c) => {
     if (!devRoutes) throw new ApiError(404, "not-found", "Not found.");
     const device = deviceOf(c);
     if (!device) throw new ApiError(400, "no-device", "This needs a device.");
-    // Loaded here so the seed, which reads this file, isn't loaded with every request.
     const { adoptSeedGuests, leaveSeedGuests } = await import("./seed.ts");
     if (c.req.query("leave") === "1") {
         await leaveSeedGuests(device);
@@ -264,7 +245,6 @@ accounts.post("/v1/auth/sign-out", async (c) => {
         .where(eq(sessions.tokenHash, hashToken(token)))
         .returning({ hostId: sessions.hostId });
     const device = deviceOf(c);
-    // This device stops getting the host's reveal pushes; it keeps the ones for events it joined.
     if (ended && device) {
         await db
             .update(pushTokens)
@@ -280,7 +260,6 @@ accounts.patch("/v1/me", async (c) => {
     const host = await requireHost(c);
     const { name } = await body(c, z.object({ name: z.string().trim().min(1).max(NAME_MAX) }));
     const [updated] = await db.update(hosts).set({ name }).where(eq(hosts.id, host.id)).returning();
-    // The name the host shoots under at their own events follows the profile.
     await db
         .update(guests)
         .set({ name })

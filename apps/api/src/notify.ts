@@ -15,14 +15,12 @@ const mailFrom = process.env.MAIL_FROM ?? "LingerCam <hello@lingercam.app>";
 const mailer = nodemailer.createTransport(pooled(process.env.SMTP_URL ?? "smtp://localhost:8177"));
 const joinUrl = process.env.JOIN_URL ?? "http://localhost:8173";
 
-/** Keeps a few SMTP connections open, so a reveal's emails don't each open a new one. */
 export function pooled(url: string): string {
     const parsed = new URL(url);
     if (!parsed.searchParams.has("pool")) parsed.searchParams.set("pool", "true");
     return parsed.toString();
 }
 
-/** Minutes before Expo's receipts are checked; Expo has them within 15 minutes. */
 export const RECEIPT_MINUTES = 15;
 
 async function sendWithExpo(messages: ExpoPushMessage[]): Promise<ExpoPushTicket[]> {
@@ -48,10 +46,8 @@ async function receiptsFromExpo(ids: string[]): Promise<Record<string, ExpoPushR
     return out;
 }
 
-/** Replaceable so tests can see what would be sent and answer for Expo. */
 export const push = { send: sendWithExpo, receipts: receiptsFromExpo };
 
-/** Replaceable so tests can fail a send; real sends go to Mailpit locally. */
 export const mail = {
     async send(message: { to: string; subject: string; text: string }): Promise<void> {
         await mailer.sendMail({ from: mailFrom, ...message });
@@ -73,10 +69,6 @@ async function prune(tokens: string[]): Promise<void> {
     log("info", "push tokens pruned", { count: tokens.length });
 }
 
-/**
- * Sends through Expo, drops tokens Expo says are gone, and queues a receipt check for the rest.
- * A failure is logged, never thrown, so a push can't fail the request that caused it.
- */
 export async function sendPush(messages: ExpoPushMessage[]): Promise<number> {
     const valid = messages.filter((m) => typeof m.to === "string" && Expo.isExpoPushToken(m.to));
     if (valid.length === 0) return 0;
@@ -102,7 +94,6 @@ export async function sendPush(messages: ExpoPushMessage[]): Promise<number> {
     return valid.length;
 }
 
-/** Reads Expo's receipts for sent pushes and removes tokens whose device has gone. */
 export async function checkReceipts(tickets: SentTicket[]): Promise<number> {
     const receipts = await push.receipts(tickets.map((t) => t.id));
     const dead = tickets.filter((t) => {
@@ -119,7 +110,6 @@ export async function startNotifyWorkers(): Promise<void> {
     });
 }
 
-/** Tokens for the host of an event, and with `guests` for every device that joined it. */
 export async function eventTokens(
     event: { id: string; hostId: string },
     options: { guests: boolean },
@@ -140,7 +130,6 @@ export async function eventTokens(
     return rows.map((r) => r.token);
 }
 
-/** Sends an email; returns false and logs when it couldn't be sent. */
 export async function sendMail(message: {
     to: string;
     subject: string;
@@ -164,7 +153,6 @@ function plural(n: number, one: string, many: string): string {
     return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }
 
-/** "Maya turns thirty: the photos are ready. 612 moments from 34 people." */
 export function revealLine(title: string, photos: number, people: number): string {
     const ready = `${title}: the photos are ready.`;
     if (photos === 0) return ready;
@@ -179,7 +167,6 @@ export function hiddenLine(title: string): string {
     return `A photo at ${title} was hidden after reports.`;
 }
 
-/** What the notifications need to know about an event. */
 interface Notified {
     id: string;
     hostId: string;
@@ -187,7 +174,6 @@ interface Notified {
     settings: { title: string };
 }
 
-/** Tells the host once per guest limit that a guest was turned away because the event is full. */
 export async function notifyFull(event: Notified): Promise<boolean> {
     const [claimed] = await db
         .update(events)
@@ -212,10 +198,8 @@ export async function notifyFull(event: Notified): Promise<boolean> {
     return true;
 }
 
-/** Where reports reach LingerCam, so someone at LingerCam can act on them as the terms promise. */
 export const moderationEmail = () => process.env.MODERATION_EMAIL || "support@lingercam.app";
 
-/** Emails LingerCam about a new report, with enough to find the photo. */
 export async function emailReport(report: {
     code: string;
     title: string;
@@ -239,7 +223,6 @@ export async function emailReport(report: {
     });
 }
 
-/** Tells the host that reports hid a photo. */
 export async function notifyHidden(event: Notified): Promise<void> {
     const tokens = await eventTokens(event, { guests: false });
     await sendPush(
@@ -252,10 +235,6 @@ export async function notifyHidden(event: Notified): Promise<void> {
     );
 }
 
-/**
- * A silent push to the host and every guest device, so apps reschedule or cancel their local
- * reveal reminder: "reveal-changed" carries the new time, "deleted" means the event is gone.
- */
 export async function notifyQuietly(
     event: Notified,
     change: { type: "reveal-changed"; revealsAt: string } | { type: "deleted" },
@@ -275,13 +254,8 @@ export function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex");
 }
 
-/** How long an email link can move a guest to another device. */
 export const RESTORE_DAYS = 7;
 
-/**
- * A fresh link that moves a guest to whichever device opens it, once, within a week. Each new
- * link replaces the last, so only the newest email works.
- */
 export async function restoreLink(guestId: string, code: string): Promise<string> {
     const token = randomBytes(32).toString("base64url");
     await db
@@ -291,7 +265,6 @@ export async function restoreLink(guestId: string, code: string): Promise<string
     return `${joinUrl}/j/${code}?restore=${token}`;
 }
 
-/** The reveal email for a browser guest who left an address. */
 export async function emailReveal(
     guest: { id: string; email: string },
     event: Notified,
@@ -310,7 +283,6 @@ export async function emailReveal(
     });
 }
 
-/** "I joined on another device": the link that brings this guest back on a new device. */
 export async function emailRestore(
     guest: { id: string; email: string },
     event: Notified,

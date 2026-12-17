@@ -1,5 +1,7 @@
 # Visual detail audit
 
+> Historical review. The [app and follow-up captures](https://github.com/nbaghiro/lingercam/tree/4b0f98d/.docs/vision/shots) are preserved with the code they describe. Keep new captures in the ignored scratchpad or a CI artifact.
+
 Date: 2026-11-02. Scope: every screen in the approved scratchpad
 (`../smallwares/.scratchpad/linger/index.html`) against the app as it renders now, plus code reading
 for what the web build can't show. No code or data was changed.

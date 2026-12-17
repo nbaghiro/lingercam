@@ -3,15 +3,22 @@ import { readFile } from "node:fs/promises";
 import type { EventSettings } from "@linger/core/events";
 import sharp from "sharp";
 import { createSession, findOrCreateHost } from "./accounts.ts";
-import { migrate, sql } from "./db.ts";
+import { databaseUrl, migrate, sql } from "./db.ts";
 import { createApp } from "./server.ts";
-import { removePrefix } from "./storage.ts";
+import { bucket, removePrefix } from "./storage.ts";
 
-/**
- * Shared by the integration tests, and their global setup: each run starts from an empty test
- * database and an empty test bucket.
- */
 export default async function setup(): Promise<() => Promise<void>> {
+    const database = new URL(databaseUrl);
+    const storage = new URL(process.env.S3_ENDPOINT ?? "http://localhost:8174");
+    const local = (url: URL) => ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (
+        !local(database) ||
+        !local(storage) ||
+        !database.pathname.endsWith("_test") ||
+        !bucket.endsWith("-test")
+    ) {
+        throw new Error("Tests reset a local *_test database and a local *-test bucket only.");
+    }
     await sql.unsafe(`
         drop schema if exists public cascade;
         drop schema if exists drizzle cascade;
@@ -27,7 +34,6 @@ export default async function setup(): Promise<() => Promise<void>> {
 
 export const app = createApp();
 
-/** A parsed JSON reply, loosely typed so tests can reach into any route's shape. */
 export type Loose = { readonly [key: string]: Loose } & { readonly [index: number]: Loose };
 
 export interface Reply {
@@ -90,7 +96,6 @@ export function settings(overrides: Partial<EventSettings> = {}): EventSettings 
     };
 }
 
-/** A draft, or a live event when `live` is set, owned by the given host. */
 export async function newEvent(
     token: string,
     options: { live?: boolean; settings?: Partial<EventSettings> } = {},
@@ -105,7 +110,6 @@ export async function newEvent(
     return event;
 }
 
-/** A made-up client address, so guests in a test don't share the join limit's count. */
 export function newAddress(): string {
     const [a = 0, b = 0, c = 0] = randomBytes(3);
     return `10.${a}.${b}.${c}`;
@@ -126,10 +130,9 @@ export async function join(
 
 let sample: Buffer | null = null;
 
-/** A small real photo for uploads. */
 export async function samplePhoto(): Promise<Buffer> {
     sample ??= await sharp(
-        await readFile(new URL("../../app/assets/demo/b-cake.jpg", import.meta.url)),
+        await readFile(new URL("../../../brand/photos/b-cake.jpg", import.meta.url)),
     )
         .resize(640)
         .jpeg()
@@ -146,7 +149,6 @@ export async function upload(url: string, data: Buffer): Promise<number> {
     return res.status;
 }
 
-/** Uploads a cover for the event and confirms it, as the app does. */
 export async function addCover(token: string, eventId: string): Promise<void> {
     const started = await call("POST", `/v1/events/${eventId}/cover`, { token });
     const status = await upload(String(started.body.uploadUrl), await samplePhoto());
@@ -155,7 +157,6 @@ export async function addCover(token: string, eventId: string): Promise<void> {
     if (done.status !== 200) throw new Error(JSON.stringify(done.body));
 }
 
-/** Reserves, uploads and confirms one shot; returns its id. */
 export async function shoot(code: string, device: string): Promise<string> {
     const reserved = await call("POST", `/v1/e/${code}/shots`, { device });
     if (reserved.status !== 201) throw new Error(JSON.stringify(reserved.body));
@@ -182,7 +183,6 @@ export async function waitFor<T>(
 
 const mailpit = process.env.MAILPIT_URL ?? "http://localhost:8176";
 
-/** The newest email Mailpit received for an address, waiting for it to arrive. */
 export async function mailTo(address: string): Promise<{ subject: string; text: string }> {
     return waitFor(async () => {
         const query = encodeURIComponent(`to:"${address}"`);

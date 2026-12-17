@@ -27,14 +27,8 @@ import { DEMO_PHOTOS } from "@/demo";
 import { LookImage } from "@/look";
 import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
 
-// The native camera: VisionCamera frames drawn through core's FILM_SHADER with Skia, so the
-// viewfinder shows the event's look live. Photos are captured in full, scaled to 2048 px for the
-// upload queue, with a small copy for the last-shot thumbnail.
-
-/** Longest edge of a photo sent from the app; the server develops at the same size. */
 const MAX_EDGE = 2048;
 const THUMB_EDGE = 192;
-/** Pinch zoom stops here, past which a phone camera only enlarges noise. */
 const MAX_PINCH_ZOOM = 8;
 
 const effect = Skia.RuntimeEffect.Make(FILM_SHADER);
@@ -53,7 +47,6 @@ export function CameraScreen() {
     return <CameraFrame event={event} lens={lens} />;
 }
 
-/** `undefined` while the cameras are listed, then whether this device has any. */
 function useHasCamera(): boolean | undefined {
     const [has, setHas] = useState<boolean>();
     useEffect(() => {
@@ -73,15 +66,12 @@ function useHasCamera(): boolean | undefined {
 }
 
 export interface CameraAccess {
-    /** `undefined` while it's being checked. */
     granted: boolean | undefined;
-    /** The system prompt can still be shown. Otherwise only Settings can change it. */
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;
 }
 
-/** The camera permission. Without a camera (the simulator) there is nothing to allow. */
 export function useCameraAccess(): CameraAccess {
     const permission = useCameraPermission();
     const hasCamera = useHasCamera();
@@ -103,7 +93,6 @@ function directory(name: string): Directory {
 
 const asUri = (path: string) => (path.startsWith("file:") ? path : `file://${path}`);
 
-/** Moves a photo out of temporary storage so it survives until it has uploaded. */
 async function keep(source: File, folder: string, move: boolean): Promise<string> {
     const target = new File(directory(folder), `${randomUUID()}.jpg`);
     if (move) await source.move(target);
@@ -133,7 +122,6 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     const [wide, setWide] = useState(false);
     const [sample, setSample] = useState(0);
 
-    // Sample photos only stand in during development, so they never reach a real event.
     const demo = hasCamera === false && __DEV__;
     const normalZoom = device?.zoomLensSwitchFactors[0] ?? 1;
     const minZoom = device?.minZoom ?? 1;
@@ -146,7 +134,6 @@ function useNativeLens(look: LookId, active: boolean): Lens {
         zoom.set(hasWide && wide ? minZoom : normalZoom);
     }, [hasWide, wide, minZoom, normalZoom, zoom]);
 
-    // The film look's uniforms, less the resolution, which each frame supplies.
     const uniforms = useMemo(() => flatUniforms(lookUniforms(look, 1, 1)).slice(2), [look]);
 
     const onFrame = useCallback(
@@ -265,7 +252,6 @@ function useNativeLens(look: LookId, active: boolean): Lens {
             const photo = await photos.capturePhoto(
                 {
                     flashMode: device?.hasFlash && !front ? flash : "off",
-                    // The system sound, which the silent switch mutes.
                     enableShutterSound: true,
                 },
                 {},

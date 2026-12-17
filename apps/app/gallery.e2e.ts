@@ -1,87 +1,20 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-
-// The revealed gallery in the browser: rolls paged by the server, the viewer's keys, URLs signed
-// again before they lapse, the recap's fixed set, end card and share, and Download all. A host
-// and two guests are made through the API; the browser takes over a guest's device id.
-
-const API = process.env.E2E_API_URL ?? "http://localhost:8171";
-const MAILPIT = "http://localhost:8176";
+import { call, eventsForFile, API, until } from "./testing";
+const makeEvent = eventsForFile();
 const ANA_SHOTS = 31;
 const BEN_SHOTS = 3;
 const TOTAL = ANA_SHOTS + BEN_SHOTS;
 
-interface Json {
-    [key: string]: unknown;
-}
-
-async function call(
-    method: string,
-    path: string,
-    auth: { token?: string; device?: string } = {},
-    body?: unknown,
-): Promise<Json> {
-    const res = await fetch(`${API}${path}`, {
-        method,
-        headers: {
-            ...(auth.token ? { authorization: `Bearer ${auth.token}` } : {}),
-            ...(auth.device ? { "x-device": auth.device } : {}),
-            ...(body === undefined ? {} : { "content-type": "application/json" }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`${method} ${path} returned ${res.status}: ${text}`);
-    return text ? (JSON.parse(text) as Json) : {};
-}
-
-async function signIn(): Promise<string> {
-    const email = `e2e-gallery-${crypto.randomUUID().slice(0, 8)}@example.com`;
-    await call("POST", "/v1/auth/email/start", {}, { email });
-    for (let i = 0; i < 50; i++) {
-        const query = encodeURIComponent(`to:"${email}"`);
-        const res = await fetch(`${MAILPIT}/api/v1/search?query=${query}`);
-        const data = (await res.json()) as { messages?: { Subject: string }[] };
-        const code = data.messages?.[0]?.Subject.match(/^(\d{6}) /)?.[1];
-        if (code) {
-            const verified = await call(
-                "POST",
-                "/v1/auth/email/verify",
-                {},
-                {
-                    email,
-                    code,
-                    name: "Riley",
-                },
-            );
-            return String(verified.session);
-        }
-        await new Promise((r) => setTimeout(r, 200));
-    }
-    throw new Error(`No sign-in email arrived for ${email}`);
-}
-
-async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
-    const deadline = Date.now() + 120_000;
-    for (;;) {
-        const value = await read();
-        if (done(value)) return value;
-        if (Date.now() > deadline) throw new Error(`Timed out at ${JSON.stringify(value)}`);
-        await new Promise((r) => setTimeout(r, 500));
-    }
-}
-
 async function shoot(code: string, device: string, name: string, shots: number, jpeg: Uint8Array) {
-    await call("POST", `/v1/e/${code}/join`, { device }, { name, device });
+    await call("POST", `/v1/e/${code}/join`, { device, body: { name, device } });
     for (let i = 0; i < shots; i++) {
-        const reserved = await call(
-            "POST",
-            `/v1/e/${code}/shots`,
-            { device },
-            {
+        const reserved = await call("POST", `/v1/e/${code}/shots`, {
+            device,
+            body: {
                 takenAt: new Date().toISOString(),
                 clientId: crypto.randomUUID(),
             },
-        );
+        });
         const put = await fetch(String(reserved.uploadUrl), {
             method: "PUT",
             headers: { "content-type": "image/jpeg" },
@@ -92,66 +25,43 @@ async function shoot(code: string, device: string, name: string, shots: number, 
     }
 }
 
-let token = "";
+let jpeg: Uint8Array;
 let code = "";
 const ana = `e2e-ana-${crypto.randomUUID()}`;
 const ben = `e2e-ben-${crypto.randomUUID()}`;
 
 test.beforeAll(async ({ browser }) => {
-    // A plain JPEG to upload as every photo, drawn by the browser.
     const painter = await browser.newPage({ viewport: { width: 1200, height: 900 } });
     await painter.setContent(
         '<body style="margin:0;background:linear-gradient(135deg,#c97b4a,#2b3a55)"></body>',
     );
-    const jpeg = new Uint8Array(await painter.screenshot({ type: "jpeg", quality: 85 }));
+    jpeg = new Uint8Array(await painter.screenshot({ type: "jpeg", quality: 85 }));
     await painter.close();
 
-    token = await signIn();
-    const now = Date.now();
-    const created = await call(
-        "POST",
-        "/v1/events",
-        { token },
-        {
-            occasion: "party",
-            title: "Gallery night",
-            startsAt: new Date(now - 60_000).toISOString(),
-            endsAt: new Date(now + 3_600_000).toISOString(),
-            timeZone: "America/Vancouver",
-            revealMode: "at-end",
-            shotsPerGuest: 36,
-            visibility: "everyone",
-            look: "natural@1",
-        },
-    );
-    const event = created.event as { id: string; code: string };
+    const event = await makeEvent({
+        title: "Gallery night",
+        shots: 36,
+        revealMode: "at-end",
+        look: "natural@1",
+    });
+    const { token } = event;
     code = event.code;
-    await call("POST", `/v1/events/${event.id}/live`, { token });
     await shoot(code, ana, "Ana", ANA_SHOTS, jpeg);
     await shoot(code, ben, "Ben", BEN_SHOTS, jpeg);
     await until(
         () => call("GET", `/v1/e/${code}/gallery`, { token }),
         (g) => g.total === TOTAL,
     );
-    await call(
-        "PATCH",
-        `/v1/events/${event.id}`,
-        { token },
-        {
-            endsAt: new Date(Date.now() + 3_000).toISOString(),
-        },
-    );
+    await call("PATCH", `/v1/events/${event.id}`, {
+        token,
+        body: { endsAt: new Date(Date.now() + 3_000).toISOString() },
+    });
     await until(
         () => call("GET", `/v1/e/${code}/gallery`, { token }),
         (g) => g.kind === "photos" && g.total === TOTAL,
     );
 });
 
-test.afterAll(async () => {
-    if (token) await call("DELETE", "/v1/me", { token });
-});
-
-/** A browser that is this guest's device, with the reveal moment already seen. */
 async function asGuest(browser: Browser, device: string, userAgent?: string): Promise<Page> {
     const context = await browser.newContext(userAgent ? { userAgent } : {});
     await context.addInitScript(
@@ -164,6 +74,28 @@ async function asGuest(browser: Browser, device: string, userAgent?: string): Pr
     return context.newPage();
 }
 
+function photos(page: Page, route: string) {
+    return page
+        .waitForResponse(
+            (r) =>
+                r.request().method() === "GET" &&
+                r.url().startsWith(`${API}/v1/e/${code}/${route}`) &&
+                r.ok(),
+        )
+        .then(async (r) => ((await r.json()) as { items: { id: string; url: string }[] }).items);
+}
+
+async function beforeRenewal(page: Page, url: string) {
+    const query = new URL(url).searchParams;
+    const stamp = query
+        .get("X-Amz-Date")!
+        .replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z");
+    const expiry = Date.parse(stamp) + Number(query.get("X-Amz-Expires")) * 1000;
+    const now = await page.evaluate(() => Date.now());
+    expect(expiry - now).toBeGreaterThan(11 * 60_000);
+    await page.clock.fastForward(expiry - now - 11 * 60_000);
+}
+
 function galleryRequests(page: Page): string[] {
     const urls: string[] = [];
     page.on("request", (req) => {
@@ -173,18 +105,53 @@ function galleryRequests(page: Page): string[] {
 }
 
 test("a roll pages from the server and the viewer pages within it", async ({ browser }) => {
+    const event = await makeEvent({
+        title: "Long roll",
+        revealMode: "right-away",
+        look: "natural@1",
+    });
+    await call("POST", "/v1/billing/dev-claim", {
+        token: event.token,
+        body: { eventId: event.id, productId: "linger.addon.unlimited" },
+    });
+    await shoot(event.code, ana, "Ana", 61, jpeg);
+    await shoot(event.code, ben, "Ben", 1, jpeg);
+    const path = `/v1/e/${event.code}/gallery`;
+    const gallery = await until(
+        () => call("GET", path, { device: ben }),
+        (g) => g.total === 62 && g.kind === "photos",
+    );
+    const guest = (gallery.items as { photographer: { id: string; name: string } }[]).find(
+        (p) => p.photographer.name === "Ana",
+    )!.photographer.id;
     const page = await asGuest(browser, ben);
-    const requests = galleryRequests(page);
-    await page.goto(`/e/${code}`);
+    const pages: string[][] = [];
+    page.on("response", async (res) => {
+        const url = new URL(res.url());
+        if (
+            url.pathname === path &&
+            url.searchParams.get("guest") === guest &&
+            res.request().method() === "GET"
+        ) {
+            const { items } = (await res.json()) as { items: { id: string }[] };
+            pages[url.searchParams.has("cursor") ? 1 : 0] = items.map((i) => i.id);
+        }
+    });
+    await page.goto(`/e/${event.code}`);
     await page.getByRole("button", { name: /People/ }).click();
     await page.getByRole("button", { name: /^Ana, / }).click();
-    await expect.poll(() => requests.some((url) => url.includes("guest="))).toBe(true);
-
-    // Scroll to the end of the roll: every one of Ana's photos is there, beyond the first page.
-    for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 2000);
+    await expect.poll(() => pages[0]?.length).toBe(60);
     await expect(page.getByLabel("Photo by Ben")).toHaveCount(0);
     await page.getByLabel("Photo by Ana").first().click();
-    await expect(page.getByText(`1 of ${ANA_SHOTS}`)).toBeVisible();
+    await expect(page.getByText("1 of 61")).toBeVisible();
+    for (let i = 2; i <= 61; i++) {
+        await page.keyboard.press("ArrowRight");
+        await expect(page.getByText(`${i} of 61`, { exact: true })).toBeVisible();
+    }
+    expect(pages[1]).toHaveLength(1);
+    expect(new Set(pages.flat()).size).toBe(61);
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByText("60 of 61", { exact: true })).toBeVisible();
 });
 
 test("the viewer moves with the arrow keys and closes with Escape", async ({ browser }) => {
@@ -207,6 +174,7 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
     const page = await asGuest(browser, ben);
     await page.clock.install();
     const requests = galleryRequests(page);
+    const first = photos(page, "gallery");
     await page.goto(`/e/${code}`);
     await page
         .getByLabel(/^Photo by /)
@@ -215,11 +183,13 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
     await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
     const before = requests.length;
 
-    // URLs last an hour; 52 minutes in, the viewer is inside the 10-minute window.
-    await page.clock.fastForward("52:00");
-    await expect.poll(() => requests.length).toBeGreaterThan(before);
-    // The renewed URLs load in place of the old ones. Lazy images further down haven't been
-    // fetched, so only the ones the browser finished are checked, and none of those is broken.
+    await beforeRenewal(page, (await first)[0]!.url);
+    expect(requests).toHaveLength(before);
+    const renewed = photos(page, "gallery");
+    await page.clock.fastForward(120_000);
+    expect((await renewed).map((p) => p.id)).toEqual((await first).map((p) => p.id));
+    expect(requests).toHaveLength(before + 1);
+    await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
     await expect
         .poll(() =>
             page.locator("img").evaluateAll((imgs) => {
@@ -231,6 +201,26 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
             }),
         )
         .toBe(true);
+});
+
+test("recap renews the same slides after likes change", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const picked = await first;
+    await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
+    await beforeRenewal(page, picked[0]!.url);
+    const all = await call("GET", `/v1/e/${code}/gallery`, { device: ana });
+    const other = (all.items as { id: string }[]).find(
+        (p) => !picked.some((item) => p.id === item.id),
+    )!;
+    await call("POST", `/v1/shots/${other.id}/like`, { device: ana });
+    const renewed = photos(page, "highlights?for=recap&ids=");
+    await page.clock.fastForward(120000);
+    expect((await renewed).map((p) => p.id)).toEqual(picked.map((p) => p.id));
+    await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
 });
 
 test("the recap plays a fixed set, ends on a card and shares the photo", async ({ browser }) => {
@@ -251,12 +241,10 @@ test("the recap plays a fixed set, ends on a card and shares the photo", async (
         if (req.url().includes(`/v1/e/${code}/highlights`)) highlights.push(req.url());
     });
     await page.goto(`/e/${code}/recap`);
-    // The event screen sits under the recap with the same title, so only the visible one counts.
     await expect(page.getByText("Gallery night").filter({ visible: true })).toBeVisible();
     expect(highlights).toHaveLength(1);
     expect(highlights[0]).toContain("for=recap");
 
-    // A like made while it plays doesn't change the set.
     const gallery = await call("GET", `/v1/e/${code}/gallery`, { device: ana });
     const last = (gallery.items as { id: string }[]).at(-1);
     if (last) await call("POST", `/v1/shots/${last.id}/like`, { device: ana });
@@ -306,7 +294,6 @@ test("phone browsers are told to save from the viewer", async ({ browser }) => {
 });
 
 test("the people list draws only what is on screen", async ({ browser }) => {
-    // FSTV28 is seeded with 250 guests; seed devices are named by event and index.
     const context = await browser.newContext();
     await context.addInitScript(() => {
         localStorage.setItem("linger\\device", "seed-fstv28-guest-0");

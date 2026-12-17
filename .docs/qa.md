@@ -1,5 +1,7 @@
 # Manual QA checklist
 
+> Historical review. The [app and follow-up captures](https://github.com/nbaghiro/lingercam/tree/4b0f98d/.docs/vision/shots) are preserved with the code they describe. Keep new captures in the ignored scratchpad or a CI artifact.
+
 This list covers a full pass over the iOS app as host and guest, the guest web app and the site.
 Each item says what to do and what should happen. Mark anything that doesn't match the design in
 `../smallwares/.scratchpad/linger/index.html`, including type sizes, spacing and copy.

@@ -25,9 +25,8 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { api, asApiError, invalidate, useLoad } from "@/api";
+import { useCode, useHostEvent, api, asApiError, invalidate, useLoad } from "@/api";
 import { deviceZone, formatCount, formatTime, problem, t } from "@/copy";
-import { useCode, useHostEvent } from "@/event";
 import {
     loadMoreGallery,
     patchPhoto,
@@ -71,10 +70,6 @@ const DOUBLE_TAP_ZOOM = 2.5;
 const DISMISS_DISTANCE = 120;
 const DISMISS_VELOCITY = 800;
 
-/**
- * The full-screen viewer, paging through the photos the event screen loaded, or through one
- * person's roll when opened with `?guest=`.
- */
 export function PhotoScreen() {
     const code = useCode();
     const params = useLocalSearchParams<{ photo: string; guest?: string }>();
@@ -100,7 +95,6 @@ export function PhotoScreen() {
     const index = items.findIndex((item) => item.id === current);
     const item = items[index];
 
-    // Opened from a link: load the gallery, then keep paging until the photo turns up.
     useEffect(() => {
         if (!gallery.first && !gallery.loading && !gallery.error) {
             refreshGallery(code, guest).catch(() => null);
@@ -518,10 +512,6 @@ function LikeButton({
     );
 }
 
-/**
- * One photo: the whole frame over a blurred, darkened copy of itself. Pinch or double-tap to
- * zoom, drag down to close, tap to show or hide the controls.
- */
 function Page({
     photo,
     width,
@@ -553,7 +543,6 @@ function Page({
         onZoom(next);
     };
 
-    // Paging away from a zoomed photo leaves it at its normal size.
     useEffect(() => {
         if (active) return;
         scale.set(1);

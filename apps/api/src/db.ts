@@ -43,7 +43,6 @@ export const sessions = pgTable("sessions", {
         .notNull()
         .references(() => hosts.id, { onDelete: "cascade" }),
     createdAt: now("created_at"),
-    /** Pushed forward each time the session is used; expired sessions are refused and swept. */
     expiresAt: time("expires_at")
         .notNull()
         .default(raw`now() + interval '90 days'`),
@@ -66,7 +65,6 @@ export const events = pgTable(
         coverVersion: integer("cover_version").notNull().default(0),
         createdAt: now("created_at"),
         revealedAt: time("revealed_at"),
-        /** The guest limit the host was last told about, so "is full" is sent once per limit. */
         fullNoticeLimit: integer("full_notice_limit"),
     },
     (t) => [
@@ -82,20 +80,14 @@ export const guests = pgTable(
         eventId: uuid("event_id")
             .notNull()
             .references(() => events.id, { onDelete: "cascade" }),
-        /** The device id, or "host:<host id>" for the host's own row, which no device can send. */
         device: text("device").notNull(),
         name: text("name").notNull(),
-        /** Reserved and confirmed shots; the allowance is checked against this in one UPDATE. */
         shotsTaken: integer("shots_taken").notNull().default(0),
         joinedAt: now("joined_at"),
-        /** The host shoots under this row without taking a guest place. One per event. */
         isHost: boolean("is_host").notNull().default(false),
-        /** Optional, for the reveal email and for moving to another device. */
         email: text("email"),
         emailedAt: time("emailed_at"),
-        /** Hash of the token in the latest email link; the link moves this guest to a device. */
         restoreHash: text("restore_hash").unique(),
-        /** When that link was sent; it stops working a week later. */
         restoreIssuedAt: time("restore_issued_at"),
     },
     (t) => [
@@ -120,14 +112,11 @@ export const shots = pgTable(
             .notNull()
             .references(() => guests.id, { onDelete: "cascade" }),
         state: text("state").$type<ShotState>().notNull().default("reserved"),
-        /** The app's id for the photo, so a retried reservation returns the same shot. */
         clientId: text("client_id"),
         takenAt: now("taken_at"),
-        /** When the reservation was made; unconfirmed ones are released after a while. */
         reservedAt: now("reserved_at"),
         width: integer("width"),
         height: integer("height"),
-        /** A thumbhash of the developed photo, base64, drawn while the photo loads. */
         placeholder: text("placeholder"),
         hidden: boolean("hidden").notNull().default(false),
         reports: integer("reports").notNull().default(0),
@@ -141,7 +130,6 @@ export const shots = pgTable(
     ],
 );
 
-/** One row per person who reported or liked a photo. `who` is "host:<id>" or "guest:<id>". */
 export const reports = pgTable(
     "reports",
     {
@@ -166,7 +154,6 @@ export const likes = pgTable(
     (t) => [primaryKey({ columns: [t.shotId, t.who] })],
 );
 
-/** Devices the host removed from an event. They can't join it again from that device. */
 export const removedGuests = pgTable(
     "removed_guests",
     {
@@ -179,7 +166,6 @@ export const removedGuests = pgTable(
     (t) => [primaryKey({ columns: [t.eventId, t.device] })],
 );
 
-/** Expo push tokens, owned by a host or by a guest device. */
 export const pushTokens = pgTable(
     "push_tokens",
     {
@@ -224,10 +210,6 @@ const schema = {
     purchases,
 };
 
-/**
- * Neon's connection strings carry channel_binding=require. postgres.js would send it to the server
- * as a setting, which Postgres refuses, so it's dropped; sslmode=require still keeps TLS on.
- */
 export function connectionUrl(url: string): string {
     const parsed = new URL(url);
     if (!parsed.searchParams.has("channel_binding")) return url;
@@ -241,8 +223,6 @@ export const databaseUrl = connectionUrl(
 
 export const sql = postgres(databaseUrl, { max: 10, onnotice: () => {} });
 export const db = drizzle(sql, { schema });
-export type Db = typeof db;
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export const QUEUES = [
     "develop",
@@ -256,10 +236,6 @@ export const QUEUES = [
     "push-receipts",
 ] as const;
 
-/**
- * What this process runs. In production the web service is "api" (requests, sends jobs) and the
- * background worker is "worker" (job handlers, crons, developing); locally one process does both.
- */
 export const role = (process.env.ROLE ?? "all") as "all" | "api" | "worker";
 export const runsJobs = role !== "api";
 
@@ -271,15 +247,12 @@ export const boss = new PgBoss({
     supervise: runsJobs,
     schedule: runsJobs,
 });
-// pg-boss emits "error" when a poll or its maintenance can't reach the database. Without a
-// listener Node treats that as unhandled and the whole API stops; pg-boss retries on its own.
 boss.on("error", (error: unknown) =>
     log("error", "job queue error", { error: errorDetail(error) }, error),
 );
 
 let bossStarted: Promise<void> | null = null;
 
-/** Starts pg-boss once and creates the queues. */
 export function startQueue(): Promise<void> {
     bossStarted ??= (async () => {
         await boss.start();
@@ -292,7 +265,6 @@ export async function stopQueue(): Promise<void> {
     if (!bossStarted) return;
     await bossStarted;
     bossStarted = null;
-    // Render waits up to maxShutdownDelaySeconds (60) after SIGTERM; a develop takes about 1 s.
     await boss.stop({ graceful: true, timeout: 30_000 });
 }
 
@@ -300,7 +272,6 @@ export async function migrate(): Promise<void> {
     await runMigrations(db, { migrationsFolder: new URL("../drizzle", import.meta.url).pathname });
 }
 
-// Not top-level await: drizzle-kit loads this file as CommonJS to read the schema.
 if (import.meta.main) {
     migrate()
         .then(() => sql.end())

@@ -9,24 +9,15 @@ import { api, ApiError, asApiError, onForgetEvents, storage, uploadFile } from "
 import { keepInPhotos } from "@/save";
 import { shrinkPhoto } from "@/shrink";
 
-// Every photo goes through this queue: reserve a shot, PUT the file to the signed URL, confirm.
-// The queue is saved after every step, so photos taken with no signal upload after a restart.
-
 const Upload = z.object({
     id: z.string(),
     code: z.string(),
-    /**
-     * A `file://` path in the app's documents on iOS and Android. On the web, `stored:` for a
-     * photo kept in IndexedDB under the upload's id; older queues may hold a `data:` URL.
-     */
     uri: z.string(),
     takenAt: z.string(),
     shotId: z.string().optional(),
     uploadUrl: z.string().optional(),
     uploaded: z.boolean().optional(),
-    /** Set once the photo has been made smaller after the server said it was too large. */
     resized: z.boolean().optional(),
-    /** Refused by the event for good and waiting for the guest to save it from a tap. */
     refused: z.boolean().optional(),
     attempts: z.number().int(),
     nextAt: z.number(),
@@ -39,7 +30,6 @@ const failedKey = (code: string) => `uploadsFailed:${code}`;
 const keptKey = (code: string) => `uploadsKept:${code}`;
 const unreadableKey = (code: string) => `uploadsUnreadable:${code}`;
 
-/** Reservation failures that will not change on a retry. The photo can't be sent. */
 const FINAL = new Set(["no-shots-left", "not-shooting", "not-joined", "not-found", "not-open"]);
 
 const JPEG = "image/jpeg";
@@ -59,9 +49,7 @@ function read(): Upload[] {
 let queue: Upload[] = read();
 let version = 0;
 const listeners = new Set<() => void>();
-/** The upload being sent right now. */
 let inFlight: Upload | undefined;
-/** When each event's queue last emptied, for `ShotsState.drained`. */
 const drainedAt = new Map<string, number>();
 
 function notify(): void {
@@ -83,10 +71,6 @@ function update(id: string, patch: Partial<Upload>): void {
     changed();
 }
 
-// Photos waiting on the web live in IndexedDB as Blobs, which has room for a full roll where
-// localStorage runs out after a few `data:` URLs. Only the queue's metadata stays in storage.
-
-/** Photos not yet written to IndexedDB, or kept for this visit when IndexedDB refused them. */
 const held = new Map<string, Blob>();
 const writes = new Map<string, Promise<unknown>>();
 let database: Promise<IDBDatabase> | undefined;
@@ -139,13 +123,11 @@ async function storedBlob(id: string): Promise<Blob | undefined> {
     }
 }
 
-/** A uri the upload and the photo library can read, released once they have. */
 interface Local {
     uri: string;
     release(): void;
 }
 
-/** Opens a queued photo, or `null` when its file is gone. */
 async function open(upload: Upload): Promise<Local | null> {
     if (upload.uri.startsWith(STORED)) {
         await writes.get(upload.id);
@@ -178,7 +160,6 @@ function discard(upload: Upload): void {
     }
 }
 
-/** Photos still on their way: everything in the queue except refused ones waiting to be saved. */
 const sending = (u: Upload) => !u.refused;
 
 function settle(code: string): void {
@@ -192,7 +173,6 @@ function remove(upload: Upload): void {
     discard(upload);
 }
 
-/** Remembers what the server last said about shots left, so the counter works offline. */
 export function setShotsLeft(code: string, left: number | null): void {
     storage.set(leftKey(code), left === null ? "unlimited" : String(left));
     notify();
@@ -202,7 +182,6 @@ function count(key: string): void {
     storage.set(key, (storage.getNumber(key) ?? 0) + 1);
 }
 
-/** Clears the refused and unreadable counts once the guest has seen them. */
 export function dismissFailed(code: string): void {
     storage.remove(failedKey(code));
     storage.remove(keptKey(code));
@@ -216,7 +195,6 @@ function knownLeft(code: string): number | null | undefined {
     return raw === "unlimited" ? null : Number(raw);
 }
 
-/** Adds a photo to the queue and starts sending it. */
 export function enqueue(code: string, uri: string, takenAt: Date): void {
     const id = randomUUID();
     let kept = uri;
@@ -245,10 +223,6 @@ function backoff(upload: Upload, patch: Partial<Upload> = {}): void {
     update(upload.id, { ...patch, attempts, nextAt: Date.now() + delay });
 }
 
-/**
- * PUTs a photo to its signed URL. On iOS the file goes through a background session, so the
- * transfer carries on while the phone is locked; reserving and confirming still need the app.
- */
 async function put(uploadUrl: string, local: Local): Promise<void> {
     if (WEB || !local.uri.startsWith("file:")) {
         await uploadFile(uploadUrl, local.uri, JPEG);
@@ -262,7 +236,6 @@ async function put(uploadUrl: string, local: Local): Promise<void> {
             sessionType: "background",
         })
         .catch(() => null);
-    // A session that fails before any response gets one try through fetch instead.
     if (result === null) {
         await uploadFile(uploadUrl, local.uri, JPEG);
         return;
@@ -272,7 +245,6 @@ async function put(uploadUrl: string, local: Local): Promise<void> {
     }
 }
 
-/** Replaces a queued photo with a smaller copy and returns the queue's new uri for it. */
 async function shrink(upload: Upload, local: Local): Promise<string> {
     const smaller = await shrinkPhoto(local.uri);
     if (WEB) {
@@ -287,11 +259,6 @@ async function shrink(upload: Upload, local: Local): Promise<string> {
     return smaller;
 }
 
-/**
- * A photo the server will never take. In the app it goes to the guest's photos; when that can't
- * happen yet, and always in the browser, it stays in the queue until the guest taps Save, so the
- * permission prompt or the download has a tap behind it. The file goes only once it's saved.
- */
 async function refuse(upload: Upload, code: string): Promise<void> {
     if (code === "no-shots-left") setShotsLeft(upload.code, 0);
     const local = await open(upload);
@@ -320,10 +287,6 @@ async function refuse(upload: Upload, code: string): Promise<void> {
     changed();
 }
 
-/**
- * Saves the event's refused photos from a tap. A browser allows one download per tap, so the web
- * saves one at a time. Resolves to how many are still waiting.
- */
 export async function saveRefused(code: string): Promise<number> {
     const waiting = queue.filter((u) => u.code === code && u.refused);
     for (const upload of WEB ? waiting.slice(0, 1) : waiting) {
@@ -352,7 +315,6 @@ function unreadable(upload: Upload): void {
 }
 
 async function send(upload: Upload): Promise<void> {
-    // Only a photo still to be PUT needs its file; one already uploaded only needs confirming.
     const needsFile = !upload.uploaded || !upload.shotId;
     let local = needsFile ? await open(upload) : null;
     if (needsFile && !local) {
@@ -390,7 +352,6 @@ async function send(upload: Upload): Promise<void> {
                 unreadable(current);
                 return;
             }
-            // Made smaller once and sent again to the same reservation.
             const uri = await shrink(current, local).catch(() => null);
             if (uri === null) backoff(current, { uploaded: false, resized: true });
             else update(current.id, { uri, uploaded: false, resized: true, nextAt: 0 });
@@ -401,7 +362,6 @@ async function send(upload: Upload): Promise<void> {
             (code === "not-found" && current.shotId) ||
             (code === "upload-failed" && status === 403)
         ) {
-            // The reservation or its signed URL ran out. Start again with a new one.
             const fresh: Upload = {
                 id: current.id,
                 code: current.code,
@@ -450,21 +410,18 @@ async function pump(): Promise<void> {
     }
 }
 
-/** Sends whatever is waiting. Called on launch, on returning to the app and after each photo. */
 export function resumeUploads(): void {
     if (timer) clearTimeout(timer);
     timer = undefined;
     pump().catch(() => null);
 }
 
-/** Drops the backoff, for the moments signal is likely back. */
 function retryNow(): void {
     if (!queue.some(sending)) return;
     queue = queue.map((u) => ({ ...u, nextAt: 0 }));
     resumeUploads();
 }
 
-// A deleted event or account takes this device's waiting photos and counts with it.
 onForgetEvents((codes) => {
     for (const upload of queue.filter((u) => codes.includes(u.code))) remove(upload);
     for (const code of codes) {
@@ -491,23 +448,14 @@ if (WEB) {
 }
 
 export interface ShotsState {
-    /** Shots this guest can still take, counting photos not yet reserved. `null` is unlimited. */
     left: number | null | undefined;
-    /** Photos taken here that have not finished uploading. */
     pending: number;
-    /** True when an upload has failed at least once and is waiting to retry. */
     retrying: boolean;
-    /** Photos the server refused for good that couldn't be saved to the guest's photos either. */
     failed: number;
-    /** Refused photos that were saved to the guest's photo library instead. */
     keptInPhotos: number;
-    /** Refused photos still on this device, waiting for the guest to save them. */
     refused: number;
-    /** Queued photos whose local file couldn't be read, so they were dropped. */
     unreadable: number;
-    /** True while a photo for this event is on its way to the server. */
     sending: boolean;
-    /** When this event's queue last emptied after holding photos, in ms since the epoch, or 0. */
     drained: number;
 }
 
@@ -531,7 +479,6 @@ function measure(code: string): ShotsState {
 
 const snapshots = new Map<string, { version: number; state: ShotsState }>();
 
-/** One object per change, so React sees a new value exactly when the queue moves. */
 function snapshot(code: string): ShotsState {
     const cached = snapshots.get(code);
     if (cached?.version === version) return cached.state;

@@ -10,17 +10,12 @@ import { formatWhen, revealWhen, t } from "@/copy";
 import { isRevealed, useEventClock } from "@/shutter";
 import { Button, Icon, Mark, Text, color, haptic, icons, radius, space } from "@/ui";
 
-// Events this device joined as a guest, and the six-box code entry ("Have a code?"). The native
-// welcome and the web guest home show both.
-
 export interface JoinedEventsProps {
-    /** Opens an event the device joined. */
     onOpen?: (code: string) => void;
 }
 
 function statusLine(event: EventSummary, now: Date): string {
     if (event.state === "draft") return t("joined.draft");
-    // A right-away event counts as revealed from its start; while it's open, the camera matters more.
     const phase = shootingPhase(event, now);
     if (phase === "open") return t("joined.open");
     if (isRevealed(event, now)) return t("joined.ready");
@@ -34,11 +29,6 @@ function statusLine(event: EventSummary, now: Date): string {
     });
 }
 
-/**
- * "Events you joined": every event this device joined, newest first, from the device-scoped
- * `/v1/joined`. A deleted event drops out because the server no longer lists it. Renders nothing
- * until there is at least one.
- */
 export function JoinedEvents({ onOpen }: JoinedEventsProps) {
     const router = useRouter();
     const joined = useLoad("joined", () => api.guest.joined());
@@ -98,13 +88,10 @@ export function JoinedEvents({ onOpen }: JoinedEventsProps) {
 }
 
 export interface CodeEntryProps {
-    /** Prefills the boxes, such as a code that wasn't found. */
     initialCode?: string;
-    /** Called with a complete, normalised code. */
     onSubmit: (code: string) => void;
 }
 
-/** Keeps the characters a join code can hold, from typing or a pasted code or link. */
 export function cleanCode(input: string): string {
     const text = input.includes("/") ? (input.trim().split("/").pop() ?? "") : input;
     let out = "";
@@ -115,10 +102,6 @@ export function cleanCode(input: string): string {
     return out;
 }
 
-/**
- * Six boxes that advance as the guest types and accept a pasted code or link. One text field
- * sits over the boxes, so typing, deleting and pasting behave as in any field.
- */
 export function CodeEntry({ initialCode, onSubmit }: CodeEntryProps) {
     const input = useRef<TextInputInstance>(null);
     const [value, setValue] = useState(() => cleanCode(initialCode ?? ""));
@@ -130,7 +113,6 @@ export function CodeEntry({ initialCode, onSubmit }: CodeEntryProps) {
         if (next.length > value.length) haptic("selection");
         setValue(next);
         const code = normalizeJoinCode(next);
-        // The sixth character, or a different whole code pasted over a full one, joins straight away.
         if (code && next !== value) onSubmit(code);
     };
 

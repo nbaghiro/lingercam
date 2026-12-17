@@ -72,7 +72,6 @@ export type GuestRow = typeof guests.$inferSelect;
 const apiUrl = process.env.API_URL ?? "http://localhost:8171";
 const joinUrl = process.env.JOIN_URL ?? "http://localhost:8173";
 
-/** Shots that count as taken: confirmed uploads and photos already developed. */
 export const TAKEN_STATES = ["uploaded", "developed"] as const;
 
 export function coverUrl(event: EventRow): string | null {
@@ -103,7 +102,6 @@ export function eventJson(event: EventRow, counts: EventCounts): Event {
     };
 }
 
-/** Photos taken and guests joined, for each event, in two grouped queries. */
 export async function eventCounts(ids: string[]): Promise<Map<string, EventCounts>> {
     const out = new Map<string, EventCounts>(
         ids.map((id) => [id, { photoCount: 0, guestCount: 0 }]),
@@ -130,7 +128,6 @@ export async function eventCounts(ids: string[]): Promise<Map<string, EventCount
     return out;
 }
 
-/** The event as the host's routes return it, with its counts. */
 export async function hostEventJson(event: EventRow): Promise<Event> {
     const counts = await eventCounts([event.id]);
     return eventJson(event, counts.get(event.id) ?? { photoCount: 0, guestCount: 0 });
@@ -155,22 +152,12 @@ export async function ownedEvent(host: Host, id: string): Promise<EventRow> {
     return event;
 }
 
-// Join codes are short enough to guess, so a device that keeps missing is turned away. A whole
-// venue's Wi-Fi shares one address, so the address itself only counts against a far higher limit.
 const codeMisses = limiter("code-miss", 20, 10 * 60_000);
 const addressMisses = limiter("code-miss-address", 300, 10 * 60_000);
-// Shared links can all arrive through the join site's proxy under one address, and the page
-// gives away no more than a title and a cover, so it has its own, looser count.
 const pageMisses = limiter("page-miss", 300, 10 * 60_000);
-// New places from one address, so a script with the code can't take an event's places in a
-// burst. Set high enough for a venue's Wi-Fi; the host can still remove anyone who got in.
 const placesPerAddressEvent = limiter("join-address-event", 20, 10 * 60_000);
 const placesPerAddress = limiter("join-address", 60, 10 * 60_000);
 
-/**
- * The event for the `:code` in the route. Misses are only counted against callers who aren't
- * already in the event, so guests keep loading it whatever anyone else on their network types.
- */
 export async function eventByCode(c: Context, misses = codeMisses): Promise<EventRow> {
     const ip = clientIp(c);
     const device = deviceOf(c);
@@ -197,10 +184,6 @@ export async function guestFor(eventId: string, device: string): Promise<GuestRo
     return guest ?? null;
 }
 
-/**
- * The row the host shoots under at their own event. It doesn't count against the guest limit.
- * Made with the event; made here for events that predate it.
- */
 export async function hostGuest(event: Pick<EventRow, "id" | "hostId">): Promise<GuestRow> {
     const device = hostDevice(event.hostId);
     const existing = await guestFor(event.id, device);
@@ -218,13 +201,11 @@ export async function hostGuest(event: Pick<EventRow, "id" | "hostId">): Promise
     return made;
 }
 
-/** The event's host, when the bearer token belongs to them. */
 async function ownerOf(c: Context, event: EventRow): Promise<Host | null> {
     const host = await currentHost(c);
     return host && host.id === event.hostId ? host : null;
 }
 
-/** Who takes photos with this request: the host's own row for the host, or this device's guest. */
 export async function requireGuest(c: Context, event: EventRow): Promise<GuestRow> {
     if (await ownerOf(c, event)) return hostGuest(event);
     const device = deviceOf(c);
@@ -234,10 +215,6 @@ export async function requireGuest(c: Context, event: EventRow): Promise<GuestRo
     return guest;
 }
 
-/**
- * The event's host when the bearer token belongs to them, otherwise the guest for this device.
- * Anyone else is refused. `guest` is the row the viewer's own photos are filed under.
- */
 export async function viewerFor(
     c: Context,
     event: EventRow,
@@ -253,7 +230,6 @@ export async function viewerFor(
     throw new ApiError(403, "not-joined", "Join the event first.");
 }
 
-/** Guests who joined; the host's own row doesn't count. */
 export async function guestCount(eventId: string): Promise<number> {
     const [row] = await db
         .select({ n: count() })
@@ -262,12 +238,10 @@ export async function guestCount(eventId: string): Promise<number> {
     return row?.n ?? 0;
 }
 
-/** Whether the photos are out: once they are, counts are of photos people can see. */
 export function photosOut(event: EventRow, now: Date): boolean {
     return canSeePhotos(event, { kind: "host", hostId: event.hostId }, now);
 }
 
-/** Before the reveal, every photo taken; after it, developed photos that aren't hidden. */
 export function countedShots(event: EventRow, now: Date, seesHidden: boolean): SQL {
     if (!photosOut(event, now)) return inArray(shots.state, [...TAKEN_STATES]);
     const developed = eq(shots.state, "developed");
@@ -329,7 +303,6 @@ async function summary(event: EventRow, looking: Looking): Promise<EventSummary>
     };
 }
 
-/** Creates an event with a fresh join code, retrying on the rare collision, and the host's row. */
 export async function createEvent(hostId: string, settings: EventSettings): Promise<EventRow> {
     for (let attempt = 0; attempt < 5; attempt++) {
         const [created] = await db
@@ -358,7 +331,6 @@ export async function setState(event: EventRow, to: EventState): Promise<EventRo
     return updated;
 }
 
-/** Tells every device when the reveal moved, so local reminders follow it. */
 async function revealMoved(before: EventRow, after: EventRow): Promise<void> {
     const was = revealTime(before.settings).toISOString();
     const now = revealTime(after.settings).toISOString();
@@ -389,15 +361,12 @@ async function fetchJoinIndex(): Promise<string> {
     return cachedIndex.html;
 }
 
-/** The guest web app's index.html. Replaceable so tests don't need the web build. */
 export const joinPage = { index: fetchJoinIndex };
 
 const FALLBACK_INDEX =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>LingerCam</title></head><body></body></html>';
 
-/** index.html with an event's link preview tags in its head. */
 export function withPreview(html: string, tags: Record<string, string>, title: string): string {
-    // Function replacers, so a `$` in a host's title is never read as a replacement pattern.
     const metas = Object.entries(tags)
         .map(([property, content]) => {
             const attr = property.startsWith("twitter:") ? "name" : "property";
@@ -421,7 +390,6 @@ function icsTime(at: Date): string {
         .replace(/\.\d{3}/, "");
 }
 
-/** Folds a content line at 75 bytes, as RFC 5545 asks. */
 function icsFold(line: string): string {
     const parts: string[] = [];
     let current = "";
@@ -437,7 +405,6 @@ function icsFold(line: string): string {
     return parts.join("\r\n ");
 }
 
-/** A calendar file with one entry at the reveal, linking back to the event. */
 export function revealCalendar(event: EventRow, now = new Date()): string {
     const at = revealTime(event.settings);
     const link = `${joinUrl}/j/${event.code}`;
@@ -495,7 +462,6 @@ eventRoutes.patch("/v1/events/:id", async (c) => {
     const host = await requireHost(c);
     const before = await ownedEvent(host, c.req.param("id"));
     const patch = await body(c, EventSettingsPatch);
-    // The row is locked so the reveal job can't change the state between the check and the write.
     const updated = await db.transaction(async (tx) => {
         const [event] = await tx
             .select()
@@ -512,7 +478,6 @@ eventRoutes.patch("/v1/events/:id", async (c) => {
             );
         }
         const next = { ...event.settings, ...patch };
-        // revealAt only belongs to a custom reveal, so switching to a preset clears it.
         if (patch.revealMode !== undefined && patch.revealMode !== "custom") delete next.revealAt;
         const merged = EventSettings.safeParse(next);
         if (!merged.success) {
@@ -543,11 +508,8 @@ eventRoutes.delete("/v1/events/:id", async (c) => {
     return c.body(null, 204);
 });
 
-/** Covers are JPEGs the app makes from the chosen photo, small enough to be a link preview. */
 const COVER_MAX_BYTES = 3 * 1024 * 1024;
 
-// The app uploads to the signed URL, then confirms; the event shows the cover only after that,
-// so a failed upload never leaves a broken link.
 eventRoutes.post("/v1/events/:id/cover", async (c) => {
     const event = await ownedEvent(await requireHost(c), c.req.param("id"));
     if (c.req.header("content-type")?.includes("json")) {
@@ -601,10 +563,6 @@ eventRoutes.post("/v1/events/:id/live", async (c) => {
     return c.json({ event: await hostEventJson((await advance(live.id)) ?? live) });
 });
 
-/**
- * Removes a guest, with their photos and likes, and keeps that device from joining again. The
- * host's answer to someone who shouldn't be there.
- */
 eventRoutes.delete("/v1/events/:id/guests/:guestId", async (c) => {
     const event = await ownedEvent(await requireHost(c), c.req.param("id"));
     const guestId = c.req.param("guestId");
@@ -630,7 +588,6 @@ eventRoutes.delete("/v1/events/:id/guests/:guestId", async (c) => {
             .delete(likes)
             .where(eq(likes.who, `guest:${guest.id}`))
             .returning({ shotId: likes.shotId });
-        // Their photos and their rows go with the guest row.
         await tx.delete(guests).where(eq(guests.id, guest.id));
         for (const { shotId } of liked) {
             await tx
@@ -662,7 +619,6 @@ eventRoutes.post("/v1/events/:id/end", async (c) => {
         if (Date.parse(settings.startsAt) >= now.getTime()) {
             settings = { ...settings, startsAt: new Date(now.getTime() - 60_000).toISOString() };
         }
-        // A custom reveal can't sit before the new end, but it can stay where it was.
         if (settings.revealAt !== undefined && Date.parse(settings.revealAt) < now.getTime()) {
             settings = { ...settings, revealAt: settings.endsAt };
         }
@@ -671,7 +627,6 @@ eventRoutes.post("/v1/events/:id/end", async (c) => {
     const updated = await advance(event.id, now);
     if (updated) {
         await scheduleReveal(updated);
-        // A reveal that happened just now has already told everyone.
         if (updated.state !== "revealed") await revealMoved(event, updated);
     }
     return c.json({ event: await hostEventJson(updated ?? event) });
@@ -682,7 +637,6 @@ eventRoutes.get("/v1/e/:code", async (c) => {
     return c.json({ event: await summary(event, await lookingAt(c, event)) });
 });
 
-/** Summaries of the events this device joined as a guest, most recent first. */
 eventRoutes.get("/v1/joined", async (c) => {
     const device = deviceOf(c);
     if (!device) throw new ApiError(401, "no-device", "This request needs a device id.");
@@ -708,10 +662,6 @@ eventRoutes.get("/v1/e/:code/cover", async (c) => {
     return c.redirect(await downloadUrl(keys.cover(event.id), 3600), 302);
 });
 
-/**
- * The guest web app's page for a shared link, with the event's preview tags. The join domain
- * sends `/<code>` here; anything that isn't an event gets the page unchanged.
- */
 eventRoutes.get("/v1/e/:code/page", async (c) => {
     const html = await joinPage.index().catch((error: unknown) => {
         log("warn", "join index unavailable", { error: errorDetail(error) });
@@ -722,7 +672,6 @@ eventRoutes.get("/v1/e/:code/page", async (c) => {
     try {
         event = await eventByCode(c, pageMisses);
     } catch (error) {
-        // A mistyped path or a visitor over the code-miss limit still gets the app.
         if (
             error instanceof ApiError &&
             (error.code === "not-found" || error.code === "too-many")
@@ -754,7 +703,6 @@ eventRoutes.get("/v1/e/:code/calendar.ics", async (c) => {
 
 eventRoutes.post("/v1/e/:code/join", async (c) => {
     const event = await eventByCode(c);
-    // The host shoots under their own row and never takes a guest place.
     if (await ownerOf(c, event)) {
         const own = await hostGuest(event);
         return c.json({ guest: guestJson(own), shotsLeft: shotsLeft(event, own) });
@@ -765,7 +713,6 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     let added = false;
     try {
         guest = await db.transaction(async (tx) => {
-            // Locking the event row serialises joins, so the guest limit holds under parallel joins.
             const [locked] = await tx
                 .select()
                 .from(events)
@@ -851,7 +798,6 @@ eventRoutes.get("/v1/e/:code/me", async (c) => {
     return c.json({
         guest: guestJson(guest),
         shotsLeft: shotsLeft(event, guest),
-        // Photos the server couldn't develop; each one's shot went back to the guest.
         returned: failed?.n ?? 0,
     });
 });
@@ -884,14 +830,9 @@ eventRoutes.get("/v1/e/:code/people", async (c) => {
     return c.json({ people, guestLimit: viewer.kind === "host" ? event.guestLimit : null });
 });
 
-/**
- * Where a guest wants the reveal email, or null to forget it. Set after the reveal, the email goes
- * out at once, but only once per guest, so the route can't be used to send mail to anyone.
- */
 eventRoutes.post("/v1/e/:code/email", async (c) => {
     const event = await eventByCode(c);
     const guest = await requireGuest(c, event);
-    // The host hears about their own event through their account, and their row never moves.
     if (guest.isHost) {
         throw new ApiError(409, "host-row", "You'll hear about your own event in the app.");
     }
@@ -934,11 +875,6 @@ eventRoutes.post("/v1/e/:code/email", async (c) => {
     return c.json({ email: saved?.email ?? null });
 });
 
-/**
- * "I joined on another device": emails a fresh link to the guest who left this address. The
- * reply is the same, and comes as quickly, whether or not anyone did, so it can't be used to
- * look addresses up.
- */
 eventRoutes.post("/v1/e/:code/restore/send", async (c) => {
     const event = await eventByCode(c);
     const { email } = await body(c, RestoreSendRequest);
@@ -958,11 +894,6 @@ eventRoutes.post("/v1/e/:code/restore/send", async (c) => {
     return c.json({ sent: true });
 });
 
-/**
- * Moves the guest an email link belongs to onto this device. A link works once, within a week.
- * A device that already joined as someone else gives that place up only when it hasn't taken a
- * photo.
- */
 eventRoutes.post("/v1/e/:code/restore", async (c) => {
     const event = await eventByCode(c);
     const input = await body(c, RestoreRequest);
@@ -982,7 +913,6 @@ eventRoutes.post("/v1/e/:code/restore", async (c) => {
             )
             .for("update");
         if (!found) {
-            // Opening a used link again on the device it moved to just opens the event.
             const [already] = await tx
                 .select()
                 .from(guests)
@@ -1027,7 +957,6 @@ eventRoutes.post("/v1/e/:code/restore", async (c) => {
     return c.json({ guest: guestJson(guest), shotsLeft: shotsLeft(event, guest) });
 });
 
-/** Stores an Expo push token for the signed-in host or for this device's guests. */
 eventRoutes.post("/v1/push", async (c) => {
     const host = await currentHost(c);
     const device = deviceOf(c);
@@ -1037,8 +966,6 @@ eventRoutes.post("/v1/push", async (c) => {
         z.object({ token: z.string().regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/) }),
     );
     const owner = { hostId: host?.id ?? null, device, updatedAt: new Date() };
-    // A token already stored moves only when the same host or device sends it again, or when it
-    // has gone a month without being refreshed.
     const stale = new Date(Date.now() - 30 * 86_400_000);
     await db
         .insert(pushTokens)

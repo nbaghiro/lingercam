@@ -61,15 +61,8 @@ The seed creates the demo host Alex Morgan (`demo@lingercam.app`). In the app, t
 demo host" on the welcome screen. That button and the development purchase claim only exist when
 the API runs with `DEV_ROUTES=1`, which `pnpm --filter api dev` and `.env` both set.
 
-| Code     | Event                       | State                                         |
-| -------- | --------------------------- | --------------------------------------------- |
-| `EMMADN` | Emma & Daniel's Wedding day | Revealed: 24 photos from 8 guests, with likes |
-| `MAYA3X` | Maya turns thirty           | Live, 8 photos developing, reveals at the end |
-| `JNHSWM` | Jun's housewarming          | Ended, reveals the next morning at 10:00      |
-| `TFNWKD` | Tofino, the long weekend    | Draft                                         |
-
-MAYA3X ends 4 hours after the seed runs, so re-run the seed before a QA session to reset the
-states and remove test guests.
+See [Demo accounts](.docs/demo-accounts.md) for the event codes, personas and relative times.
+Use `pnpm --filter api seed --quick` for the browser suite. Omit `--quick` for full-size galleries.
 
 Deep links for QA:
 

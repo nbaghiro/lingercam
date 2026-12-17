@@ -4,7 +4,6 @@ import { StyleSheet, View } from "react-native";
 import { t } from "@/copy";
 import { Button, Screen, Text, Wordmark } from "@/ui";
 
-/** An address that isn't a screen or a join code. */
 export function MissingScreen() {
     const router = useRouter();
     return (

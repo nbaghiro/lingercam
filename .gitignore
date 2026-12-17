@@ -24,3 +24,5 @@ GoogleService-Info.plist
 .DS_Store
 .scratchpad/
 .claude/worktrees/
+
+/apps/site/public/photos/

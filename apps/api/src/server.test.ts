@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { startQueue, stopQueue } from "./db.ts";
-import { app, call, newEvent, newHost } from "./testing.ts";
+import { app, call, join, newEvent, newHost } from "./testing.ts";
 
 beforeAll(startQueue);
 afterAll(stopQueue);
@@ -35,6 +35,23 @@ describe("server", () => {
         expect(simple.headers.get("access-control-expose-headers")).toBe("Date");
         const evil = await app.request("/v1/pricing", { headers: { origin: "https://evil.test" } });
         expect(evil.headers.get("access-control-allow-origin")).toBeNull();
+    });
+
+    test("cover confirmation, cover removal and guest removal require a host", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const guest = await join(event.code);
+        for (const [method, suffix] of [
+            ["POST", "cover/done"],
+            ["DELETE", "cover"],
+            ["DELETE", `guests/${guest.guestId}`],
+        ] as const) {
+            const res = await call(method, `/v1/events/${event.id}/${suffix}`, {
+                device: guest.device,
+            });
+            expect(res.status).toBe(401);
+            expect(res.body.code).toBe("signed-out");
+        }
     });
 
     test("every protected route refuses a caller with no credentials", async () => {

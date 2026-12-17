@@ -1,11 +1,9 @@
-import { normalizeJoinCode } from "@linger/core/events";
 import type { GalleryItem } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { useLocalSearchParams } from "expo-router";
 import { FlatList, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, asApiError, useLoad, type Person } from "@/api";
+import { useCode, api, asApiError, useLoad, type Person } from "@/api";
 import { deviceZone, formatCount, formatTime, problem, t } from "@/copy";
 import { forgetGallery } from "@/gallery";
 import {
@@ -22,8 +20,6 @@ import {
     showToast,
     space,
 } from "@/ui";
-
-// The people sheet. A list of 250 guests is virtualised, so only the rows on screen are drawn.
 
 const ROW_HEIGHT = 75;
 
@@ -42,14 +38,12 @@ export function People({
     people: Person[];
     items: GalleryItem[];
     revealed: boolean;
-    /** The host's event id: guests can then be removed with a long press. */
     removeFrom?: string | undefined;
     onRemoved?: () => void;
     onPick: (person: Person) => void;
 }) {
     const insets = useSafeAreaInsets();
-    const params = useLocalSearchParams<{ code: string }>();
-    const code = normalizeJoinCode(params.code ?? "") ?? params.code ?? "";
+    const code = useCode();
     const summary = useLoad(code ? `summary:${code}` : null, () => api.guest.summary(code));
     const limit = summary.data?.guestLimit ?? null;
 
@@ -63,7 +57,6 @@ export function People({
                       api.events
                           .removeGuest(removeFrom, person.id)
                           .then(() => {
-                              // The row going is the confirmation: a toast would sit under the sheet.
                               haptic("success");
                               forgetGallery(code);
                               onRemoved?.();

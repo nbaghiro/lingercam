@@ -2,15 +2,9 @@ import { LOOKS, type Look, type LookId } from "@linger/core/film";
 import { Image } from "expo-image";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-// The browser has no Skia runtime loaded, so each look is rebuilt from core's own parameters: the
-// colour matrix and warmth as an SVG feColorMatrix, and the vignette as a radial gradient laid
-// over the picture (black at the shader's strength darkens by exactly that factor). Grain and
-// halation are left out; the developed photo has them.
-
 const FILTER_ID = (id: LookId) => `linger-look-${id.replace(/[^a-z0-9]/g, "-")}`;
 
-/** The look's 4x5 matrix with warmth folded into the offsets, as feColorMatrix reads it. */
-export function lookMatrix(look: Look): number[] {
+function lookMatrix(look: Look): number[] {
     const m = [...look.matrix];
     m[4] = (m[4] ?? 0) + look.warmth * 0.05;
     m[14] = (m[14] ?? 0) - look.warmth * 0.05;
@@ -22,10 +16,6 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
     return t * t * (3 - 2 * t);
 }
 
-/**
- * The shader's vignette as a CSS gradient. `farthest-corner` puts 100% at the corners, which is
- * where the shader's distance reaches 1.
- */
 export function lookVignette(look: Look): string | null {
     if (look.vignette <= 0) return null;
     const stops: string[] = [];
@@ -61,14 +51,12 @@ function installFilters(): void {
     document.body.appendChild(svg);
 }
 
-/** The CSS `filter` for a look, for a <video> or an image. */
 export function lookFilter(id: LookId): string {
     if (id === "natural@1") return "none";
     installFilters();
     return `url(#${FILTER_ID(id)})`;
 }
 
-/** The vignette over a picture drawn with `lookFilter`. */
 export function LookVignette({ look }: { look: LookId }) {
     const gradient = lookVignette(LOOKS[look]);
     if (!gradient) return null;

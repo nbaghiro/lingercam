@@ -1,5 +1,7 @@
 # Linger polish plan
 
+> Historical review. The [app and follow-up captures](https://github.com/nbaghiro/lingercam/tree/4b0f98d/.docs/vision/shots) are preserved with the code they describe. Keep new captures in the ignored scratchpad or a CI artifact.
+
 This plan takes Linger from the build that passed hand-off on 2026-11-01 to the finished product
 described in `.docs/product.md`. It lists every requirement that `product.md` marks partly done or
 not built, ranks them by how much they change how finished the product feels, groups them into

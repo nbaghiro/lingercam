@@ -17,11 +17,10 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "re
 import {
     api,
     asApiError,
-    invalidate,
+    invalidateHostEvents,
     joinLink,
-    useLoad,
+    useHostEvent,
     useSession,
-    type Event,
     type EventSummary,
 } from "@/api";
 import {
@@ -58,31 +57,16 @@ import {
     space,
 } from "@/ui";
 
-// The host's tools on the event screen: the guest count row under the actions and the Manage
-// sheet behind the gear button. Both render nothing for guests.
-
 export interface HostToolsProps {
     summary: EventSummary;
-    /** Reloads the event screen's summary after a change. */
     onChanged: () => void;
 }
 
-/** The host's own event, with the id and settings the summary leaves out. */
-function useOwnEvent(summary: EventSummary): Event | undefined {
-    const session = useSession();
-    const owner = summary.viewer.role === "host" && session;
-    const events = useLoad(owner ? `host-events:${session.host.id}` : null, () =>
-        api.events.list(),
-    );
-    return events.data?.find((event) => event.code === summary.code);
-}
-
 function changed({ onChanged }: HostToolsProps): void {
-    invalidate("host-events:");
+    invalidateHostEvents();
     onChanged();
 }
 
-/** Shows a line for 2 seconds after `show()`. */
 function useBriefly(): [boolean, () => void] {
     const [on, setOn] = useState(0);
     useEffect(() => {
@@ -93,11 +77,8 @@ function useBriefly(): [boolean, () => void] {
     return [on !== 0, () => setOn((n) => n + 1)];
 }
 
-// The host row
-
 const MAKE_ROOM_AT = 0.8;
 
-/** "7 of 10 guests" with a thin Candle bar and "Make room", under the event's actions. */
 export function HostRow(props: HostToolsProps) {
     const { summary } = props;
     const [growing, setGrowing] = useState(false);
@@ -106,7 +87,6 @@ export function HostRow(props: HostToolsProps) {
 
     const count = summary.guestCount;
     const filled = limit > 0 ? Math.min(1, count / limit) : 1;
-    // Room only helps while someone new can still join: live, or the hour after the camera closes.
     const open =
         (summary.state === "live" || summary.state === "ended") &&
         Date.parse(summary.now) < Date.parse(summary.endsAt) + LATE_JOIN_MS;
@@ -152,14 +132,13 @@ export function HostRow(props: HostToolsProps) {
     );
 }
 
-/** The tiers above the event's limit, each priced by what the event still needs to buy. */
 function MakeRoom({
     limit,
     visible,
     onClose,
     ...props
 }: HostToolsProps & { limit: number; visible: boolean; onClose: () => void }) {
-    const event = useOwnEvent(props.summary);
+    const event = useHostEvent(props.summary.code, props.summary.viewer.role === "host");
     const session = useSession();
     const tiers = TIERS.filter((tier) => tier.guests > limit);
     const [picked, setPicked] = useState<TierId | null>(null);
@@ -230,10 +209,6 @@ function MakeRoom({
     );
 }
 
-// The Manage sheet
-
-/** The gear button in the event's action row, shown to the owner only. */
-/** The gear that opens the Manage sheet. `openAtStart` opens it straight away, from a link. */
 export function ManageButton({
     openAtStart = false,
     ...props
@@ -260,7 +235,7 @@ const FIVE_MINUTES = 5 * 60_000;
 function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => void }) {
     const { summary, visible, onClose } = props;
     const router = useRouter();
-    const event = useOwnEvent(summary);
+    const event = useHostEvent(summary.code, summary.viewer.role === "host");
     const { height } = useWindowDimensions();
     const [page, setPage] = useState<Page>("rows");
     const [busy, setBusy] = useState(false);
@@ -353,7 +328,6 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                 () => {
                     haptic("success");
                     changed(props);
-                    // An event that reveals at once shows the moment as soon as the photos load.
                     refreshGallery(code).catch(() => null);
                     close();
                 },
@@ -371,7 +345,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                 run(
                     () => api.events.delete(event.id, code),
                     () => {
-                        invalidate("host-events:");
+                        invalidateHostEvents();
                         close();
                         router.replace("/");
                     },
@@ -680,7 +654,6 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     );
 }
 
-/** One option in a Manage list. A locked option reads its note and can't be chosen. */
 function Choice({
     label,
     selected,
