@@ -138,7 +138,7 @@ function MakeRoom({
     onClose,
     ...props
 }: HostToolsProps & { limit: number; visible: boolean; onClose: () => void }) {
-    const event = useHostEvent(props.summary.code, props.summary.viewer.role === "host");
+    const event = useHostEvent(props.summary);
     const session = useSession();
     const tiers = TIERS.filter((tier) => tier.guests > limit);
     const [picked, setPicked] = useState<TierId | null>(null);
@@ -235,7 +235,7 @@ const FIVE_MINUTES = 5 * 60_000;
 function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => void }) {
     const { summary, visible, onClose } = props;
     const router = useRouter();
-    const event = useHostEvent(summary.code, summary.viewer.role === "host");
+    const event = useHostEvent(summary);
     const { height } = useWindowDimensions();
     const [page, setPage] = useState<Page>("rows");
     const [busy, setBusy] = useState(false);

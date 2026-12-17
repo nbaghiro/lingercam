@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { globSync } from "node:fs";
+import { promisify } from "node:util";
 import { expect, test, type Browser, type Page, type Response } from "@playwright/test";
 import { call, eventsForFile, API, STORAGE, until } from "./testing";
 const makeEvent = eventsForFile();
@@ -127,3 +130,70 @@ test("guests join, shoot, and see each other's photos only after the reveal", as
         expect(watch.errors).toEqual([]);
     }
 });
+
+const simulator = process.env.E2E_IOS_DEVICE;
+if (simulator) {
+    test("two guests join an iOS invite and lose access after account deletion", async ({
+        browser,
+        request,
+    }, info) => {
+        const output = info.outputPath("maestro");
+        const run = promisify(execFile);
+        const host = run(
+            "maestro",
+            [
+                "--device",
+                simulator,
+                "test",
+                "apps/app/flows/account.yaml",
+                "--test-output-dir",
+                output,
+                "-e",
+                "BROWSER_GUESTS=2",
+            ],
+            { timeout: 270_000 },
+        );
+        const join = async () => {
+            const screenshot = () => globSync("**/native-host-invite.png", { cwd: output })[0];
+            await expect.poll(screenshot, { timeout: 200_000 }).toBeTruthy();
+            const { stdout } = await run("swift", [
+                "-e",
+                `
+                import CoreImage
+                import Foundation
+                let image = CIImage(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))!
+                let reader = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: nil)!
+                for case let qr as CIQRCodeFeature in reader.features(in: image) {
+                    print(qr.messageString ?? "")
+                }
+            `,
+                info.outputPath("maestro", screenshot()!),
+            ]);
+            const invite = new URL(stdout.trim());
+            expect(invite.origin).toBe("http://localhost:8173");
+            expect(invite.pathname).toMatch(/^\/j\/[A-Z0-9]{6}$/);
+            const code = invite.pathname.slice(3);
+            await Promise.all(
+                ["Ana", "Ben"].map(async (name) => {
+                    const page = await browser.newPage();
+                    await page.goto(invite.href);
+                    await expect(
+                        page.getByText(/You're invited to shoot Account.check/).first(),
+                    ).toBeVisible();
+                    await page.getByRole("button", { name: "Join now" }).click();
+                    await page.getByLabel("Your name").fill(name);
+                    const joined = page.waitForResponse(
+                        (res) =>
+                            res.request().method() === "POST" &&
+                            res.url() === `${API}/v1/e/${code}/join`,
+                    );
+                    await page.getByRole("button", { name: "Continue" }).click();
+                    expect((await joined).status()).toBe(200);
+                }),
+            );
+            return code;
+        };
+        const [, code] = await Promise.all([host, join()]);
+        expect((await request.get(`${API}/v1/e/${code}`)).status()).toBe(404);
+    });
+}

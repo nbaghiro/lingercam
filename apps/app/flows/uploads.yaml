@@ -1,6 +1,3 @@
-# The upload queue on iOS. A photo taken just before the app goes to the background still reaches
-# the server, and a photo the event refuses for good is saved to Photos with a line saying so.
-# Needs the API's dev routes for the demo sign-in.
 appId: app.lingercam
 onFlowComplete:
   - runScript:
@@ -16,7 +13,6 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "You're invited to shoot Upload check"
     timeout: 20000
-# The sheet grows into its content first.
 - waitForAnimationToEnd
 - tapOn: "Open camera|Join as .*"
 - runFlow:
@@ -35,8 +31,6 @@ onFlowComplete:
     visible: "\\d+ shots? left"
     timeout: 20000
 
-# Shoot and leave at once. The PUT goes through a background session; the photo is on the
-# server once the app is back.
 - tapOn: "Take photo"
 - pressKey: Home
 - waitForAnimationToEnd:
@@ -49,9 +43,6 @@ onFlowComplete:
       STEP: arrived
       COUNT: "1"
 
-# The host ends the event while the camera is still open, so the next photo is refused for good.
-# The camera rechecks the event every 60 s from when it opens, so it is opened afresh and the
-# photo is taken right after the end, inside that window.
 - openLink: linger://e/${output.code}
 - openLink: linger://e/${output.code}/camera
 - extendedWaitUntil:
@@ -68,7 +59,6 @@ onFlowComplete:
     commands:
       - tapOn: "Allow|Allow Access|Allow Full Access"
 - openLink: linger://e/${output.code}
-# An at-end event reveals as it ends, so the moment comes first.
 - runFlow:
     when:
       visible: "See every moment"

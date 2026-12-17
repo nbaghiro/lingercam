@@ -773,8 +773,8 @@ photographer in serif italic, "11:42 pm, Warm '98"; like with count and Save.
 - **[yes]** "Stop" while saving; leaving the screen keeps it going with the status on the event.
 - **[yes]** Signed URLs are refreshed before saving starts.
 - **[yes]** One line, once, says photos are kept at 2048 px.
-- **[yes]** Web: one download per photo works on desktop; on phones, the button explains "Save
-  photos one at a time from the viewer." until a ZIP exists (Later).
+- **[yes]** Desktop browsers group JPEGs into ZIP downloads with up to 256 MiB of photo data
+  per archive. Phone browsers direct guests to save one photo at a time from the viewer.
 
 ### 9.5 Sharing
 

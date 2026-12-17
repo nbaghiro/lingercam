@@ -1,4 +1,8 @@
 appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
 ---
 - runFlow: open.yaml
 - runFlow:
@@ -17,7 +21,6 @@ appId: app.lingercam
     visible: "Game check"
     timeout: 20000
 
-# Make room
 - assertVisible: "9 of 10 guests"
 - tapOn: "Make room"
 - assertVisible: "One payment for this event. No subscription."
@@ -30,7 +33,6 @@ appId: app.lingercam
     visible: "9 of 30 guests"
     timeout: 15000
 
-# The invite sheet shows the code, Copy link and, for the host, Print table cards
 - tapOn: "Show code"
 - assertVisible: ".*Code ${output.spaced}.*"
 - assertVisible: "Copy link"
@@ -38,11 +40,9 @@ appId: app.lingercam
 - assertVisible: "Print table cards"
 - tapOn: "Copy link"
 - assertVisible: "Link copied"
-# The backdrop above the sheet closes it; its centre is under the sheet.
 - tapOn:
     point: 50%, 8%
 
-# Reveal: only later once live
 - tapOn: "Manage"
 - assertVisible: "Manage"
 - tapOn: "Reveal.*"
@@ -54,7 +54,6 @@ appId: app.lingercam
     timeout: 10000
 - assertVisible: "Reveal, Next morning"
 
-# Who sees the photos: Every guest to Only me, not back
 - tapOn: "Who sees the photos.*"
 - waitForAnimationToEnd
 - tapOn: "Only me"
@@ -65,14 +64,12 @@ appId: app.lingercam
 - assertVisible: "Every guest, Photos can't go back to every guest once the event is live."
 - tapOn: "Back"
 
-# Show code and copy link
 - tapOn: "Show code"
 - assertVisible: ".*Code ${output.spaced}.*"
 - tapOn: "Back"
 - tapOn: "Copy link"
 - assertVisible: "Link copied"
 
-# End now
 - tapOn: "End now"
 - assertVisible: "End the event now?"
 - tapOn:
@@ -85,7 +82,6 @@ appId: app.lingercam
 - assertNotVisible: "End now"
 - assertNotVisible: "Ends.*"
 
-# Delete
 - tapOn: "Delete event"
 - assertVisible: "Delete Game check?"
 - tapOn:
@@ -94,4 +90,5 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "Your events"
     timeout: 15000
+- evalScript: ${output.id = null}
 - assertNotVisible: "Game check.*"

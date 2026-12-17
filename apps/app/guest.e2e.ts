@@ -64,6 +64,25 @@ test.describe("the join sheet", () => {
         await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
     });
 
+    test("keyboard join keeps focus in order at a narrow width", async ({ page }) => {
+        const event = await makeEvent({ startsIn: 30 * MINUTE });
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto(`/j/${event.code}`);
+        const join = page.getByRole("button", { name: "Join now" });
+        await expect(join).toBeVisible();
+        await join.press("Enter");
+        const field = page.getByLabel("Your name");
+        await expect(field).toBeFocused();
+        await page.keyboard.type("Ana");
+        await page.keyboard.press("Tab");
+        const submit = page.getByRole("button", { name: "Continue" });
+        await expect(submit).toBeFocused();
+        await expect(submit).toBeInViewport({ ratio: 0.95 });
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+    });
+
     test("loading shows the sheet's shape, not a spinner", async ({ page }) => {
         const event = await makeEvent();
         await page.route(`${API}/v1/e/${event.code}`, async (route) => {

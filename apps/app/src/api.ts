@@ -741,8 +741,17 @@ export function useHostEvents(enabled = true) {
     return useLoad(enabled && session ? `events:${session.host.id}` : null, api.events.list);
 }
 
-export function useHostEvent(code: string, enabled = true): Event | undefined {
-    return useHostEvents(enabled).data?.find((event) => event.code === code);
+export function useHostEvent(summary: EventSummary | undefined): Event | undefined {
+    const code = summary?.viewer.role === "host" ? summary.code : null;
+    const list = useHostEvents(code !== null);
+    const event = list.data?.find((row) => row.code === code);
+    const missing = !!list.data && !event;
+    const reload = useEffectEvent(list.reload);
+    useEffect(() => {
+        // A link can arrive before an event created on another device is in the cached list.
+        if (missing) reload();
+    }, [code, missing]);
+    return event;
 }
 
 export function invalidateHostEvents(): void {

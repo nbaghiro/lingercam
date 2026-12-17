@@ -130,7 +130,7 @@ export function EventScreen() {
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
     const gallery = useGallery(code);
     const people = useLoad(`people:${code}`, () => api.guest.people(code));
-    const hostEvent = useHostEvent(code);
+    const hostEvent = useHostEvent(summary.data);
     const shots = useShots(code);
     const [inviting, setInviting] = useState(false);
     const [showPeople, setShowPeople] = useState(false);

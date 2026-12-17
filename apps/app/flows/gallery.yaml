@@ -1,9 +1,8 @@
-# Opens the revealed wedding as its host, scrolls the gallery, views a photo, hides it and undoes
-# that, closes the viewer with a swipe down, plays the recap to its end card and saves every
-# photo into an album named after the event.
 appId: app.lingercam
 ---
-- runFlow: open.yaml
+- runFlow:
+    file: open.yaml
+    env: { PHOTOS: deny }
 - runFlow:
     when:
       visible: "Continue with email"
@@ -13,7 +12,6 @@ appId: app.lingercam
     visible: "Your events"
     timeout: 20000
 - openLink: linger://e/EMMADN
-# The reveal moment covers the screen the first time this device opens the event.
 - extendedWaitUntil:
     visible: "See every moment|Emma & Daniel's Wedding day"
     timeout: 20000
@@ -25,9 +23,23 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "Photo by .*"
     timeout: 20000
+- tapOn: "Save all photos"
+- runFlow:
+    when:
+      visible: "Don.t Allow"
+    commands:
+      - tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "LingerCam needs access to Photos to save them."
+    timeout: 10000
+- assertVisible: "Open Settings"
+- runFlow: open.yaml
+- openLink: linger://e/EMMADN
+- extendedWaitUntil:
+    visible: "Photo by .*"
+    timeout: 20000
 - scroll
 - scroll
-# Back to the top, so the first tile is on screen when it is tapped.
 - scrollUntilVisible:
     element: "Watch the recap"
     direction: UP
@@ -40,14 +52,12 @@ appId: app.lingercam
 - swipe:
     direction: LEFT
 
-# Hide is immediate and can be undone from the toast.
 - tapOn: "More"
 - tapOn: "Hide photo"
 - assertVisible: "Hidden from guests."
 - tapOn: "Undo"
 - assertNotVisible: "Hidden from guests."
 
-# A swipe down closes the viewer.
 - swipe:
     start: 50%, 40%
     end: 50%, 90%
@@ -56,26 +66,20 @@ appId: app.lingercam
     visible: "Emma & Daniel's Wedding day"
     timeout: 10000
 
-# The recap plays the server's picks and ends on a card.
 - scrollUntilVisible:
     element: "Watch the recap"
     direction: UP
 - tapOn: "Watch the recap"
 - extendedWaitUntil:
-    visible: "The whole night in .* seconds"
+    visible: "Save photo"
     timeout: 10000
-- repeat:
-    times: 12
-    commands:
-      - tapOn:
-          point: 90%, 50%
+- assertVisible: "Share"
 - extendedWaitUntil:
     visible: "Watch again"
-    timeout: 10000
+    timeout: 80000
 - tapOn: "See every moment"
 - assertVisible: "Emma & Daniel's Wedding day"
 
-# Download all asks for Photos once, then saves every photo into the event's album.
 - tapOn: "Save all photos"
 - runFlow:
     when:
@@ -92,7 +96,6 @@ appId: app.lingercam
     timeout: 120000
 - launchApp:
     appId: com.apple.mobileslideshow
-# Photos shows its first-run screen once per simulator.
 - runFlow:
     when:
       visible: "What.s New in Photos"

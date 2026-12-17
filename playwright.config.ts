@@ -32,7 +32,7 @@ export default defineConfig({
         {
             name: "webkit",
             testMatch: /\/(site|home|guest)\.e2e\.ts$/,
-            grep: /site\.e2e|home\.e2e|live and open:|an unknown code|offline with nothing cached: a line|an email link moves/,
+            grep: /site\.e2e|home\.e2e|keyboard join|live and open:|an unknown code|offline with nothing cached: a line|an email link moves/,
             use: { browserName: "webkit" },
         },
     ],

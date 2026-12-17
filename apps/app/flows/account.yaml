@@ -1,4 +1,6 @@
 appId: app.lingercam
+env:
+  BROWSER_GUESTS: ${BROWSER_GUESTS || "0"}
 ---
 - runFlow: open.yaml
 - runFlow:
@@ -72,6 +74,15 @@ appId: app.lingercam
 - takeScreenshot: native-host-invite
 - tapOn: "Done"
 - extendedWaitUntil: { visible: "Account check, (Coming up|Live).*", timeout: 20000 }
+- runFlow:
+    when:
+      true: ${BROWSER_GUESTS === "2"}
+    commands:
+      - tapOn: "Account check, (Coming up|Live).*"
+      - extendedWaitUntil:
+          visible: "2 of 10 guests"
+          timeout: 60000
+      - tapOn: "Back"
 - tapOn: "Settings"
 - assertVisible: "Name, Rowan"
 - assertVisible: ".*${output.email}.*"

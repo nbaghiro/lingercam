@@ -2,18 +2,21 @@ appId: app.lingercam
 env:
   METRO_PORT: ${METRO_PORT || "8173"}
   NOTIFICATIONS: ${NOTIFICATIONS || "allow"}
+  PHOTOS: ${PHOTOS || "allow"}
 ---
 - launchApp:
     stopApp: true
     permissions:
       all: allow
       notifications: ${NOTIFICATIONS}
-- openLink: exp+linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&disableAutoLaunch=1&disableFab=1
+      photos: ${PHOTOS}
+- openLink: linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&disableAutoLaunch=1&disableFab=1
 - extendedWaitUntil:
     visible: "Open|This is the developer menu.*|Toggle performance monitor|Your events|No events yet|Continue with email"
     timeout: 60000
-- runFlow:
-    when:
+- repeat:
+    times: 3
+    while:
       visible: "Open"
     commands:
       - tapOn: "Open"

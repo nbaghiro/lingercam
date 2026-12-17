@@ -79,7 +79,7 @@ export function PhotoScreen() {
     const { width, height } = useWindowDimensions();
     const gallery = useGallery(code, guest);
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
-    const host = useHostEvent(code);
+    const host = useHostEvent(summary.data);
     const still = useReduceMotion();
     const list = useRef<FlatList<GalleryItem>>(null);
     const [current, setCurrent] = useState(params.photo ?? "");

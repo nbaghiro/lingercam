@@ -45,6 +45,12 @@ if (STEP === "create" || STEP === "manage") {
             });
         }
     }
+} else if (STEP === "cleanupHost" && output.title) {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var events = send("GET", "/v1/events").events;
+    for (var j = 0; j < events.length; j++) {
+        if (events[j].settings.title === output.title) send("DELETE", "/v1/events/" + events[j].id);
+    }
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
 } else if (STEP === "end") {

@@ -19,7 +19,7 @@ pnpm install
 cp .env.example .env          # every value works with docker compose as it is
 docker compose up -d          # Postgres, S3 storage (RustFS) and Mailpit
 pnpm --filter api db:migrate  # the API also migrates on boot
-pnpm --filter api seed        # the demo host and four events; safe to re-run
+pnpm --filter api seed        # demo hosts and events, including the large galleries
 ```
 
 Then start what you need, each in its own terminal:
@@ -56,6 +56,8 @@ pnpm --filter app flows       # Maestro on the iOS simulator; needs the API, Met
 ```
 
 Use the Docker services and the local `.env` from `.env.example`. Stop existing app, site and API processes for the split run so the suite owns the worker lifecycle. Browser specs use Mailpit sign-in and clean up their temporary hosts. Maestro uses the seeded demo account and disposable events.
+
+To check the iOS invitation in two real browser sessions, run the API and Metro with the local defaults, install the iOS dev client on a test simulator and run `E2E_IOS_DEVICE=<simulator-udid> pnpm test:e2e --project=chromium -g "iOS invite"` on macOS. This runs the account flow, decodes its QR with Core Image, checks the guest count on the host screen and verifies the link stops working after account deletion. Run it separately from other Maestro flows.
 
 For a signed join site, set `APPLE_TEAM_ID` and `ANDROID_SHA256_FINGERPRINTS` (comma-separated, colon-delimited SHA-256 certificate hashes) in the build environment. Run `pnpm --filter app export:web` and then `pnpm --filter app check:links`. The release check rejects placeholder or missing identifiers in the exported files. Test links on signed devices before publishing.
 

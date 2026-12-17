@@ -1,4 +1,8 @@
 appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanupHost }
 ---
 - runFlow: open.yaml
 - runFlow:
@@ -11,7 +15,6 @@ appId: app.lingercam
       - tapOn: "Sign out"
 - runFlow: signin.yaml
 
-# Grouped by what needs the host, each card with its own line.
 - assertVisible: "Live now"
 - scrollUntilVisible:
     element: "Maya turns thirty, Live. Camera open.*"
@@ -30,7 +33,6 @@ appId: app.lingercam
 - scrollUntilVisible:
     element: "Emma & Daniel's Wedding day, Revealed.*photos.*"
 
-# Leaving a half-made event asks first.
 - tapOn: "New event"
 - assertVisible: "What are we capturing?"
 - tapOn: "Party"
@@ -40,19 +42,18 @@ appId: app.lingercam
 - assertVisible: "What are we capturing?"
 - tapOn: "Close"
 - tapOn: "Discard"
-# The list keeps its scroll position, so wait on the button that is always on screen.
 - extendedWaitUntil:
     visible: "New event"
     timeout: 10000
 
-# A new event with a start time and a custom reveal.
 - tapOn: "New event"
 - tapOn: "Party"
 - tapOn: "Continue"
 - assertVisible: "What's it called?"
 - tapOn: "Continue"
 - assertVisible: "Give it a name to continue."
-- inputText: "Maestro test party"
+- evalScript: ${output.title = "Maestro " + Date.now()}
+- inputText: ${output.title}
 - pressKey: Enter
 - assertVisible: "Starts, .*"
 - tapOn: "Starts, .*"
@@ -82,11 +83,10 @@ appId: app.lingercam
     visible: "New event"
     timeout: 10000
 - scrollUntilVisible:
-    element: "Maestro test party, Coming up.*"
+    element: "${output.title}, Coming up.*"
     direction: UP
     timeout: 60000
 
-# The seeded draft opens at step 5, and Back reaches every step.
 - scrollUntilVisible:
     element: "Tofino, the long weekend, Draft.*"
 - tapOn: "Tofino, the long weekend, Draft.*"
@@ -107,7 +107,6 @@ appId: app.lingercam
     visible: "New event"
     timeout: 10000
 
-# The name guests see, from Settings.
 - scrollUntilVisible:
     element: "Settings"
     direction: UP

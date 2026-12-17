@@ -1,9 +1,3 @@
-# Back from a deep link lands on the events list, and the notification card on the event screen:
-# not asked yet, it gives the reason and Turn on shows the system prompt; with notifications off
-# for LingerCam it points to Settings. Each part starts from a clean install state so the per-event
-# answers from earlier runs don't hide the card. The simulator can't preset the notification
-# permission, so the system prompt sets it, and Maestro answers that prompt with the
-# NOTIFICATIONS value open.yaml launches with.
 appId: app.lingercam
 ---
 - launchApp:
@@ -21,9 +15,7 @@ appId: app.lingercam
     visible: "Your events"
     timeout: 20000
 
-# A deep link opens the event with the events list under it.
 - openLink: linger://e/EMMADN
-# The reveal moment covers the screen the first time this device opens the event.
 - extendedWaitUntil:
     visible: "See every moment|Emma & Daniel's Wedding day"
     timeout: 20000
@@ -32,10 +24,9 @@ appId: app.lingercam
       visible: "See every moment"
     commands:
       - tapOn: "See every moment"
-- tapOn: "Back"
+- tapOn: "Back|Back to your events"
 - assertVisible: "Your events"
 
-# Not asked yet: the card gives the reason, and Turn on shows the system prompt, denied here.
 - openLink: linger://e/MAYA3X
 - extendedWaitUntil:
     visible: "We'll tell you when the photos are ready."
@@ -44,9 +35,8 @@ appId: app.lingercam
 - extendedWaitUntil:
     notVisible: "We'll tell you when the photos are ready."
     timeout: 10000
-- tapOn: "Back"
+- tapOn: "Back|Back to your events"
 
-# Notifications now off: another event's card says how to turn them on and is gone after Not now.
 - openLink: linger://e/JNHSWM
 - extendedWaitUntil:
     visible: "Notifications are off for LingerCam.*"
@@ -55,13 +45,17 @@ appId: app.lingercam
 - tapOn: "Not now"
 - assertNotVisible: "Notifications are off for LingerCam.*"
 
-# Allowed from the prompt: the card goes away.
 - launchApp:
     clearState: true
 - runFlow:
     file: open.yaml
     env:
       NOTIFICATIONS: allow
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
 - openLink: linger://e/JNHSWM
 - extendedWaitUntil:
     visible: "We'll tell you when the photos are ready."
