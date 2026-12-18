@@ -19,7 +19,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 1. App Store blockers (B1 to B3) | Done 2026-11-04 |
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
-| 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done |
+| 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
 | 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
 | 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
 | 7. Submission, launch and live users | Not started |
@@ -314,6 +314,9 @@ Grouped by area. Each one has a failure that a real event can hit.
       Add jitter in the app and a short per-event cache.
 - [ ] **F21.** Expired sign-in codes are never cleaned up, and deleting a host also deletes purchase records
       that may need keeping for tax.
+      Codes done 2026-12-15: an hourly `expire-codes` job (at :47) deletes codes past their expiry.
+      Checked by an API test and on the local stack from the simulator and the emulator. The
+      purchase records wait on D5.
 
 **Found in testing**
 
@@ -346,6 +349,43 @@ Grouped by area. Each one has a failure that a real event can hit.
       `not-found`. Found 2026-11-08 on the first phone build against production.
       Done 2026-11-08: such a build now says paid plans aren't available yet; development builds
       keep the claim.
+- [x] **F27.** `pnpm check` has no Node that passes it locally. On Node 26 (time zone data 2026e,
+      where British Columbia keeps daylight time all year) three reveal tests in
+      `packages/core/src/reveal.test.ts` that use `America/Vancouver` fail; on Node 22.21 (2025b)
+      they pass, but the site's typecheck stops because Astro needs Node 22.23.4 or later. Found
+      2026-12-15. The tests moved to `America/Los_Angeles` the same day and pass on both; `pnpm
+      check` passes on Node 26.
+      Done 2026-12-16: `package.json` already asks for Node 26 or later, CI runs `node-version: 26`
+      and Render's `NODE_VERSION` is 26. Locally, a commit from VS Code ran the pre-commit hook on
+      nvm's default Node 22.21 and the site's typecheck stopped it; `.nvmrc` now says 26 and the hook
+      switches to it through nvm. The hook passes when started with Node 22 first on PATH.
+- [x] **F28.** The sign-in sheet on Android: the keyboard covered the field, the field didn't open
+      the keyboard, Back closed the sheet mid-typing, the handle couldn't be dragged, and after Back
+      on the email step the code step came up without a keyboard. On iOS a code field's letter
+      spacing stayed on the next placeholder, and the first tap after a pull to refresh that found
+      the session ended was lost. Found 2026-12-15 in the sign-in ticket's QA.
+      Done 2026-12-15: simulator and emulator, with `flows/signin-limits.yaml` added for wrong
+      codes, the resend countdown and the lock.
+- [ ] **F29.** Most Maestro flows only run on an iOS simulator that has already answered the
+      "Open in LingerCam?" prompt: they use `openLink` and plain-space titles, and Android joins a
+      title's last two words with a no-break space. The sign-in flows handle both (`.docs/qa.md`).
+      Found 2026-12-15. Move the rest to `open.yaml` and dotted titles.
+- [x] **F30.** The Terms and Privacy links on Welcome are 17 points tall, under the 44 that Apple
+      asks for (Terms 37 by 17, Privacy Policy 80 by 17 on the simulator). Found 2026-12-15. Give
+      each link a larger hit area. Fixed 2026-12-17 with separate 48-point targets.
+- [x] **F31.** The review login's code could be guessed without end. Its address skips the
+      per-address code limits and every new code resets the five tries, so only the per-IP limits
+      slowed a guesser: 40 wrong codes from 8 addresses, then the right one signed in. Found
+      2026-12-16 in the sign-in ticket's review.
+      Done 2026-12-16: 20 wrong codes in a day for a fixed-code address (the review login, and the
+      demo hosts locally) refuse it with "too-many", the right code included. Checked by an API
+      test.
+- [ ] **F32.** On Android, the first-sign-in name sheet comes up with the field focused and no
+      keyboard: it opens as the sign-in sheet closes. The same sheet from Settings opens the
+      keyboard. Seen on every try on the emulator (`screens/signin.yaml`, then the input method
+      reports `mInputShown=false`); a longer focus delay (800 ms) didn't help. The name is prefilled
+      and saves, so a tap on the field is all it costs. Found 2026-12-16 in the sign-in ticket's
+      review.
 
 ## Later
 
@@ -490,3 +530,10 @@ unconfirmed.
   it).
 - 2026-11-09: production deployed at 75a0328 (migration 0006 and the new jobs). F6, F8, F9, F13
   and F14 done. D&B acknowledged the D-U-N-S request (case 11256007); the number is still to come.
+- 2026-12-15: sign-in by email code and the review login taken through QA on the iOS simulator and
+  the Android emulator against the local stack. F21's codes half done; F27 to F30 added, F28 done,
+  F27's tests fixed.
+- 2026-12-16: the sign-in ticket reviewed. F27 done (CI and Render already on Node 26); F31 found
+  and fixed: the review login allows 20 wrong codes a day. F32 found: no keyboard on the
+  first-sign-in name sheet on Android.
+- 2026-12-17: LCM-1 now tests concurrent verification, session expiry during refresh and sheet dismissal. F32 waits for the emulator check after changing focus to follow the native modal opening.

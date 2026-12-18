@@ -6,6 +6,7 @@ flows:
   - gallery.yaml
   - events-offline.yaml
   - notify.yaml
+  - signin-limits.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -17,4 +18,5 @@ executionOrder:
     - gallery
     - events-offline
     - notify
+    - signin-limits
     - manage
