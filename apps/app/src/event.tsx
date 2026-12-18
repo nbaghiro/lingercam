@@ -310,6 +310,7 @@ export function EventScreen() {
                                 ? problem("not-found")
                                 : t("event.loadFailed")}
                         </Notice>
+                        <RecoverPhotos code={code} />
                         <Button label={t("common.retry")} variant="dark" onPress={summary.reload} />
                     </View>
                 ) : (

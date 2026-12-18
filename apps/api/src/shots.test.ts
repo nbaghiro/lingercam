@@ -269,11 +269,13 @@ describe("developing failures", () => {
         const event = await newEvent(token, { live: true });
         const guest = await join(event.code);
         const id = await shoot(event.code, guest.device);
-        const developing = developShot(id);
-        await db.delete(events).where(eq(events.id, event.id));
-        await developing;
-        await developShot(id);
-        expect(await list(keys.event(event.id))).toEqual([]);
+        const [, deleted] = await Promise.all([
+            developShot(id),
+            call("DELETE", `/v1/events/${event.id}`, { token }),
+        ]);
+        expect(deleted.status).toBe(204);
+        expect(await developShot(id)).toBeNull();
+        await waitFor(async () => (await list(keys.event(event.id))).length === 0);
     });
 
     test("stuck uploads are queued again, and given back after six hours", async () => {

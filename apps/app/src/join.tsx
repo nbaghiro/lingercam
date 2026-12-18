@@ -206,6 +206,7 @@ export function JoinScreen() {
             <>
                 <Title>{t("join.notFoundTitle")}</Title>
                 <Line>{t("join.notFoundBody")}</Line>
+                <RecoverPhotos code={code} />
                 <CodeEntry
                     initialCode={code}
                     onSubmit={(next) =>

@@ -396,6 +396,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 <Text variant="small" tone="soft" align="center">
                     {t("join.offlineBody")}
                 </Text>
+                <RecoverPhotos code={code} />
                 <Button label={t("common.retry")} variant="glass" onPress={event.reload} />
             </Cover>
         );
