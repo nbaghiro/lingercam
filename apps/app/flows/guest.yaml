@@ -1,9 +1,13 @@
 appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
 ---
 - runFlow: open.yaml
 - runFlow:
     when:
-      visible: "Your events|No events yet"
+      visible: "Your.events|No events.yet"
     commands:
       - tapOn: "Settings"
       - scrollUntilVisible:
@@ -87,7 +91,10 @@ appId: app.lingercam
     visible: ".* isn't open yet"
     timeout: 20000
 - assertVisible: "Try again"
-- openLink: linger://j/KRK2NT
+- runScript:
+    file: event.js
+    env: { STEP: closed }
+- openLink: linger://j/${output.code}
 - extendedWaitUntil:
     visible: "The camera has closed"
     timeout: 20000

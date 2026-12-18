@@ -1,4 +1,4 @@
-import { useRouter, type Href } from "expo-router";
+import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
 import { t } from "@/copy";
@@ -20,7 +20,7 @@ export function MissingScreen() {
                 </Text>
                 <Button
                     label={t("web.notFoundLink")}
-                    onPress={() => router.replace("/" as Href)}
+                    onPress={() => router.replace("/")}
                     style={styles.action}
                 />
             </View>

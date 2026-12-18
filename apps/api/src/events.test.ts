@@ -17,6 +17,7 @@ import {
     shoot,
     upload,
     waitFor,
+    field,
 } from "./testing.ts";
 
 beforeAll(async () => {
@@ -126,11 +127,11 @@ describe("creating and editing", () => {
         expect((await call("GET", `/v1/events/${event.id}`, { token })).body.event?.coverUrl).toBe(
             null,
         );
-        expect(await upload(String(started.body.uploadUrl), await samplePhoto())).toBe(200);
+        expect(await upload(field(started, "uploadUrl"), await samplePhoto())).toBe(200);
         const done = await call("POST", `/v1/events/${event.id}/cover/done`, { token });
         expect(done.body.event?.coverUrl).toMatch(/\/cover\?v=1$/);
         const big = await call("POST", `/v1/events/${event.id}/cover`, { token });
-        await upload(String(big.body.uploadUrl), Buffer.alloc(3 * 1024 * 1024 + 1));
+        await upload(field(big, "uploadUrl"), Buffer.alloc(3 * 1024 * 1024 + 1));
         const tooBig = await call("POST", `/v1/events/${event.id}/cover/done`, { token });
         expect(tooBig.body.code).toBe("too-large");
         expect((await call("GET", `/v1/e/${event.code}/cover`)).body.code).toBe("no-cover");
@@ -222,7 +223,7 @@ describe("joining", () => {
             ),
         );
         expect(replies.filter((r) => r.status === 200)).toHaveLength(10);
-        expect(replies.filter((r) => String(r.body.code) === "event-full")).toHaveLength(5);
+        expect(replies.filter((r) => r.body.code === "event-full")).toHaveLength(5);
         const inside = devices[replies.findIndex((r) => r.status === 200)] ?? "";
         const back = await call("POST", `/v1/e/${event.code}/join`, {
             json: { name: "New name", device: inside },
@@ -481,8 +482,8 @@ describe("the host's place", () => {
         expect(joined.body.guest?.name).toBe("Alex Morgan");
         const reserved = await call("POST", `/v1/e/${event.code}/shots`, { token });
         expect(reserved.status).toBe(201);
-        expect(await upload(String(reserved.body.uploadUrl), await samplePhoto())).toBe(200);
-        const id = String(reserved.body.shotId);
+        expect(await upload(field(reserved, "uploadUrl"), await samplePhoto())).toBe(200);
+        const id = field(reserved, "shotId");
         expect((await call("POST", `/v1/shots/${id}/confirm`, { token })).status).toBe(200);
         const summary = await call("GET", `/v1/e/${event.code}`, { token });
         expect(summary.body.event).toMatchObject({ guestCount: 10, full: true });
@@ -522,11 +523,11 @@ describe("the host's place", () => {
         const event = await newEvent(token, { live: true });
         const guest = await join(event.code);
         const r = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
-        await upload(String(r.body.uploadUrl), Buffer.from("not a photo"));
-        await call("POST", `/v1/shots/${String(r.body.shotId)}/confirm`, {
+        await upload(field(r, "uploadUrl"), Buffer.from("not a photo"));
+        await call("POST", `/v1/shots/${field(r, "shotId")}/confirm`, {
             device: guest.device,
         });
-        await developShot(String(r.body.shotId));
+        await developShot(field(r, "shotId"));
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
         expect(me.body.returned).toBe(1);
     });
@@ -564,7 +565,7 @@ describe("the shared link", () => {
             '<!doctype html><html><head><title>LingerCam</title></head><body><div id="root"></div></body></html>';
         try {
             const res = await call("GET", `/v1/e/${event.code}/page`);
-            const html = String(res.body.text);
+            const html = field(res, "text");
             expect(html).toContain(
                 "<title>You&#39;re invited to shoot Maya &lt;turns&gt; thirty</title>",
             );
@@ -574,7 +575,7 @@ describe("the shared link", () => {
             expect(html).toMatch(/<meta property="og:image" content="http[^"]+\/cover\?v=1">/);
             expect(html).toContain('<div id="root"></div>');
             const unknown = await call("GET", "/v1/e/ZZZZZZ/page");
-            expect(String(unknown.body.text)).toContain("<title>LingerCam</title>");
+            expect(field(unknown, "text")).toContain("<title>LingerCam</title>");
         } finally {
             joinPage.index = index;
         }
@@ -602,7 +603,7 @@ describe("the shared link", () => {
             },
         });
         const res = await call("GET", `/v1/e/${event.code}/calendar.ics`);
-        const ics = String(res.body.text);
+        const ics = field(res, "text");
         expect(ics).toContain("BEGIN:VEVENT\r\n");
         expect(ics).toContain("DTSTART:20300621T050000Z");
         expect(ics).toContain("SUMMARY:Maya turns thirty\\, again: the photos are ready");

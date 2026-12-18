@@ -41,15 +41,16 @@ const forPersonalTeam: ConfigPlugin = (config) =>
         return mod;
     });
 
-// The camera draws each frame from a hardware buffer, which VisionCamera only builds for Android 8.
-const withCameraMinSdk: ConfigPlugin = (config) =>
+/**
+ * Android 8 (API 26) and up: the camera draws its frames from HardwareBuffers, which the NDK only
+ * has from 26, so a build for older phones shows a blank viewfinder.
+ */
+const withMinSdk26: ConfigPlugin = (config) =>
     withGradleProperties(config, (mod) => {
-        mod.modResults = [
-            ...mod.modResults.filter(
-                (p) => p.type !== "property" || p.key !== "android.minSdkVersion",
-            ),
-            { type: "property", key: "android.minSdkVersion", value: "26" },
-        ];
+        mod.modResults = mod.modResults.filter(
+            (item) => !(item.type === "property" && item.key === "android.minSdkVersion"),
+        );
+        mod.modResults.push({ type: "property", key: "android.minSdkVersion", value: "26" });
         return mod;
     });
 
@@ -127,4 +128,6 @@ const config: ExpoConfig = {
     experiments: { typedRoutes: true, reactCompiler: true },
 };
 
-export default withCameraMinSdk(PERSONAL_TEAM ? forPersonalTeam(config) : config);
+const android = withMinSdk26(config);
+
+export default PERSONAL_TEAM ? forPersonalTeam(android) : android;

@@ -115,7 +115,8 @@ services:
     runtime: static
     buildCommand: >-
       pnpm install --frozen-lockfile --prod=false &&
-      pnpm --filter app export:web
+      pnpm --filter app export:web &&
+      pnpm --filter app check:links
     staticPublishPath: apps/app/dist
     domains:
       - join.lingercam.app
@@ -144,6 +145,10 @@ services:
         value: "26"
       - key: EXPO_PUBLIC_API_URL
         value: https://api.lingercam.app
+      - key: APPLE_TEAM_ID
+        sync: false
+      - key: ANDROID_SHA256_FINGERPRINTS
+        sync: false
       - key: EXPO_PUBLIC_JOIN_URL
         value: https://join.lingercam.app
       - key: EXPO_PUBLIC_SITE_URL

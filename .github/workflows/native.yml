@@ -1,0 +1,48 @@
+name: Native builds
+on:
+  workflow_dispatch:
+    inputs:
+      ios_runner:
+        description: Mac runner for the iOS simulator build
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-26
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+            runner: ${{ inputs.ios_runner == 'macos-26' && 'macos-26' || 'macos-26-intel' }}
+          - platform: android
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.platform == 'ios' && 120 || 60 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter app exec expo prebuild --platform ${{ matrix.platform }} --no-install
+      - if: matrix.platform == 'ios'
+        working-directory: apps/app/ios
+        run: pod install
+      - name: Compile the iOS simulator app
+        if: matrix.platform == 'ios'
+        working-directory: apps/app/ios
+        run: >-
+          xcodebuild -jobs 2 -workspace LingerCam.xcworkspace -scheme LingerCam
+          -configuration Debug -destination 'generic/platform=iOS Simulator'
+          ARCHS=arm64 CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+          COMPILER_INDEX_STORE_ENABLE=NO -quiet build
+      - if: matrix.platform == 'android'
+        working-directory: apps/app/android
+        run: ./gradlew assembleDebug --no-daemon --max-workers=2

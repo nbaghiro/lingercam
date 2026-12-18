@@ -3,20 +3,22 @@ import { shootingPhase } from "@linger/core/shots";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
-import { useFocusEffect, useRouter, type Href } from "expo-router";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActionSheetIOS,
-    Alert,
     Linking,
     Platform,
     Pressable,
     RefreshControl,
-    Text as RNText,
     ScrollView,
     StyleSheet,
+    Keyboard,
     View,
+    type HostInstance,
+    type ScrollViewInstance,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -54,6 +56,7 @@ import { InviteSheet, shareLink } from "@/invite";
 import { CodeEntry, JoinedEvents } from "@/joined";
 import { hasPendingClaims } from "@/purchase";
 import {
+    ActionPressable,
     Button,
     Icon,
     IconButton,
@@ -90,11 +93,25 @@ const WELCOME_SHADE = "rgba(13, 13, 13, 0.9)";
 
 const SHEET_GONE_MS = 500;
 
+const CARD_SHADE = [
+    [0, 0],
+    [0.45, 0.6],
+    [1, 0.9],
+] as const satisfies readonly [number, number][];
+
+const FRESH_ROOM = 48;
+
 export function HomeScreen() {
     const session = useSession();
+    // On iOS, replacing a list mid-drag swallows the first tap on Welcome.
+    const [dragging, setDragging] = useState(false);
+    const [last, setLast] = useState(session);
+    if (session && session !== last) setLast(session);
     if (Platform.OS === "web") return <GuestHome />;
-    if (!session) return <Welcome />;
-    return <Events session={session} />;
+    // Only iOS: Android's refresh layout can take the drag over before the list hears it end.
+    const shown = session ?? (Platform.OS === "ios" && dragging ? last : null);
+    if (!shown) return <Welcome />;
+    return <Events session={shown} onDragging={setDragging} />;
 }
 
 function Welcome() {
@@ -143,13 +160,15 @@ function Welcome() {
                         {t("welcome.body")}
                     </Text>
                     {showSignedOut ? <Notice>{problem("signed-out")}</Notice> : null}
-                    <JoinedEvents onOpen={(code) => router.push(`/e/${code}` as Href)} />
+                    <JoinedEvents
+                        onOpen={(code) => router.push({ pathname: "/e/[code]", params: { code } })}
+                    />
                     <Button
                         label={t("welcome.email")}
                         icon={icons.email}
                         onPress={() => setSigningIn(true)}
                     />
-                    <Pressable
+                    <ActionPressable
                         onPress={() => setEnteringCode(true)}
                         accessibilityRole="button"
                         hitSlop={8}
@@ -158,7 +177,7 @@ function Welcome() {
                         <Text variant="small" tone="ash" weight="medium">
                             {t("welcome.haveCode")}
                         </Text>
-                    </Pressable>
+                    </ActionPressable>
                     <LegalLine />
                 </View>
             </ScrollView>
@@ -173,7 +192,7 @@ function Welcome() {
                 <CodeEntry
                     onSubmit={(code) => {
                         setEnteringCode(false);
-                        router.push(`/j/${code}` as Href);
+                        router.push({ pathname: "/j/[code]", params: { code } });
                     }}
                 />
             </Sheet>
@@ -181,42 +200,30 @@ function Welcome() {
     );
 }
 
-/** "By continuing you agree to the Terms and the Privacy Policy.", with two separate links. */
-/** A sentence naming the Terms and the Privacy Policy, each a link. */
 export function LegalLine({ sentence = t("welcome.legal") }: { sentence?: string }) {
     const links = [
         { label: t("welcome.legalTerms"), url: siteLink("terms") },
         { label: t("welcome.legalPrivacy"), url: siteLink("privacy") },
     ];
-    const parts: ({ text: string } | { text: string; url: string })[] = [];
-    let rest = sentence;
-    for (const link of links) {
-        const at = rest.indexOf(link.label);
-        if (at < 0) continue;
-        if (at > 0) parts.push({ text: rest.slice(0, at) });
-        parts.push({ text: link.label, url: link.url });
-        rest = rest.slice(at + link.label.length);
-    }
-    if (rest) parts.push({ text: rest });
     return (
-        <View style={{ marginTop: space.l }}>
+        <View style={styles.legal}>
             <Text variant="caption" tone="ash" align="center">
-                {parts.map((part, i) =>
-                    "url" in part ? (
-                        <RNText
-                            key={i}
-                            onPress={() => openLink(part.url)}
-                            accessibilityRole="link"
-                            style={styles.legalLink}
-                            suppressHighlighting={false}
-                        >
-                            {part.text}
-                        </RNText>
-                    ) : (
-                        part.text
-                    ),
-                )}
+                {sentence}
             </Text>
+            <View style={styles.legalLinks}>
+                {links.map(({ label, url }) => (
+                    <ActionPressable
+                        key={url}
+                        accessibilityRole="link"
+                        onPress={() => openLink(url)}
+                        style={styles.legalTarget}
+                    >
+                        <Text variant="caption" style={styles.legalLink}>
+                            {label}
+                        </Text>
+                    </ActionPressable>
+                ))}
+            </View>
         </View>
     );
 }
@@ -305,6 +312,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         {t("signIn.body")}
                     </Text>
                     <Input
+                        key="email"
                         value={email}
                         onChangeText={setEmail}
                         placeholder={t("signIn.emailPlaceholder")}
@@ -315,7 +323,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         returnKeyType="send"
                         autoFocus
                         onSubmitEditing={() => {
-                            send(false);
+                            send(false).catch(showFailure);
                         }}
                         accessibilityLabel={t("signIn.emailPlaceholder")}
                     />
@@ -324,7 +332,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         label={t("signIn.send")}
                         loading={start.busy}
                         onPress={() => {
-                            send(false);
+                            send(false).catch(showFailure);
                         }}
                     />
                 </>
@@ -337,11 +345,12 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         {t("signIn.codeBody", { email: sentTo })}
                     </Text>
                     <Input
+                        key="code"
                         value={code}
                         onChangeText={(text) => {
                             const digits = text.replace(/\D/g, "").slice(0, 6);
                             setCode(digits);
-                            if (digits.length === 6) submit(digits);
+                            if (digits.length === 6) submit(digits).catch(showFailure);
                         }}
                         placeholder={t("signIn.codePlaceholder")}
                         keyboardType="number-pad"
@@ -373,7 +382,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         loading={verify.busy}
                         disabled={code.length !== 6}
                         onPress={() => {
-                            submit(code);
+                            submit(code).catch(showFailure);
                         }}
                     />
                     <View style={styles.sheetLinks}>
@@ -385,7 +394,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                             }
                             disabled={waitSeconds > 0 || start.busy}
                             onPress={() => {
-                                send(true);
+                                send(true).catch(showFailure);
                             }}
                         />
                         <TextLink
@@ -413,7 +422,7 @@ interface TextLinkProps {
 
 function TextLink({ label, onPress, disabled = false }: TextLinkProps) {
     return (
-        <Pressable
+        <ActionPressable
             onPress={onPress}
             disabled={disabled}
             accessibilityRole="button"
@@ -423,7 +432,7 @@ function TextLink({ label, onPress, disabled = false }: TextLinkProps) {
             <Text variant="small" tone={disabled ? "faint" : "ash"} weight="medium">
                 {label}
             </Text>
-        </Pressable>
+        </ActionPressable>
     );
 }
 
@@ -438,9 +447,11 @@ function NameSheet({
 }) {
     const [name, setName] = useState(initial);
     const [opened, setOpened] = useState(false);
+    const [shown, setShown] = useState(false);
     const rename = useAction(api.me.rename);
     if (visible !== opened) {
         setOpened(visible);
+        setShown(false);
         if (visible) setName(initial);
     }
     const save = async () => {
@@ -458,6 +469,7 @@ function NameSheet({
     return (
         <Sheet
             visible={visible}
+            onShow={() => setShown(true)}
             onClose={() => {
                 rename.reset();
                 onClose();
@@ -478,9 +490,9 @@ function NameSheet({
                 textContentType="name"
                 returnKeyType="done"
                 maxLength={40}
-                autoFocus
+                autoFocus={Platform.OS !== "android" || shown}
                 onSubmitEditing={() => {
-                    save();
+                    save().catch(showFailure);
                 }}
                 accessibilityLabel={t("settings.name")}
             />
@@ -490,7 +502,7 @@ function NameSheet({
                 loading={rename.busy}
                 disabled={name.trim() === ""}
                 onPress={() => {
-                    save();
+                    save().catch(showFailure);
                 }}
             />
         </Sheet>
@@ -592,7 +604,13 @@ function chipLabel(event: Event, group: Group): string {
     return stateLabel(event.state === "live" ? "live" : "ended");
 }
 
-function Events({ session }: { session: Session }) {
+function Events({
+    session,
+    onDragging,
+}: {
+    session: Session;
+    onDragging: (dragging: boolean) => void;
+}) {
     const router = useRouter();
     const events = useHostEvents();
     const list = events.data;
@@ -603,13 +621,41 @@ function Events({ session }: { session: Session }) {
     );
     const [settled, setSettled] = useState(false);
     useEffect(() => {
+        if (Platform.OS === "android") Keyboard.dismiss();
         storage.remove("nameNewHost");
         const timer = setTimeout(() => setSettled(true), SHEET_GONE_MS);
         return () => clearTimeout(timer);
     }, []);
     const still = useReduceMotion();
+    const insets = useSafeAreaInsets();
+    const [menuFor, setMenuFor] = useState<Event | null>(null);
 
     if (pulling && !events.loading) setPulling(false);
+
+    const [focused, setFocused] = useState(false);
+    useFocusEffect(
+        useCallback(() => {
+            setFocused(true);
+            return () => setFocused(false);
+        }, []),
+    );
+
+    const scroll = useRef<ScrollViewInstance>(null);
+    const content = useRef<HostInstance>(null);
+    const freshCard = useRef<HostInstance>(null);
+    const { started: fresh } = useLocalSearchParams<{ started?: string }>();
+    const freshReady = !!fresh && list?.some((e) => e.id === fresh && e.state !== "draft");
+    const [scrolled, setScrolled] = useState(false);
+    useEffect(() => {
+        if (!freshReady || !focused || !content.current || !freshCard.current) return;
+        freshCard.current.measureLayout(content.current, (_x, y) => {
+            scroll.current?.scrollTo({
+                y: Math.max(0, y - insets.top - FRESH_ROOM),
+                animated: !still,
+            });
+            router.setParams({ started: "" });
+        });
+    }, [fresh, freshReady, focused, insets.top, still, router]);
 
     const now = serverNow();
     const groups = list ? grouped(list, now) : [];
@@ -618,7 +664,7 @@ function Events({ session }: { session: Session }) {
         router.push(
             event.state === "draft"
                 ? { pathname: "/new", params: { event: event.id } }
-                : (`/e/${event.code}` as Href),
+                : `/e/${event.code}`,
         );
 
     const remove = (event: Event) => {
@@ -641,15 +687,20 @@ function Events({ session }: { session: Session }) {
         );
     };
 
-    const actions = (event: Event): { label: string; run: () => void; destructive?: boolean }[] => {
+    const actions = (event: Event): MenuAction[] => {
+        if (event.state === "draft") {
+            return [
+                { label: t("create.deleteDraft"), run: () => remove(event), destructive: true },
+            ];
+        }
         const del = { label: t("home.menu.delete"), run: () => remove(event), destructive: true };
-        if (event.state === "draft") return [del];
         const url = joinLink(event.code);
         const title = event.settings.title;
         return [
-            { label: t("home.menu.showCode"), run: () => setInviting(event) },
+            { label: t("home.menu.showCode"), icon: icons.qr, run: () => setInviting(event) },
             {
                 label: t("home.menu.shareLink"),
+                icon: icons.share,
                 run: () => {
                     shareLink(
                         title,
@@ -661,7 +712,12 @@ function Events({ session }: { session: Session }) {
             },
             {
                 label: t("home.menu.manage"),
-                run: () => router.push(`/e/${event.code}?manage=1` as Href),
+                icon: icons.settings,
+                run: () =>
+                    router.push({
+                        pathname: "/e/[code]",
+                        params: { code: event.code, manage: "1" },
+                    }),
             },
             del,
         ];
@@ -683,14 +739,9 @@ function Events({ session }: { session: Session }) {
             );
             return;
         }
-        Alert.alert(event.settings.title, undefined, [
-            ...items.map((i) => ({
-                text: i.label,
-                onPress: i.run,
-                ...(i.destructive ? { style: "destructive" as const } : {}),
-            })),
-            { text: t("common.cancel"), style: "cancel" as const },
-        ]);
+        // Android's alert holds three buttons at most and Back doesn't close it, so the menu is a
+        // sheet there.
+        setMenuFor(event);
     };
 
     return (
@@ -708,8 +759,12 @@ function Events({ session }: { session: Session }) {
                 }
             >
                 <ScrollView
+                    ref={scroll}
+                    innerViewRef={content}
                     style={styles.fill}
                     contentContainerStyle={{ flexGrow: 1, paddingBottom: 16 }}
+                    scrollEventThrottle={32}
+                    onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 0)}
                     refreshControl={
                         <RefreshControl
                             refreshing={pulling}
@@ -720,6 +775,8 @@ function Events({ session }: { session: Session }) {
                             tintColor={color.ash}
                         />
                     }
+                    onScrollBeginDrag={() => onDragging(true)}
+                    onScrollEndDrag={() => onDragging(false)}
                 >
                     <Header onSettings={() => router.push("/settings")} />
                     {list && events.error ? (
@@ -767,14 +824,19 @@ function Events({ session }: { session: Session }) {
                                             key={event.id}
                                             {...(still ? {} : { entering: FadeIn.duration(150) })}
                                         >
-                                            <EventCard
-                                                event={event}
-                                                group={group}
-                                                now={now}
-                                                onPress={() => open(event)}
-                                                onLongPress={() => showMenu(event)}
-                                                actions={actions(event)}
-                                            />
+                                            <View
+                                                ref={event.id === fresh ? freshCard : null}
+                                                collapsable={false}
+                                            >
+                                                <EventCard
+                                                    event={event}
+                                                    group={group}
+                                                    now={now}
+                                                    onPress={() => open(event)}
+                                                    onLongPress={() => showMenu(event)}
+                                                    actions={actions(event)}
+                                                />
+                                            </View>
                                         </Animated.View>
                                     ))}
                                 </View>
@@ -782,10 +844,40 @@ function Events({ session }: { session: Session }) {
                         </View>
                     )}
                     <View style={{ paddingHorizontal: 12, marginTop: space.xl }}>
-                        <JoinedEvents onOpen={(code) => router.push(`/e/${code}` as Href)} />
+                        <JoinedEvents
+                            onOpen={(code) =>
+                                router.push({ pathname: "/e/[code]", params: { code } })
+                            }
+                        />
                     </View>
                 </ScrollView>
             </Screen>
+            {scrolled ? (
+                <View style={[styles.statusShade, { height: insets.top }]} pointerEvents="none" />
+            ) : null}
+            <Sheet visible={menuFor !== null} onClose={() => setMenuFor(null)}>
+                {menuFor ? (
+                    <>
+                        <Text variant="heading" accessibilityRole="header">
+                            {menuFor.settings.title}
+                        </Text>
+                        <RowGroup>
+                            {actions(menuFor).map((action) => (
+                                <Row
+                                    key={action.label}
+                                    label={action.label}
+                                    {...(action.icon ? { icon: action.icon } : {})}
+                                    destructive={action.destructive === true}
+                                    onPress={() => {
+                                        setMenuFor(null);
+                                        action.run();
+                                    }}
+                                />
+                            ))}
+                        </RowGroup>
+                    </>
+                ) : null}
+            </Sheet>
             {inviting ? (
                 <InviteSheet
                     visible
@@ -846,13 +938,20 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
     );
 }
 
+interface MenuAction {
+    label: string;
+    icon?: PhosphorIcon;
+    run: () => void;
+    destructive?: boolean;
+}
+
 interface EventCardProps {
     event: Event;
     group: Group;
     now: Date;
     onPress: () => void;
     onLongPress: () => void;
-    actions: readonly { label: string; run: () => void }[];
+    actions: readonly MenuAction[];
 }
 
 function EventCard({ event, group, now, onPress, onLongPress, actions }: EventCardProps) {
@@ -878,8 +977,17 @@ function EventCard({ event, group, now, onPress, onLongPress, actions }: EventCa
                     contentFit="cover"
                     transition={200}
                 />
-            ) : (
-                <View style={[StyleSheet.absoluteFill, styles.cardBlank]}>
+            ) : null}
+            <View style={styles.chip}>
+                {live ? <View style={styles.liveDot} /> : null}
+                <Text variant="caption" weight="semibold">
+                    {chip}
+                </Text>
+            </View>
+            {/* Between the chip and the text, so a title that wraps at large sizes pushes it up
+                rather than covering it. */}
+            {event.coverUrl ? null : (
+                <View style={styles.cardBlank}>
                     <Icon
                         icon={occasionIcons[event.settings.occasion]}
                         size={56}
@@ -888,28 +996,16 @@ function EventCard({ event, group, now, onPress, onLongPress, actions }: EventCa
                     />
                 </View>
             )}
-            <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-                <Defs>
-                    <LinearGradient id="card" x1="0" y1="0" x2="0" y2="1">
-                        <Stop offset={0.25} stopColor={color.night} stopOpacity={0} />
-                        <Stop offset={1} stopColor={color.night} stopOpacity={0.9} />
-                    </LinearGradient>
-                </Defs>
-                <Rect width="100%" height="100%" fill="url(#card)" />
-            </Svg>
-            <View style={styles.chip}>
-                {live ? <View style={styles.liveDot} /> : null}
-                <Text variant="caption" weight="semibold">
-                    {chip}
-                </Text>
-            </View>
-            <View style={styles.cardText}>
-                <Text variant="heading" numberOfLines={2}>
-                    {event.settings.title}
-                </Text>
-                <Text variant="small" tone="soft" style={{ marginTop: 4 }} numberOfLines={2}>
-                    {line}
-                </Text>
+            {/* The shade belongs to the text, so it grows with it at large text sizes. It sits
+                outside the padding, which would otherwise shrink the scrim's drawing. */}
+            <View>
+                <Scrim stops={CARD_SHADE} />
+                <View style={styles.cardText}>
+                    <Text variant="heading">{event.settings.title}</Text>
+                    <Text variant="small" tone="soft" style={{ marginTop: 4 }}>
+                        {line}
+                    </Text>
+                </View>
             </View>
         </Pressable>
     );
@@ -978,9 +1074,12 @@ function Settings() {
                   : t("settings.deleteBodyEvents", { count: list.length }),
             t("settings.deleteConfirm"),
             () => {
-                remove.run().then((done) => {
-                    if (done !== undefined) leave();
-                });
+                remove
+                    .run()
+                    .then((done) => {
+                        if (done !== undefined) leave();
+                    })
+                    .catch(showFailure);
             },
         );
     };
@@ -1135,7 +1234,9 @@ function GuestHome() {
             <View style={styles.note}>
                 <Wordmark size={34} />
                 <View style={{ alignSelf: "stretch", marginTop: space.xxl }}>
-                    <JoinedEvents onOpen={(code) => router.push(`/e/${code}` as Href)} />
+                    <JoinedEvents
+                        onOpen={(code) => router.push({ pathname: "/e/[code]", params: { code } })}
+                    />
                 </View>
                 <Text
                     variant="title"
@@ -1149,7 +1250,11 @@ function GuestHome() {
                     {t("code.body")}
                 </Text>
                 <View style={{ alignSelf: "stretch", marginTop: space.l }}>
-                    <CodeEntry onSubmit={(code) => router.push(`/j/${code}` as Href)} />
+                    <CodeEntry
+                        onSubmit={(code) =>
+                            router.push({ pathname: "/j/[code]", params: { code } })
+                        }
+                    />
                 </View>
                 <Text variant="small" tone="ash" align="center" style={{ marginTop: space.xxl }}>
                     {t("web.homeBody")}
@@ -1198,7 +1303,10 @@ function openLink(url: string): void {
         Linking.openURL(url).catch(() => null);
         return;
     }
-    WebBrowser.openBrowserAsync(url, { controlsColor: color.paper }).catch(() => null);
+    WebBrowser.openBrowserAsync(url, {
+        controlsColor: color.paper,
+        toolbarColor: color.night,
+    }).catch(() => null);
 }
 
 const styles = StyleSheet.create({
@@ -1216,6 +1324,14 @@ const styles = StyleSheet.create({
         bottom: 0,
         backgroundColor: WELCOME_SHADE,
     },
+    legal: { marginTop: space.l, alignItems: "center" },
+    legalLinks: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        columnGap: space.m,
+    },
+    legalTarget: { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" },
     legalLink: { color: color.paper, textDecorationLine: "underline" },
     codeInput: { textAlign: "center", fontSize: 28, letterSpacing: 8 },
     sheetLinks: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4 },
@@ -1229,19 +1345,19 @@ const styles = StyleSheet.create({
     groupLabel: { paddingHorizontal: 10, marginTop: space.s },
     empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: gutter },
     card: {
-        height: 240,
+        minHeight: 240,
         borderRadius: radius.card,
         overflow: "hidden",
         backgroundColor: color.surface,
-        justifyContent: "flex-end",
+        justifyContent: "space-between",
     },
     placeholder: { opacity: 0.6 },
-    cardBlank: { alignItems: "center", justifyContent: "center", paddingBottom: 60 },
-    cardText: { padding: 18 },
+    cardBlank: { flexGrow: 1, alignItems: "center", justifyContent: "center" },
+    cardText: { padding: 18, paddingTop: 48 },
+    statusShade: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.night },
     chip: {
-        position: "absolute",
-        top: 14,
-        left: 14,
+        alignSelf: "flex-start",
+        margin: 14,
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
@@ -1264,3 +1380,9 @@ const styles = StyleSheet.create({
         alignSelf: "center",
     },
 });
+
+function showFailure(error: unknown) {
+    showToast(problem(asApiError(error).code));
+}
+
+declare const require: MetroAsset;

@@ -3,14 +3,18 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import type { IncomingMessage } from "node:http";
+import { z } from "zod";
 import { accounts, startAccountWorkers } from "./accounts.ts";
-import { billing } from "./billing.ts";
+import { billing, startBillingWorkers } from "./billing.ts";
 import { migrate, role, runsJobs, sql, startQueue, stopQueue } from "./db.ts";
 import { startDeletionWorkers } from "./deletion.ts";
 import { flushTracking } from "./monitoring.ts";
 import { eventRoutes } from "./events.ts";
 import {
     ApiError,
+    body,
+    devRoutes,
     errorDetail,
     isProduction,
     launchGaps,
@@ -26,6 +30,8 @@ const origins = (process.env.CORS_ORIGINS ?? "http://localhost:8173,http://local
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
+
+const Outage = z.object({ seconds: z.number().int().min(0).max(300), run: z.string().uuid() });
 
 function reachable(): Promise<boolean> {
     return sql`select 1`.then(
@@ -48,6 +54,24 @@ export function createApp(): Hono {
             ms: Math.round(performance.now() - started),
         });
     });
+
+    if (devRoutes) {
+        const outages = new Map<string, number>();
+        app.post("/v1/dev/outage", async (c) => {
+            const { seconds, run } = await body(c, Outage);
+            const now = Date.now();
+            for (const [id, until] of outages) if (until <= now) outages.delete(id);
+            if (seconds === 0) outages.delete(run);
+            else outages.set(run, now + seconds * 1000);
+            return c.body(null, 204);
+        });
+        app.use("/v1/*", async (c, next) => {
+            const run = c.req.header("X-Maestro");
+            if (!run || (outages.get(run) ?? 0) <= Date.now()) return next();
+            (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket.destroy();
+            return c.body(null, 503);
+        });
+    }
 
     app.use(
         "*",
@@ -107,6 +131,7 @@ export function createApp(): Hono {
 export async function startWorkers(): Promise<void> {
     await startQueue();
     await startAccountWorkers();
+    await startBillingWorkers();
     await startDeletionWorkers();
     await startNotifyWorkers();
     await startShotWorkers();
@@ -136,16 +161,25 @@ async function main(): Promise<void> {
                   log("info", "api listening", { port: info.port, role }),
               );
     if (role === "worker") log("info", "worker running");
+    let stopping = false;
     const shutdown = (signal: string) => {
+        if (stopping) return;
+        stopping = true;
         log("info", "shutting down", { signal });
         server?.close();
-        stopQueue()
-            .then(() => sql.end({ timeout: 5 }))
-            .catch((error: unknown) =>
-                log("error", "shutdown failed", { error: errorDetail(error) }, error),
-            )
-            .then(flushTracking)
-            .finally(() => process.exit(0));
+        async function finish() {
+            let status = 0;
+            for (const close of [stopQueue, () => sql.end({ timeout: 5 }), flushTracking]) {
+                try {
+                    await close();
+                } catch (error) {
+                    status = 1;
+                    log("error", "shutdown failed", { error: errorDetail(error) }, error);
+                }
+            }
+            process.exit(status);
+        }
+        finish().catch(() => process.exit(1));
     };
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));

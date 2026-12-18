@@ -1,4 +1,6 @@
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { photoSaver } from "./src/save.web";
 import { unzipSync } from "fflate";
 import { expect, test, type Browser, type Page, type Download } from "@playwright/test";
 import { call, eventsForFile, API, mail, shoot, until } from "./testing";
@@ -69,9 +71,9 @@ function photos(page: Page, route: string) {
 
 async function beforeRenewal(page: Page, url: string) {
     const query = new URL(url).searchParams;
-    const stamp = query
-        .get("X-Amz-Date")!
-        .replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z");
+    const date = query.get("X-Amz-Date");
+    assert(date);
+    const stamp = date.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z");
     const expiry = Date.parse(stamp) + Number(query.get("X-Amz-Expires")) * 1000;
     const now = await page.evaluate(() => Date.now());
     expect(expiry - now).toBeGreaterThan(11 * 60_000);
@@ -103,9 +105,11 @@ test("a roll pages from the server and the viewer pages within it", async ({ bro
         () => call("GET", path, { device: ben }),
         (g) => g.total === 62 && g.kind === "photos",
     );
-    const guest = (gallery.items as { photographer: { id: string; name: string } }[]).find(
+    const match = (gallery.items as { photographer: { id: string; name: string } }[]).find(
         (p) => p.photographer.name === "Ana",
-    )!.photographer.id;
+    );
+    assert(match);
+    const guest = match.photographer.id;
     const page = await asGuest(browser, ben);
     const pages: string[][] = [];
     page.on("response", async (res) => {
@@ -134,6 +138,49 @@ test("a roll pages from the server and the viewer pages within it", async ({ bro
     expect(new Set(pages.flat()).size).toBe(61);
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByText("60 of 61", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByText("Hide photos from Ana", { exact: true }).click();
+    await page.getByText("Hide photos from Ana", { exact: true }).last().click();
+    await page.goto(`/e/${event.code}`);
+    await expect(page.getByLabel("Photo by Ana")).toHaveCount(0);
+    await page.getByLabel("Photo by Ben").first().click();
+    await expect(page.getByText("1 of 1", { exact: true })).toBeVisible();
+    const refreshed = page.waitForResponse(
+        (r) => r.ok() && r.url().includes(`/v1/e/${event.code}/gallery?cursor=`),
+    );
+    await page.keyboard.press("Escape");
+    await refreshed;
+    const save = page.getByRole("button", { name: "Save all photos" });
+    await expect(save).toBeVisible();
+    const stopped = page.waitForRequest(`**/v1/e/${event.code}/gallery`);
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await page.route(
+        `**/v1/e/${event.code}/gallery`,
+        async (route) => {
+            await hold;
+            await route.continue();
+        },
+        { times: 1 },
+    );
+    const cursors: string[] = [];
+    page.on("request", (request) => {
+        if (request.url().includes("/gallery?cursor=")) cursors.push(request.url());
+    });
+    await save.click();
+    try {
+        await stopped;
+        await page.getByRole("button", { name: "Stop", exact: true }).click();
+    } finally {
+        release();
+    }
+    await expect(save).toBeVisible();
+    expect(cursors).toHaveLength(0);
+    const download = page.waitForEvent("download");
+    await save.click();
+    expect(Object.keys(unzipSync(await readFile(await (await download).path())))).toHaveLength(1);
 });
 
 test("the viewer moves with the arrow keys and closes with Escape", async ({ browser }) => {
@@ -165,7 +212,9 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
     await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
     const before = requests.length;
 
-    await beforeRenewal(page, (await first)[0]!.url);
+    const [photo] = await first;
+    assert(photo);
+    await beforeRenewal(page, photo.url);
     expect(requests).toHaveLength(before);
     const renewed = photos(page, "gallery");
     await page.clock.fastForward(120_000);
@@ -193,11 +242,13 @@ test("recap renews the same slides after likes change", async ({ browser }) => {
     await page.goto(`/e/${code}/recap`);
     const picked = await first;
     await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
-    await beforeRenewal(page, picked[0]!.url);
+    assert(picked[0]);
+    await beforeRenewal(page, picked[0].url);
     const all = await call("GET", `/v1/e/${code}/gallery`, { device: ana });
     const other = (all.items as { id: string }[]).find(
         (p) => !picked.some((item) => p.id === item.id),
-    )!;
+    );
+    assert(other);
     await call("POST", `/v1/shots/${other.id}/like`, { device: ana });
     const renewed = photos(page, "highlights?for=recap&ids=");
     await page.clock.fastForward(120000);
@@ -325,9 +376,12 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
         .getByLabel(/^Photo by /)
         .first()
         .click();
+    await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
-    await beforeRenewal(page, (await first)[0]!.url);
+    const [photo] = await first;
+    assert(photo);
+    await beforeRenewal(page, photo.url);
     await page.context().setOffline(true);
     const failed = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/gallery"));
     await page.clock.fastForward(120000);
@@ -355,11 +409,12 @@ test("likes roll back offline, persist online and local hiding survives reopenin
     await page.getByLabel("Photo by Ana").first().click();
     const like = page.getByRole("button", { name: /^Like, / });
     const initial = await like.getAttribute("aria-label");
+    assert(initial);
     await page.context().setOffline(true);
     const failed = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/like"));
     await like.click();
     await failed;
-    await expect(like).toHaveAttribute("aria-label", initial!);
+    await expect(like).toHaveAttribute("aria-label", initial);
     await page.context().setOffline(false);
     const saved = page.waitForResponse(
         (r) => r.url().endsWith("/like") && r.request().method() === "POST" && r.ok(),
@@ -367,7 +422,7 @@ test("likes roll back offline, persist online and local hiding survives reopenin
     await like.click();
     await saved;
     await page.reload();
-    await expect(like).not.toHaveAttribute("aria-label", initial!);
+    await expect(like).not.toHaveAttribute("aria-label", initial);
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByText("Hide photos from Ana", { exact: true }).click();
     await expect(page.getByText("Hide Ana's photos?")).toBeVisible();
@@ -395,7 +450,8 @@ test("reports hide a photo across devices and a host can review it", async ({ br
     const guest = () => call("GET", path, { device: ben });
     const gallery = await until(guest, (g) => g.total === 3);
     const rows = gallery.items as { id: string; photographer: { name: string; id: string } }[];
-    const shot = rows.find((p) => p.photographer.name === "Ana")!;
+    const shot = rows.find((p) => p.photographer.name === "Ana");
+    assert(shot);
     for (const [index, device] of [ben, crypto.randomUUID(), crypto.randomUUID()].entries()) {
         if (device !== ben)
             await call("POST", `/v1/e/${event.code}/join`, {
@@ -465,3 +521,41 @@ test("the people list draws only what is on screen", async ({ browser }) => {
     expect(drawn).toBeGreaterThan(0);
     expect(drawn).toBeLessThan(250);
 });
+
+test("split archives preserve each original JPEG exactly once", async () => {
+    const files: Blob[] = [];
+    const saver = await photoSaver("Test", jpeg.length * 2, (blob) => files.push(blob));
+    const url = URL.createObjectURL(new Blob([new Uint8Array(jpeg)]));
+    try {
+        for (let i = 0; i < 5; i++) await saver.add(url);
+        saver.finish();
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+    expect(files).toHaveLength(3);
+    const names: string[] = [];
+    for (const file of files)
+        for (const [name, bytes] of Object.entries(
+            unzipSync(new Uint8Array(await file.arrayBuffer())),
+        )) {
+            names.push(name);
+            expect(Buffer.from(bytes).equals(Buffer.from(jpeg))).toBe(true);
+        }
+    expect(names).toEqual([1, 2, 3, 4, 5].map((i) => `linger-0000${i}.jpg`));
+});
+
+for (const hours of [-6, 6])
+    test(`Save all uses server time with a ${hours} hour device offset`, async ({ browser }) => {
+        const page = await asGuest(browser, ben);
+        await page.clock.install({ time: new Date(Date.now() + hours * 3600000) });
+        const requests = galleryRequests(page);
+        await page.goto(`/e/${code}`);
+        await expect(page.getByLabel("Photo by Ana").first()).toBeVisible();
+        const before = requests.length;
+        const download = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Save all photos" }).click();
+        expect(Object.keys(unzipSync(await readFile(await (await download).path())))).toHaveLength(
+            TOTAL,
+        );
+        expect(requests.length - before).toBe(1);
+    });

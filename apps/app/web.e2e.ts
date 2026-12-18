@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { globSync } from "node:fs";
 import { promisify } from "node:util";
@@ -133,6 +134,25 @@ test("guests join, shoot, and see each other's photos only after the reveal", as
 
 const simulator = process.env.E2E_IOS_DEVICE;
 if (simulator) {
+    const flows = process.env.E2E_IOS_FLOWS ?? "apps/app/flows";
+    if (process.env.E2E_MAESTRO) {
+        test("native release flows", async () => {
+            const info = test.info();
+            test.setTimeout(1_800_000);
+            await promisify(execFile)(
+                "maestro",
+                [
+                    "--device",
+                    simulator,
+                    "test",
+                    flows,
+                    "--test-output-dir",
+                    info.outputPath("maestro"),
+                ],
+                { timeout: 1_740_000 },
+            );
+        });
+    }
     test("two guests join an iOS invite and lose access after account deletion", async ({
         browser,
         request,
@@ -145,17 +165,21 @@ if (simulator) {
                 "--device",
                 simulator,
                 "test",
-                "apps/app/flows/account.yaml",
+                `${flows}/account.yaml`,
                 "--test-output-dir",
                 output,
                 "-e",
                 "BROWSER_GUESTS=2",
+                "-e",
+                "TEST_PICKER=1",
             ],
             { timeout: 270_000 },
         );
         const join = async () => {
             const screenshot = () => globSync("**/native-host-invite.png", { cwd: output })[0];
             await expect.poll(screenshot, { timeout: 200_000 }).toBeTruthy();
+            const file = screenshot();
+            assert(file);
             const { stdout } = await run("swift", [
                 "-e",
                 `
@@ -167,7 +191,7 @@ if (simulator) {
                     print(qr.messageString ?? "")
                 }
             `,
-                info.outputPath("maestro", screenshot()!),
+                info.outputPath("maestro", file),
             ]);
             const invite = new URL(stdout.trim());
             expect(invite.origin).toBe("http://localhost:8173");
@@ -180,7 +204,7 @@ if (simulator) {
                     await expect(
                         page.getByText(/You're invited to shoot Account.check/).first(),
                     ).toBeVisible();
-                    await page.getByRole("button", { name: "Join now" }).click();
+                    await page.getByRole("button", { name: /^(Join now|Open camera)$/ }).click();
                     await page.getByLabel("Your name").fill(name);
                     const joined = page.waitForResponse(
                         (res) =>

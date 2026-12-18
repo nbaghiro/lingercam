@@ -563,18 +563,16 @@ eventRoutes.post("/v1/events/:id/live", async (c) => {
     return c.json({ event: await hostEventJson((await advance(live.id)) ?? live) });
 });
 
-eventRoutes.delete("/v1/events/:id/guests/:guestId", async (c) => {
-    const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    const guestId = c.req.param("guestId");
-    const [guest] = z.uuid().safeParse(guestId).success
-        ? await db
-              .select()
-              .from(guests)
-              .where(and(eq(guests.id, guestId), eq(guests.eventId, event.id)))
-        : [];
-    if (!guest || guest.isHost) {
-        throw new ApiError(404, "not-found", "That guest isn't at this event.");
-    }
+export async function guestAt(event: EventRow, guestId: string): Promise<GuestRow | null> {
+    if (!z.uuid().safeParse(guestId).success) return null;
+    const [guest] = await db
+        .select()
+        .from(guests)
+        .where(and(eq(guests.id, guestId), eq(guests.eventId, event.id)));
+    return guest && !guest.isHost ? guest : null;
+}
+
+export async function removeGuest(event: EventRow, guest: GuestRow): Promise<number> {
     const theirs = await db
         .select({ id: shots.id, state: shots.state })
         .from(shots)
@@ -605,6 +603,14 @@ eventRoutes.delete("/v1/events/:id/guests/:guestId", async (c) => {
         }
     }
     log("info", "guest removed", { eventId: event.id, photos: theirs.length });
+    return theirs.length;
+}
+
+eventRoutes.delete("/v1/events/:id/guests/:guestId", async (c) => {
+    const event = await ownedEvent(await requireHost(c), c.req.param("id"));
+    const guest = await guestAt(event, c.req.param("guestId"));
+    if (!guest) throw new ApiError(404, "not-found", "That guest isn't at this event.");
+    await removeGuest(event, guest);
     return c.body(null, 204);
 });
 
@@ -709,11 +715,10 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     }
     const input = await body(c, JoinRequest);
     const ip = clientIp(c);
-    let guest: GuestRow;
-    let added = false;
+    let result: { guest: GuestRow; added: boolean };
     let fullAt: number | null = null;
     try {
-        guest = await db.transaction(async (tx) => {
+        result = await db.transaction(async (tx) => {
             const [locked] = await tx
                 .select()
                 .from(events)
@@ -736,13 +741,13 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 throw new ApiError(403, "removed", "The host removed you from this event.");
             }
             if (existing) {
-                if (existing.name === input.name) return existing;
+                if (existing.name === input.name) return { guest: existing, added: false };
                 const [renamed] = await tx
                     .update(guests)
                     .set({ name: input.name })
                     .where(eq(guests.id, existing.id))
                     .returning();
-                return renamed ?? existing;
+                return { guest: renamed ?? existing, added: false };
             }
             if (!locked) throw notFound();
             placesPerAddressEvent.check(`${ip}:${event.id}`);
@@ -777,9 +782,8 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .values({ eventId: event.id, device: input.device, name: input.name })
                 .returning();
             if (!created) throw new Error("Guest insert returned nothing");
-            added = true;
             if (taken + 1 >= locked.guestLimit) fullAt = locked.guestLimit;
-            return created;
+            return { guest: created, added: true };
         });
     } catch (error) {
         if (error instanceof ApiError && error.code === "event-full" && fullAt !== null) {
@@ -787,6 +791,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
         }
         throw error;
     }
+    const { added, guest } = result;
     if (added) {
         placesPerAddressEvent.hit(`${ip}:${event.id}`);
         placesPerAddress.hit(ip);

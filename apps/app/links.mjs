@@ -24,18 +24,22 @@ const hashes = target.sha256_cert_fingerprints;
 if (
     target.package_name !== "app.lingercam" ||
     !Array.isArray(hashes) ||
-    !hashes.every((hash) => fingerprint.test(hash)) ||
+    !hashes.every((hash) => typeof hash === "string" && fingerprint.test(hash)) ||
     (release && hashes.length === 0)
 )
     throw new Error(
         "Expected Android signing certificate SHA-256 fingerprints in assetlinks.json.",
     );
 if (
-    !detail.appIDs.some((id) =>
-        (release
-            ? /^[A-Z0-9]{10}\.app\.lingercam$/
-            : /^(?:TEAMID|[A-Z0-9]{10})\.app\.lingercam$/
-        ).test(id),
+    !Array.isArray(detail.appIDs) ||
+    detail.appIDs.length !== 1 ||
+    !detail.appIDs.every(
+        /** @param {unknown} id */ (id) =>
+            typeof id === "string" &&
+            (release
+                ? /^[A-Z0-9]{10}\.app\.lingercam$/
+                : /^(?:TEAMID|[A-Z0-9]{10})\.app\.lingercam$/
+            ).test(id),
     )
 ) {
     throw new Error("Expected the Apple distribution team ID in apple-app-site-association.");

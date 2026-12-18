@@ -21,7 +21,7 @@ SplashScreen.preventAutoHideAsync().catch(() => null);
 NetInfo.configure({ reachabilityShouldRun: () => false });
 
 // A deep link to an event opens with the events list under it, so Back has somewhere to go.
-export const unstable_settings = { initialRouteName: "index" };
+export const unstable_settings = { anchor: "index" };
 
 /** The splash waits this long for the stored session before showing the app anyway. */
 const SPLASH_TIMEOUT_MS = 3000;

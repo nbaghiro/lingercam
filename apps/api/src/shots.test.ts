@@ -28,6 +28,7 @@ import {
     shoot,
     upload,
     waitFor,
+    field,
 } from "./testing.ts";
 
 beforeAll(async () => {
@@ -37,6 +38,27 @@ beforeAll(async () => {
 afterAll(stopQueue);
 
 describe("reserving shots", () => {
+    test.each(["event", "account"])(
+        "deleting the %s while guests reserve shots completes without a deadlock",
+        async (target) => {
+            const { token } = await newHost();
+            const event = await newEvent(token, { live: true });
+            const guest = await join(event.code);
+            const [deleted, ...reserved] = await Promise.all([
+                call("DELETE", target === "event" ? `/v1/events/${event.id}` : "/v1/me", { token }),
+                ...Array.from({ length: 4 }, () =>
+                    call("POST", `/v1/e/${event.code}/shots`, {
+                        device: guest.device,
+                        json: { clientId: crypto.randomUUID() },
+                    }),
+                ),
+            ]);
+            expect(deleted.status).toBe(204);
+            for (const reply of reserved) expect([201, 403, 404]).toContain(reply.status);
+            expect(await db.select().from(events).where(eq(events.id, event.id))).toEqual([]);
+            expect(await db.select().from(shots).where(eq(shots.eventId, event.id))).toEqual([]);
+        },
+    );
     test("20 parallel reservations against an allowance of 5 give exactly 5", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true, settings: { shotsPerGuest: 5 } });
@@ -48,7 +70,7 @@ describe("reserving shots", () => {
         );
         const ok = replies.filter((r) => r.status === 201);
         expect(ok).toHaveLength(5);
-        expect(replies.filter((r) => String(r.body.code) === "no-shots-left")).toHaveLength(15);
+        expect(replies.filter((r) => r.body.code === "no-shots-left")).toHaveLength(15);
         const rows = await db.select().from(shots).where(eq(shots.guestId, guest.guestId));
         expect(rows).toHaveLength(5);
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
@@ -74,21 +96,21 @@ describe("reserving shots", () => {
             await db
                 .update(shots)
                 .set({ reservedAt: stale })
-                .where(eq(shots.id, String(r.body.shotId)));
+                .where(eq(shots.id, field(r, "shotId")));
         }
-        expect(await upload(String(reserved[0]?.body.uploadUrl), await samplePhoto())).toBe(200);
+        expect(await upload(field(reserved[0], "uploadUrl"), await samplePhoto())).toBe(200);
         expect(await releaseExpired()).toBeGreaterThanOrEqual(1);
 
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
         expect(me.body.shotsLeft).toBe(1);
         const again = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
         expect(again.status).toBe(201);
-        const late = await call("POST", `/v1/shots/${String(reserved[0]?.body.shotId)}/confirm`, {
+        const late = await call("POST", `/v1/shots/${field(reserved[0], "shotId")}/confirm`, {
             device: guest.device,
         });
         expect(late.status).toBe(200);
         expect(late.body.shot?.state).not.toBe("reserved");
-        const lost = await call("POST", `/v1/shots/${String(reserved[1]?.body.shotId)}/confirm`, {
+        const lost = await call("POST", `/v1/shots/${field(reserved[1], "shotId")}/confirm`, {
             device: guest.device,
         });
         expect(lost.body.code).toBe("reservation-expired");
@@ -100,11 +122,11 @@ describe("reserving shots", () => {
         const a = await join(event.code, "A");
         const b = await join(event.code, "B");
         const r = await call("POST", `/v1/e/${event.code}/shots`, { device: a.device });
-        const id = String(r.body.shotId);
+        const id = field(r, "shotId");
         expect(
             (await call("POST", `/v1/shots/${id}/confirm`, { device: a.device })).body.code,
         ).toBe("not-uploaded");
-        expect(await upload(String(r.body.uploadUrl), await samplePhoto())).toBe(200);
+        expect(await upload(field(r, "uploadUrl"), await samplePhoto())).toBe(200);
         expect((await call("POST", `/v1/shots/${id}/confirm`, { device: b.device })).status).toBe(
             404,
         );
@@ -142,7 +164,7 @@ describe("reserving shots", () => {
         "a %s event takes photos from before the end for a while after it (%s)",
         async (revealMode, after) => {
             const { token } = await newHost();
-            const revealAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
+            const revealAt = new Date(Date.now() + 3 * 3_600_000).toISOString();
             const event = await newEvent(token, {
                 live: true,
                 settings: { revealMode, ...(revealMode === "custom" ? { revealAt } : {}) },
@@ -156,8 +178,8 @@ describe("reserving shots", () => {
                 json: { takenAt },
             });
             expect(reserved.status).toBe(201);
-            expect(await upload(String(reserved.body.uploadUrl), await samplePhoto())).toBe(200);
-            const id = String(reserved.body.shotId);
+            expect(await upload(field(reserved, "uploadUrl"), await samplePhoto())).toBe(200);
+            const id = field(reserved, "shotId");
             const confirmed = await call("POST", `/v1/shots/${id}/confirm`, {
                 device: guest.device,
             });
@@ -179,7 +201,7 @@ describe("reserving shots", () => {
             ),
         );
         expect(replies.map((r) => r.status)).toEqual([201, 201, 201, 201]);
-        expect(new Set(replies.map((r) => String(r.body.shotId))).size).toBe(1);
+        expect(new Set(replies.map((r) => field(r, "shotId"))).size).toBe(1);
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
         expect(me.body.shotsLeft).toBe(4);
         const other = await call("POST", `/v1/e/${event.code}/shots`, {
@@ -194,9 +216,9 @@ describe("reserving shots", () => {
         const event = await newEvent(token, { live: true });
         const guest = await join(event.code);
         const r = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
-        const id = String(r.body.shotId);
+        const id = field(r, "shotId");
         const huge = Buffer.alloc(15 * 1024 * 1024 + 1, 1);
-        expect(await upload(String(r.body.uploadUrl), huge)).toBe(200);
+        expect(await upload(field(r, "uploadUrl"), huge)).toBe(200);
         const confirmed = await call("POST", `/v1/shots/${id}/confirm`, { device: guest.device });
         expect(confirmed.status).toBe(413);
         expect(await exists(keys.shot(event.id, id, "original"))).toBe(false);
@@ -209,8 +231,8 @@ describe("developing failures", () => {
         const event = await newEvent(token, { live: true, settings: { shotsPerGuest: 5 } });
         const guest = await join(event.code);
         const r = await call("POST", `/v1/e/${event.code}/shots`, { device: guest.device });
-        const id = String(r.body.shotId);
-        expect(await upload(String(r.body.uploadUrl), Buffer.from("not a jpeg at all"))).toBe(200);
+        const id = field(r, "shotId");
+        expect(await upload(field(r, "uploadUrl"), Buffer.from("not a jpeg at all"))).toBe(200);
         await call("POST", `/v1/shots/${id}/confirm`, { device: guest.device });
         expect((await developShot(id))?.state).toBe("failed");
         const me = await call("GET", `/v1/e/${event.code}/me`, { device: guest.device });
@@ -247,11 +269,13 @@ describe("developing failures", () => {
         const event = await newEvent(token, { live: true });
         const guest = await join(event.code);
         const id = await shoot(event.code, guest.device);
-        const developing = developShot(id);
-        await db.delete(events).where(eq(events.id, event.id));
-        await developing;
-        await developShot(id);
-        expect(await list(keys.event(event.id))).toEqual([]);
+        const [, deleted] = await Promise.all([
+            developShot(id),
+            call("DELETE", `/v1/events/${event.id}`, { token }),
+        ]);
+        expect(deleted.status).toBe(204);
+        expect(await developShot(id)).toBeNull();
+        await waitFor(async () => (await list(keys.event(event.id))).length === 0);
     });
 
     test("stuck uploads are queued again, and given back after six hours", async () => {

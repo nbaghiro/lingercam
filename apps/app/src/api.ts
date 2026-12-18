@@ -33,7 +33,7 @@ export function calendarLink(code: string): string {
 }
 
 export function siteLink(path: "privacy" | "terms" | "support" | "delete-account"): string {
-    return `${SITE_URL}/${path}`;
+    return `${SITE_URL}/${path}/`;
 }
 
 export const Host = z.object({
@@ -284,6 +284,8 @@ async function request<T extends z.ZodType>(
     { body, query, schema }: RequestOptions<T>,
 ): Promise<z.infer<T>> {
     const headers: Record<string, string> = { Accept: "application/json", "X-Device": deviceId() };
+    const run = __DEV__ && storage.getString("maestroRun");
+    if (run) headers["X-Maestro"] = run;
     if (current) headers.Authorization = `Bearer ${current.session}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const search = new URLSearchParams();
@@ -364,8 +366,9 @@ export const api = {
             request("POST", leave ? "/v1/auth/demo-guest?leave=1" : "/v1/auth/demo-guest", {
                 schema: z.object({ codes: z.array(z.string()) }),
             }),
+        endSession: () => request("POST", "/v1/auth/sign-out", { schema: Ok }),
         async signOut(): Promise<void> {
-            await request("POST", "/v1/auth/sign-out", { schema: Ok }).catch(() => null);
+            await api.auth.endSession().catch(() => null);
             storage.remove(PUSH_KEY);
             await saveSession(null);
         },
@@ -379,10 +382,9 @@ export const api = {
             return host;
         },
         async delete(): Promise<true> {
-            const codes = await request("GET", "/v1/events", { schema: EventsEnvelope })
-                .then((events) => events.map((event) => event.code))
-                .catch(() => []);
-            await request("DELETE", "/v1/me", { schema: Ok });
+            const { codes } = await request("DELETE", "/v1/me?include=codes", {
+                schema: z.object({ codes: z.array(z.string()) }),
+            });
             await forgetEvents(codes);
             await saveSession(null);
             return true;
@@ -513,18 +515,24 @@ export function signedUrlExpiry(url: string): number | null {
     return Date.UTC(y ?? 0, (mo ?? 1) - 1, d ?? 1, h ?? 0, mi ?? 0, s ?? 0) + seconds * 1000;
 }
 
-const forgetters = new Set<(codes: readonly string[]) => void>();
+type Forget = (codes: readonly string[], keepPhotos: boolean) => void;
 
-export function onForgetEvents(forget: (codes: readonly string[]) => void): () => void {
+const forgetters = new Set<Forget>();
+
+export function onForgetEvents(forget: Forget): () => void {
     forgetters.add(forget);
     return () => forgetters.delete(forget);
 }
 
-async function forgetEvents(codes: readonly string[]): Promise<void> {
+export async function forgetGoneEvent(code: string): Promise<void> {
+    await forgetEvents([code], true);
+}
+
+async function forgetEvents(codes: readonly string[], gone = false): Promise<void> {
     for (const code of codes) {
         storage.remove(`moment:${code}`);
         storage.remove(`reminder:${code}`);
-        forgetCached(`summary:${code}`);
+        if (!gone) forgetCached(`summary:${code}`);
         forgetCached(`me:${code}`);
         forgetCached(`people:${code}`);
         forgetCached(`highlights:moment:${code}`);
@@ -534,7 +542,7 @@ async function forgetEvents(codes: readonly string[]): Promise<void> {
             );
         }
     }
-    for (const forget of forgetters) forget(codes);
+    for (const forget of forgetters) forget(codes, gone);
 }
 
 const FRESH_MS = 30_000;
@@ -588,7 +596,14 @@ function fetchKey(key: string): Promise<void> {
     if (running) return running;
     const load = loaders.get(key);
     if (!load) return Promise.resolve();
-    setEntry(key, { loading: true, error: null });
+    const previous = entryOf(key);
+    const deleted =
+        key.startsWith("summary:") &&
+        previous.data !== undefined &&
+        (previous.error?.code === "gone" || previous.error?.code === "not-found")
+            ? previous.error
+            : null;
+    setEntry(key, { loading: true, error: deleted });
     const run: Promise<void> = load()
         .then(
             (data) => {
@@ -597,7 +612,7 @@ function fetchKey(key: string): Promise<void> {
             },
             (error: unknown) => {
                 if (inFlight.get(key) === run)
-                    setEntry(key, { error: asApiError(error), loading: false });
+                    setEntry(key, { error: deleted ?? asApiError(error), loading: false });
             },
         )
         .finally(() => {

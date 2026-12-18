@@ -9,6 +9,7 @@ export default defineConfig({
     testMatch: "**/*.e2e.ts",
     timeout: 300_000,
     expect: { timeout: 20_000 },
+    forbidOnly: true,
     fullyParallel: false,
     workers: 1,
     retries: 0,
@@ -22,6 +23,9 @@ export default defineConfig({
     projects: [
         {
             name: "chromium",
+            ...(process.env.E2E_SPLIT
+                ? {}
+                : { grepInvert: /the worker catches up a missed reveal/ }),
             use: {
                 browserName: "chromium",
                 launchOptions: {
@@ -52,7 +56,7 @@ export default defineConfig({
             timeout: 120_000,
         },
         {
-            command: "pnpm --filter app web",
+            command: process.env.E2E_EXPORT ? "node scripts/preview.ts" : "pnpm --filter app web",
             url: app,
             reuseExistingServer: !process.env.CI,
             timeout: 180_000,

@@ -9,6 +9,7 @@ const ROOT = new URL("../", import.meta.url);
 const R2_ENV = new URL(".env.r2", ROOT);
 const BUCKET = "lingercam-dev";
 
+/** @param {string} key */
 function fromEnv(key) {
     const env = readFileSync(new URL(".env", ROOT), "utf8");
     const value = env.match(new RegExp(`^${key}=(.*)$`, "m"))?.[1]?.trim();

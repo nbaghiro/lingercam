@@ -4,7 +4,7 @@ import { shootingPhase, type ShootingPhase } from "@linger/core/shots";
 import { useNetInfo } from "@react-native-community/netinfo";
 import { File } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useRouter, type Href } from "expo-router";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -22,6 +22,7 @@ import {
     useCode,
     devChrome,
     api,
+    forgetGoneEvent,
     invalidate,
     onForgetEvents,
     serverNow,
@@ -47,7 +48,8 @@ import {
     icons,
     useReduceMotion,
 } from "@/ui";
-import { enqueue, setShotsLeft, useShots, type ShotsState } from "@/uploads";
+import { openPhotoSettings } from "@/save";
+import { enqueue, saveRefused, setShotsLeft, useShots, type ShotsState } from "@/uploads";
 
 export type FlashMode = "auto" | "on" | "off";
 
@@ -123,6 +125,48 @@ export function isGone(data: unknown, error: ApiError | null): boolean {
     return data !== undefined && (error?.code === "not-found" || error?.code === "gone");
 }
 
+export function useForgetGone(code: string, gone: boolean): void {
+    useEffect(() => {
+        if (gone) forgetGoneEvent(code).catch(() => null);
+    }, [code, gone]);
+}
+
+export function RecoverPhotos({ code }: { code: string }) {
+    const shots = useShots(code);
+    const [busy, setBusy] = useState(false);
+    const [denied, setDenied] = useState(false);
+    if (!shots.refused) return null;
+    const web = Platform.OS === "web";
+    const save = () => {
+        setBusy(true);
+        saveRefused(code)
+            .then((left) => setDenied(!web && left > 0))
+            .catch(() => setDenied(!web))
+            .finally(() => setBusy(false));
+    };
+    return (
+        <>
+            <Text variant="small" align="center">
+                {t(denied ? "save.denied" : web ? "uploads.refusedWeb" : "uploads.refused", {
+                    count: shots.refused,
+                })}
+            </Text>
+            <Button
+                label={t(web ? "uploads.download" : "uploads.save")}
+                onPress={save}
+                loading={busy}
+            />
+            {denied ? (
+                <Button
+                    label={t("common.openSettings")}
+                    onPress={openPhotoSettings}
+                    variant="glass"
+                />
+            ) : null}
+        </>
+    );
+}
+
 const FLASH_KEY = "flashMode";
 
 function readFlash(): FlashMode {
@@ -162,12 +206,16 @@ export function useCameraEvent(): CameraEvent {
     const shots = useShots(code);
     const now = useEventClock(eventMarks(summary.data));
 
-    useEffect(() => {
-        if (me.data) setShotsLeft(code, me.data.shotsLeft);
-    }, [code, me.data]);
+    const gone = isGone(summary.data, summary.error);
+    useForgetGone(code, gone);
 
     useEffect(() => {
-        if (me.error?.code === "not-joined") router.replace(`/j/${code}` as Href);
+        if (me.data && !gone) setShotsLeft(code, me.data.shotsLeft);
+    }, [code, me.data, gone]);
+
+    useEffect(() => {
+        if (me.error?.code === "not-joined")
+            router.replace({ pathname: "/j/[code]", params: { code } });
     }, [code, me.error, router]);
 
     const refused = shots.failed + shots.keptInPhotos + shots.refused;
@@ -221,6 +269,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     useStayAwake();
 
     const gone = isGone(summary, event.error);
+    const thumb = gone ? null : last;
     const phase: ShootingPhase | null = summary ? shootingPhase(summary, now) : null;
     const open = phase === "open" && !gone;
     const revealed = summary !== undefined && isRevealed(summary, now);
@@ -248,7 +297,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
 
     const leave = () => {
         if (router.canGoBack()) router.back();
-        else router.replace(`/e/${code}` as Href);
+        else router.replace({ pathname: "/e/[code]", params: { code } });
     };
 
     const cycleFlash = () => {
@@ -330,10 +379,11 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 <Text variant="title" align="center">
                     {t("event.gone")}
                 </Text>
+                <RecoverPhotos code={code} />
                 <Button
                     label={t("event.backToEvents")}
                     variant="glass"
-                    onPress={() => router.replace("/" as Href)}
+                    onPress={() => router.replace("/")}
                 />
             </Cover>
         );
@@ -346,6 +396,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 <Text variant="small" tone="soft" align="center">
                     {t("join.offlineBody")}
                 </Text>
+                <RecoverPhotos code={code} />
                 <Button label={t("common.retry")} variant="glass" onPress={event.reload} />
             </Cover>
         );
@@ -554,15 +605,15 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     accessibilityLabel={
                         sending
                             ? t("camera.lastSending", { count: shots.pending })
-                            : last
+                            : thumb
                               ? t("camera.lastShot")
                               : t("camera.noLastShot")
                     }
                     style={[styles.last, sending ? styles.lastSending : null]}
                 >
-                    {last ? (
+                    {thumb ? (
                         <LookImage
-                            source={last}
+                            source={thumb}
                             look={event.look}
                             style={StyleSheet.absoluteFill}
                         />

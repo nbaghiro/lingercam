@@ -38,7 +38,7 @@ appId: app.lingercam
 - waitForAnimationToEnd
 - takeScreenshot: create-6-invite
 - tapOn: "Done"
-- extendedWaitUntil: { visible: "Your events", timeout: 10000 }
+- extendedWaitUntil: { visible: "Your.events", timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: new-home-first
 - tapOn: "Settings"

@@ -11,7 +11,8 @@
         "export:web": "expo export --platform web && node links.mjs",
         "check:links": "node links.mjs --release",
         "flows": "maestro test flows",
-        "typecheck": "tsc"
+        "typecheck": "tsc",
+        "routes": "node routes.ts"
     },
     "dependencies": {
         "@bacons/apple-targets": "5.0.0",
@@ -71,6 +72,7 @@
         "zod": "catalog:"
     },
     "devDependencies": {
+        "@expo/router-server": "58.0.20",
         "@types/react": "catalog:",
         "typescript": "catalog:"
     }

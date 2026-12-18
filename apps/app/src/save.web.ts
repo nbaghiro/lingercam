@@ -42,7 +42,11 @@ export function canSaveAll(): boolean {
 }
 
 // Browsers can silently drop consecutive downloads. Group JPEGs into bounded, uncompressed archives.
-export async function photoSaver(album: string) {
+export async function photoSaver(
+    album: string,
+    limit = 256 * 1024 * 1024,
+    download = downloadBlob,
+) {
     const prefix = album.replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 64) || "linger";
     let parts: Blob[] = [];
     let size = 0;
@@ -52,7 +56,7 @@ export async function photoSaver(album: string) {
     const finish = () => {
         if (!archive) return;
         archive.end();
-        downloadBlob(new Blob(parts, { type: "application/zip" }), `${prefix}-${++part}.zip`);
+        download(new Blob(parts, { type: "application/zip" }), `${prefix}-${++part}.zip`);
         archive = undefined;
         parts = [];
         size = 0;
@@ -60,7 +64,7 @@ export async function photoSaver(album: string) {
     return {
         async add(url: string) {
             const bytes = new Uint8Array(await (await blobOf(url)).arrayBuffer());
-            if (size + bytes.length > 256 * 1024 * 1024) finish();
+            if (size + bytes.length > limit) finish();
             archive ??= new Zip((error, chunk) => {
                 if (error) throw error;
                 parts.push(new Blob([new Uint8Array(chunk)]));

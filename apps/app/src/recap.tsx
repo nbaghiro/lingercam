@@ -1,6 +1,6 @@
 import type { GalleryItem } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { useRouter, type Href } from "expo-router";
+import { useRouter } from "expo-router";
 import { PauseIcon } from "phosphor-react-native/src/icons/Pause";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -16,7 +16,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useCode, api, asApiError, useLoad, useOnForeground, type ApiError } from "@/api";
+import {
+    serverNow,
+    useCode,
+    api,
+    asApiError,
+    useLoad,
+    useOnForeground,
+    type ApiError,
+} from "@/api";
 import { momentsFromPeople, problem, t } from "@/copy";
 import { earliestExpiry, RENEW_BEFORE_MS, isHiddenPerson, sizeNoteOnce } from "@/gallery";
 import { openPhotoSettings, PhotosDenied, savePhoto, sharePhoto } from "@/save";
@@ -132,7 +140,7 @@ export function RecapScreen() {
                     if (live) timer = setTimeout(refresh, 30000);
                 });
         };
-        const timerDelay = expiry - RENEW_BEFORE_MS - Date.now();
+        const timerDelay = expiry - RENEW_BEFORE_MS - serverNow().getTime();
         let timer = setTimeout(refresh, Math.max(1000, timerDelay));
         return () => {
             live = false;
@@ -174,7 +182,7 @@ export function RecapScreen() {
 
     const leave = () => {
         if (router.canGoBack()) router.back();
-        else router.replace(`/e/${code}` as Href);
+        else router.replace({ pathname: "/e/[code]", params: { code } });
     };
 
     const watchAgain = () => {

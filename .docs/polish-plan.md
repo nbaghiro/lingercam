@@ -393,7 +393,7 @@ and 4.1), it is one item here and the item names both sections.
   print HTML, Shot of the print preview.
 - **G106** [F1] The host isn't told the event is full (3.1). Done: push "... is full. Make room for
   more guests." when a join takes the last place, or on the first refused join if that didn't send it
-  (since 2026-12-18, F32). Verify: API.
+  (since 2026-12-18, F47). Verify: API.
 - **G107** [W5] The People count goes stale while polling (3.1). Now:
   `app/src/event.tsx:293-294,398`. Done: from the polled summary. Verify: Web.
 - **G108** [W2] Manage: Name, editable until revealed (3.2). Verify: Maestro.

@@ -84,7 +84,11 @@ test("thirty photos taken without signal survive a reload and all upload", async
     await expect(page.getByLabel("No shots left", { exact: true })).toBeVisible();
     await expect.poll(() => storedPhotos(page)).toBe(30);
 
-    const local = await page.evaluate(() => ({ ...localStorage }));
+    const local = await page.evaluate(() =>
+        Object.fromEntries(
+            Object.keys(localStorage).map((key) => [key, localStorage.getItem(key) ?? ""] as const),
+        ),
+    );
     for (const [key, value] of Object.entries(local)) {
         if (key.includes("lastShot:")) expect(value.length).toBeLessThan(64_000);
         else expect(value).not.toContain("data:image");

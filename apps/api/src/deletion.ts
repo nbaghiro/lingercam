@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { boss, db, events, hosts, pushTokens } from "./db.ts";
+import { boss, db, emailCodes, events, hosts, pushTokens } from "./db.ts";
 import type { EventRow } from "./events.ts";
-import { notifyQuietly } from "./notify.ts";
+import { eventTokens, notifyQuietly } from "./notify.ts";
 import { cancelReveal } from "./reveal.ts";
 import { keys, removePrefix, UPLOAD_SECONDS } from "./storage.ts";
 
@@ -22,18 +22,28 @@ export function afterUploadsExpire(now = Date.now()): Date {
 }
 
 export async function deleteEvent(event: EventRow): Promise<void> {
-    await notifyQuietly(event, { type: "deleted" });
-    await cancelReveal(event.id);
-    await db.delete(events).where(eq(events.id, event.id));
+    const tokens = await eventTokens(event, { guests: true });
+    const [deleted] = await db
+        .delete(events)
+        .where(eq(events.id, event.id))
+        .returning({ id: events.id });
+    if (!deleted) return;
     await removeLater(keys.event(event.id));
     await removeLater(keys.event(event.id), afterUploadsExpire());
+    await cancelReveal(event.id);
+    await notifyQuietly(event, { type: "deleted", tokens });
 }
 
-export async function deleteHost(hostId: string, device: string | null = null): Promise<void> {
+export async function deleteHost(hostId: string, device: string | null = null): Promise<string[]> {
     const owned = await db.select().from(events).where(eq(events.hostId, hostId));
     for (const event of owned) await deleteEvent(event);
     if (device) await db.delete(pushTokens).where(eq(pushTokens.device, device));
-    await db.delete(hosts).where(eq(hosts.id, hostId));
+    const [gone] = await db
+        .delete(hosts)
+        .where(eq(hosts.id, hostId))
+        .returning({ email: hosts.email });
+    if (gone) await db.delete(emailCodes).where(eq(emailCodes.email, gone.email));
+    return owned.map((event) => event.code);
 }
 
 export async function startDeletionWorkers(): Promise<void> {

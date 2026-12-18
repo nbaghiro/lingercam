@@ -61,7 +61,7 @@ export function useCameraAccess(): CameraAccess {
     useEffect(() => {
         let live = true;
         navigator.permissions
-            ?.query({ name: "camera" as PermissionName })
+            ?.query({ name: "camera" })
             .then((status) => {
                 if (live) setState(status.state);
                 status.onchange = () => {
@@ -187,12 +187,9 @@ async function firstFrame(
 
 type Status = "starting" | "live" | "denied" | "none";
 
-interface TorchTrack {
-    applyConstraints(constraints: { advanced: { torch: boolean }[] }): Promise<void>;
-}
-
 function setTorch(track: MediaStreamTrack, on: boolean): Promise<void> {
-    return (track as unknown as TorchTrack).applyConstraints({ advanced: [{ torch: on }] });
+    const settings: MediaTrackConstraintSet & { torch: boolean } = { torch: on };
+    return track.applyConstraints({ advanced: [settings] });
 }
 
 function usePageVisible(): boolean {
@@ -261,8 +258,8 @@ function useWebLens(look: LookId): Lens {
     }, [stream]);
 
     const track = stream?.getVideoTracks()[0];
-    const capabilities = track?.getCapabilities?.() as { torch?: boolean } | undefined;
-    const torch = capabilities?.torch === true;
+    const capabilities = track?.getCapabilities?.();
+    const torch = !!capabilities && "torch" in capabilities && capabilities.torch === true;
     const front = facing === "user";
 
     const demo = status === "none" && __DEV__;

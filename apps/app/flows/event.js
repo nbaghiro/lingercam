@@ -1,7 +1,10 @@
-/* global output, http, json, STEP, COUNT, API_URL */
 var API = typeof API_URL !== "undefined" && API_URL ? API_URL : "http://localhost:8171";
 
+/** @param {string} method
+ * @param {string} path
+ * @param {Record<string,unknown> & {device?:string}} [body] */
 function send(method, path, body) {
+    /** @type {{headers:Record<string,string>, body?:string}} */
     var options = { headers: { "Content-Type": "application/json" } };
     if (body && body.device) options.headers["x-device"] = body.device;
     else if (output.token) options.headers.Authorization = "Bearer " + output.token;
@@ -16,26 +19,39 @@ function send(method, path, body) {
     if (res.ok === false || res.status >= 400) {
         throw new Error(method + " " + path + " returned " + res.status + ": " + res.body);
     }
-    return res.body ? json(res.body) : {};
+    return json(res.body || "{}");
 }
 
-if (STEP === "create" || STEP === "manage") {
+if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
     output.token = send("POST", "/v1/auth/demo").session;
     var now = Date.now();
+    if (STEP === "draft") output.draft = "Resume " + now;
+    if (STEP === "other") output.other = "Separate " + now;
     var created = send("POST", "/v1/events", {
         occasion: "party",
-        title: STEP === "manage" ? "Game check" : "Upload check",
+        title:
+            STEP === "manage"
+                ? "Game check"
+                : STEP === "closed"
+                  ? "Closed camera check"
+                  : STEP === "draft"
+                    ? output.draft
+                    : STEP === "other"
+                      ? output.other
+                      : "Upload check",
         startsAt: new Date(now - 60000).toISOString(),
         endsAt: new Date(now + 3600000).toISOString(),
         timeZone: "America/Vancouver",
-        revealMode: "at-end",
+        revealMode: STEP === "closed" ? "custom" : "at-end",
+        revealAt: STEP === "closed" ? new Date(now + 7200000).toISOString() : undefined,
         shotsPerGuest: 5,
         visibility: "everyone",
         look: "warm-98@1",
     }).event;
-    send("POST", "/v1/events/" + created.id + "/live");
+    if (STEP !== "draft") send("POST", "/v1/events/" + created.id + "/live");
     output.id = created.id;
     output.code = created.code;
+    if (STEP === "closed") send("POST", "/v1/events/" + created.id + "/end");
     if (STEP === "manage") {
         output.spaced = created.code.split("").join(" ");
         for (var i = 0; i < 9; i++) {
@@ -65,12 +81,13 @@ if (STEP === "create" || STEP === "manage") {
         productId: "linger.addon.unlimited",
     });
     output.id = draft.id;
-} else if (STEP === "cleanupHost" && output.title) {
+} else if (STEP === "cleanupHost" && (output.title || output.draft)) {
     output.token = send("POST", "/v1/auth/demo").session;
     var events = send("GET", "/v1/events").events;
-    for (var j = 0; j < events.length; j++) {
-        if (events[j].settings.title === output.title) send("DELETE", "/v1/events/" + events[j].id);
-    }
+    events.forEach(function (event) {
+        if ([output.title, output.draft, output.other].includes(event.settings.title))
+            send("DELETE", "/v1/events/" + event.id);
+    });
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
 } else if (STEP === "end") {

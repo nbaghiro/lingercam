@@ -1,5 +1,5 @@
 import { shootingPhase, type GalleryItem } from "@linger/core/shots";
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -77,6 +77,7 @@ import {
     useTileWidth,
     type Stat,
 } from "@/ui";
+import { RecoverPhotos, useForgetGone } from "@/shutter";
 import { dismissFailed, saveRefused, useShots } from "@/uploads";
 
 const WEB = Platform.OS === "web";
@@ -177,10 +178,12 @@ export function EventScreen() {
         reloadAll();
     });
 
+    const [canGoBack, setCanGoBack] = useState(false);
     useFocusEffect(
         useCallback(() => {
             refreshGallery(code).catch(() => null);
-        }, [code]),
+            setCanGoBack(router.canGoBack());
+        }, [code, router]),
     );
     useOnForeground(() => {
         reloadAll();
@@ -262,7 +265,8 @@ export function EventScreen() {
     }
 
     useEffect(() => {
-        if (gallery.error?.code === "not-joined") router.replace(`/j/${code}` as Href);
+        if (gallery.error?.code === "not-joined")
+            router.replace({ pathname: "/j/[code]", params: { code } });
     }, [code, gallery.error, router]);
 
     const remind = useEffectEvent(() => {
@@ -280,9 +284,10 @@ export function EventScreen() {
         if (gone) cancelReminder(code).catch(() => null);
     }, [gone, code]);
 
+    useForgetGone(code, gone);
     const goHome = () => {
         if (router.canGoBack()) router.back();
-        else router.replace("/" as Href);
+        else router.replace("/");
     };
 
     if (!event || gone) {
@@ -291,10 +296,11 @@ export function EventScreen() {
                 {gone ? (
                     <View style={styles.center}>
                         <Notice>{t("event.gone")}</Notice>
+                        <RecoverPhotos code={code} />
                         <Button
                             label={t("event.backToEvents")}
                             variant="dark"
-                            onPress={() => router.replace("/" as Href)}
+                            onPress={() => router.replace("/")}
                         />
                     </View>
                 ) : summary.error ? (
@@ -304,6 +310,7 @@ export function EventScreen() {
                                 ? problem("not-found")
                                 : t("event.loadFailed")}
                         </Notice>
+                        <RecoverPhotos code={code} />
                         <Button label={t("common.retry")} variant="dark" onPress={summary.reload} />
                     </View>
                 ) : (
@@ -432,14 +439,14 @@ export function EventScreen() {
         ? {
               icon: icons.camera,
               label: t("event.openCamera"),
-              run: () => router.push(`/e/${code}/camera` as Href),
+              run: () => router.push({ pathname: "/e/[code]/camera", params: { code } }),
               show: false,
           }
         : photos && items.length > 0
           ? {
                 icon: icons.play,
                 label: t("event.recap"),
-                run: () => router.push(`/e/${code}/recap` as Href),
+                run: () => router.push({ pathname: "/e/[code]/recap", params: { code } }),
                 show: true,
             }
           : null;
@@ -469,7 +476,10 @@ export function EventScreen() {
             <Cover source={event.coverUrl} title={event.title}>
                 <Stats
                     items={[
-                        { value: formatCount(momentCount), label: t("event.moments") },
+                        {
+                            value: formatCount(momentCount),
+                            label: t("event.moments", { count: momentCount }),
+                        },
                         time,
                         {
                             value: formatCount(peopleCount),
@@ -486,7 +496,7 @@ export function EventScreen() {
                 icon={icons.back}
                 variant="glass"
                 onPress={goHome}
-                accessibilityLabel={router.canGoBack() ? t("common.back") : t("event.backToEvents")}
+                accessibilityLabel={canGoBack ? t("common.back") : t("event.backToEvents")}
                 style={[styles.back, { top: insets.top + 8 }]}
             />
             {rightAway && photos && !shooting && items.length > 0 ? (
@@ -709,7 +719,7 @@ export function EventScreen() {
                                 fade={fadeNew}
                                 onPress={() =>
                                     router.push(
-                                        `/e/${code}/${row.item.id}${roll ? `?guest=${roll.id}` : ""}` as Href,
+                                        `/e/${code}/${row.item.id}${roll ? `?guest=${roll.id}` : ""}`,
                                     )
                                 }
                             />

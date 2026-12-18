@@ -19,10 +19,12 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 1. App Store blockers (B1 to B3) | Done 2026-11-04 |
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
-| 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done |
-| 5. Remaining fixes (F8 to F17, F32 to F41) | In progress: F8, F9, F13, F14, F32 to F34, F39, F40 done |
-| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted |
+| 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
+| 5. Remaining fixes (F8 to F17, F47 to F54) | In progress: F8, F9, F13, F14, F47, F48, F52, F53 done |
+| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
 | 7. Submission, launch and live users | Not started |
+
+Support runbook drafted. Operator rehearsal pending (F42).
 
 ## How this document is kept
 
@@ -186,6 +188,40 @@ These stop submission or break a promise the product makes.
 
 ## Fix before launch
 
+### Events list (LCM-2)
+
+- [ ] **F33.** Android rebuilds the whole app when the system font size changes, because the
+      activity's `configChanges` lacks `fontScale`: the screen state resets and React Navigation
+      warns "Looks like you have configured linking in multiple places". Found 2026-12-16 at
+      step 7 of the events list QA. Adding `fontScale` takes a config plugin and a check that every
+      screen lays out again at the new size, so it waits for a decision.
+- [x] **F34.** The events list, checked on the iOS simulator and the Android emulator. Found and
+      fixed 2026-12-16: a new event sat above the scroll position when the invite closed; at the
+      largest text size titles and lines were cut off and the chip covered the title; the card
+      shade was drawn short, leaving lines unshaded; Android's long-press menu was an alert that
+      dropped Delete and that Back couldn't close, so it is a sheet there; the draft's menu said
+      "Delete event"; the list scrolled under the status bar; and on Android the keyboard covered
+      the sign-in sheet, the join sheet and the footer of every screen, so the name step's
+      Continue was out of reach. Checked by `host.yaml` and the new `events-offline.yaml` (offline
+      refresh line, first-load error and Try again), each passing twice from a fresh seed on both
+      platforms, and every QA step by hand on both. The review login was rehearsed locally on the
+      iOS simulator; the `pnpm device:prod` phone build with it is still to do by hand.
+- [ ] **F35.** Only `host.yaml` and `events-offline.yaml` have run on Android. The other flows
+      still match some titles with plain spaces, which Android's no-break space between a title's
+      last two words doesn't match (`guest.yaml`'s "What should we call you?" fails there). Found
+      2026-12-16. Run each flow on the emulator and match titles with a dot, as `host.yaml` does.
+- [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
+      same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
+      after that made the list jump to the draft on its way out; the list now scrolls only to an
+      event that has gone live. At the largest text size, a card without a cover drew its occasion
+      icon behind the title; the icon now sits between the chip and the title. `host.yaml` now
+      discards after the draft exists and walks all six groups down to Past. It passed on the iOS
+      simulator from a fresh seed, with `events-offline.yaml`, and the coverless card was checked
+      at the largest size on both platforms. Left: run both flows on the Android emulator, which
+      Maestro couldn't reach that day.
+
+### Remaining launch review
+
 Grouped by area. Each one has a failure that a real event can hit.
 
 **Developing and storage**
@@ -280,6 +316,9 @@ Grouped by area. Each one has a failure that a real event can hit.
       Add jitter in the app and a short per-event cache.
 - [ ] **F21.** Expired sign-in codes are never cleaned up, and deleting a host also deletes purchase records
       that may need keeping for tax.
+      Codes done 2026-12-15: an hourly `expire-codes` job (at :47) deletes codes past their expiry.
+      Checked by an API test and on the local stack from the simulator and the emulator. The
+      purchase records wait on D5.
 
 **Found in testing**
 
@@ -312,7 +351,44 @@ Grouped by area. Each one has a failure that a real event can hit.
       `not-found`. Found 2026-11-08 on the first phone build against production.
       Done 2026-11-08: such a build now says paid plans aren't available yet; development builds
       keep the claim.
-- [x] **F32.** A free event that filled up never told its host, because the "is full" push only
+- [x] **F27.** `pnpm check` has no Node that passes it locally. On Node 26 (time zone data 2026e,
+      where British Columbia keeps daylight time all year) three reveal tests in
+      `packages/core/src/reveal.test.ts` that use `America/Vancouver` fail; on Node 22.21 (2025b)
+      they pass, but the site's typecheck stops because Astro needs Node 22.23.4 or later. Found
+      2026-12-15. The tests moved to `America/Los_Angeles` the same day and pass on both; `pnpm
+      check` passes on Node 26.
+      Done 2026-12-16: `package.json` already asks for Node 26 or later, CI runs `node-version: 26`
+      and Render's `NODE_VERSION` is 26. Locally, a commit from VS Code ran the pre-commit hook on
+      nvm's default Node 22.21 and the site's typecheck stopped it; `.nvmrc` now says 26 and the hook
+      switches to it through nvm. The hook passes when started with Node 22 first on PATH.
+- [x] **F28.** The sign-in sheet on Android: the keyboard covered the field, the field didn't open
+      the keyboard, Back closed the sheet mid-typing, the handle couldn't be dragged, and after Back
+      on the email step the code step came up without a keyboard. On iOS a code field's letter
+      spacing stayed on the next placeholder, and the first tap after a pull to refresh that found
+      the session ended was lost. Found 2026-12-15 in the sign-in ticket's QA.
+      Done 2026-12-15: simulator and emulator, with `flows/signin-limits.yaml` added for wrong
+      codes, the resend countdown and the lock.
+- [ ] **F29.** Most Maestro flows only run on an iOS simulator that has already answered the
+      "Open in LingerCam?" prompt: they use `openLink` and plain-space titles, and Android joins a
+      title's last two words with a no-break space. The sign-in flows handle both (`.docs/qa.md`).
+      Found 2026-12-15. Move the rest to `open.yaml` and dotted titles.
+- [x] **F30.** The Terms and Privacy links on Welcome are 17 points tall, under the 44 that Apple
+      asks for (Terms 37 by 17, Privacy Policy 80 by 17 on the simulator). Found 2026-12-15. Give
+      each link a larger hit area. Fixed 2026-12-17 with separate 48-point targets.
+- [x] **F31.** The review login's code could be guessed without end. Its address skips the
+      per-address code limits and every new code resets the five tries, so only the per-IP limits
+      slowed a guesser: 40 wrong codes from 8 addresses, then the right one signed in. Found
+      2026-12-16 in the sign-in ticket's review.
+      Done 2026-12-16: 20 wrong codes in a day for a fixed-code address (the review login, and the
+      demo hosts locally) refuse it with "too-many", the right code included. Checked by an API
+      test.
+- [ ] **F32.** On Android, the first-sign-in name sheet comes up with the field focused and no
+      keyboard: it opens as the sign-in sheet closes. The same sheet from Settings opens the
+      keyboard. Seen on every try on the emulator (`screens/signin.yaml`, then the input method
+      reports `mInputShown=false`); a longer focus delay (800 ms) didn't help. The name is prefilled
+      and saves, so a tap on the field is all it costs. Found 2026-12-16 in the sign-in ticket's
+      review.
+- [x] **F47.** A free event that filled up never told its host, because the "is full" push only
       went out when someone was turned away, and the full sheet sends no join. Found 2026-12-18 in
       the guest-limits QA run on iOS and Android.
       Done 2026-12-18, API test and both simulators: the join that takes the last place sends it,
@@ -320,39 +396,29 @@ Grouped by area. Each one has a failure that a real event can hit.
       that one didn't. Room made before it goes out cancels it, a failed push no longer turns the
       refusal into a server error, and at 250 guests, with no bigger size to buy, it only says the
       event is full.
-- [x] **F33.** A host's phone only linked its push token at a notification tap or an event's
+- [x] **F48.** A host's phone only linked its push token at a notification tap or an event's
       reminder, so a host who just signed in heard nothing about their events. Found 2026-12-18.
       Done 2026-12-18, iOS and Android simulators: the token is sent as soon as a host signs in,
       and again after signing out and back in.
-- [x] **F34.** The Android camera didn't open: its ref handed back a new handle on every render
-      ("Maximum update depth exceeded"), the default frame format isn't supported for analysis,
-      its hardware buffers need Android 8, and an early zoom showed "Camera is not active".
-      Found 2026-12-18 on the Android 16 emulator.
-      Done 2026-12-18, emulator: the handle changes only with the camera, frames are YUV,
-      `minSdkVersion` is 26 (D7), and the early zoom refusal is ignored; other camera errors go to
-      Sentry.
-- [ ] **F35.** Android phones get no push token: the app has no `google-services.json` and EAS has
+- [ ] **F49.** Android phones get no push token: the app has no `google-services.json` and EAS has
       no FCM V1 key, so hosts on Android never hear that an event is full or revealed. Found
       2026-12-18. Needs a Firebase project for `app.lingercam`.
-- [ ] **F36.** On the Android emulator the camera preview stays black (Skia logs "EGLConsumer is not
-      attached"), though shots count down. Found 2026-12-18. Check on a real Android phone before
-      deciding whether it's the emulator.
-- [ ] **F37.** Console warnings on every launch: expo-notifications says push token listeners don't
+- [ ] **F50.** Console warnings on every launch: expo-notifications says push token listeners don't
       work on the web, and Expo Router says `navigation.isFocused()` was called while rendering
       `__root`. Found 2026-12-18. Harmless today, but they hide real warnings.
-- [ ] **F38.** On iOS, Home's "Coming up" label scrolls under the status bar instead of stopping
+- [ ] **F51.** On iOS, Home's "Coming up" label scrolls under the status bar instead of stopping
       below it. Found 2026-12-18.
-- [x] **F39.** On Android the sign-in and code sheets sat under the keyboard, so a host couldn't
-      see the email they typed or the Send code button. The join sheet had the same problem.
-      Found 2026-12-18 in the management flow on the Android 16 emulator.
-      Done 2026-12-18, `manage.yaml` and the join steps on Android: sheets move up with the
-      keyboard on every platform, as they did on iOS.
-- [x] **F40.** In the hour after the camera closes, a full event showed someone new "The camera
+- [x] **F52.** On Android the join sheet sat under the keyboard, so a guest couldn't see the name
+      they typed or the Continue button, as the sign-in sheet did before F28. Found 2026-12-18 in
+      the guest-limits QA run on the Android 16 emulator.
+      Done 2026-12-18, the join steps on Android: the join sheet moves up with the keyboard on
+      every platform, as the other sheets do.
+- [x] **F53.** In the hour after the camera closes, a full event showed someone new "The camera
       has closed" and Join now, then refused them after they typed a name, and never opened up when
       the host made room. Found 2026-12-18 in review.
       Done 2026-12-18, `guest.e2e.ts` (ended and full): that hour shows the full sheet and waits
       for room, as it does while the camera is open.
-- [ ] **F41.** The "is full" push is marked as sent before it goes out, so if Expo is down at that
+- [ ] **F54.** The "is full" push is marked as sent before it goes out, so if Expo is down at that
       moment the host never hears for that guest limit. Found 2026-12-18 in review. Low: an Expo
       outage at the moment an event fills.
 
@@ -362,6 +428,51 @@ Highlights read every shot per call; a partial index for gallery pages; serial c
 uploads; a second download when saving; a weekly orphan sweep; request ids in logs; gallery paging
 that can miss late uploads until a refresh; guests renaming after the reveal; abandoned drafts;
 upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
+
+### Settings and account deletion (LCM-3)
+
+- [x] **F37.** Requests the privacy policy offers by email (deletion, a copy of the data,
+      correction, objection, a guest leaving an event) had no written way to check who's asking or
+      to carry them out. Done 2026-12-17: `.docs/support.md` and `pnpm --silent --filter api support`, and
+      the policy now gives 30 days. Rehearsed locally through Mailpit and API tests; not run on
+      Render yet (F42). Review the same day: a guest writes with the event's name and may have no
+      email, and a joined guest can't change their name on the join sheet, so `support events`
+      finds an event by name with its host's address and `support rename-guest` corrects a name;
+      the commands' output is JSON only. API tests.
+- [ ] **F38.** The Android camera shows a blank viewfinder. Found 2026-12-17 on the emulator. Two
+      causes fixed 2026-12-17: the build's minimum was API 24, which leaves VisionCamera's
+      HardwareBuffer path out (now API 26, D6), and the camera handle kept the screen re-rendering
+      without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
+      frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
+      needs a frame format it can fall back to.
+      2026-12-18: frames are now YUV, which the emulator can give, and the early zoom refusal
+      ("Camera is not active") is ignored, with other camera errors going to Sentry. Shots count
+      down, but the preview is still black on the Android 16 emulator (Skia logs "EGLConsumer is
+      not attached"). Still to check on an Android phone.
+- [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
+      screen, because the create flow's back handler stays registered while that screen stays
+      mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
+- [ ] **F40.** Android: system alerts use Material's teal accent instead of Candle. Needs the
+      native theme's accent colour. Found 2026-12-17.
+- [x] **F41.** The event's stats read "1 Moments" to a screen reader. Fixed 2026-12-17 with a singular label.
+- [ ] **F42.** Run each support command once on `lingercam-worker`'s Render shell against a test
+      account, as `.docs/support.md` describes, and make sure someone reads support@lingercam.app
+      within the 30 days the policy promises.
+- [x] **F43.** A Stripe webhook retried after its event was deleted refunded products it had
+      already applied, because the event lookup failed before the purchase was found on file.
+      Found and done 2026-12-17: a transaction already on file is skipped. API test.
+- [x] **F44.** A refund for an event or account deleted in the meantime wasn't recorded: the
+      record pointed at rows that no longer existed. Found and done 2026-12-17: the record links
+      only to what still exists. API test.
+- [x] **F45.** A guest's device that keeps loading a deleted event counts a code miss each time,
+      and after 20 in 10 minutes the API answers "too-many" instead of "not-found", so the camera
+      and the join sheet stop saying the event is gone and show it as it was. A join sheet waiting
+      for an event to start polls every 15 seconds, so it gets there in about 5 minutes. Found
+      2026-12-17 in review. The cached summary now retains a deletion error until a successful reload.
+- [x] **F46.** `shots.test.ts` "a custom event takes photos from before the end" fails now and
+      then: it sets the reveal 2 hours from now a moment before the test helper sets the end 2
+      hours from now, so a clock tick puts the reveal before the end. Found 2026-12-17 in review,
+      once in three runs. The fixture now leaves an hour of margin.
 
 ## Decisions for Naib
 
@@ -374,10 +485,14 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       $115 a month (two Standard services at $25 each, Neon at $40 to $60). Pro waits for F11.
       Waiting for Naib to confirm.
 - [ ] **D4.** **The media domain and email provider,** and confirming `lingercam.app` for links and email.
-- [ ] **D5.** **Purchase records:** how long to keep them after an account is deleted.
-- [ ] **D7.** Built as proposed, waiting for Naib to confirm. **Android 8 and up:** the camera needs
-      Android 8 (API 26), so phones still on Android 7 can't install the app. Guests on them can
-      still join in the browser.
+- [ ] **D5.** Built as proposed 2026-12-17 (kept without the account or the event until 7 years
+      after the payment, then deleted by a daily job; the privacy policy and the Delete your account
+      page say so), waiting for Naib to confirm. **Purchase records:** how long to keep them after
+      an account is deleted.
+- [ ] **D6.** Built as proposed 2026-12-17, waiting for Naib to confirm. **Android 8 (API 26) as
+      the minimum,** which the camera needs (F38). It leaves out Android 7 phones.
+- [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
+      **Answering privacy requests within 30 days,** checked by writing to the address on file.
 
 ## Order of work
 
@@ -428,9 +543,23 @@ content length, the WAF token rule on the zone's plan, what Render puts in `X-Fo
 develop time and memory on a Render CPU, and Expo's push rate limit. Not checked on a phone: Safari
 sharing and storage clearing, the camera in in-app browsers, and whether the photo picker returns
 HEIC. No App Store Connect upload has run, so the binary checks and the privacy report are
-unconfirmed.
+unconfirmed. The Android camera has only run on the emulator, and no Android phone has had the
+quiet push that drops a deleted event's reminder.
 
 ## Change log
+
+- 2026-12-16: events list QA on both simulators. F34 done; F33 and F35 added. A development-only
+  outage route (`POST /v1/dev/outage`) isolates network failures to one Maestro run.
+- 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
+  icon fixed, the Android flow run still to do.
+
+- 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
+
+- 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
+
+- 2026-12-17: LCM-3 adds guest recovery, separate host confirmation for guest data and
+  retryable per-product refunds. F21 purchase handling is implemented pending D5.
+  API tests cover F37, F43 and F44. D5 to D7 still need confirmation.
 
 - 2026-12-17. F7 implemented. Added Vancouver clock regression cases for both historical DST and the permanent offset. Store, device and signing checks still require release evidence.
 
@@ -493,8 +622,16 @@ unconfirmed.
   it).
 - 2026-11-09: production deployed at 75a0328 (migration 0006 and the new jobs). F6, F8, F9, F13
   and F14 done. D&B acknowledged the D-U-N-S request (case 11256007); the number is still to come.
-- 2026-12-18: guest limits, full events and Make room checked on iOS and Android. F32 to F34
-  and F39 found and fixed, F35 to F38 and D7 added. The seed's Karaoke night and Jun's
-  housewarming now have 8 of 10 guests, so Make room shows at one and is hidden for being closed
-  at the other. Review found F40 (fixed) and F41; the browser test for late joins makes its own
-  event, so it no longer uses up Karaoke night's two free places.
+- 2026-12-15: sign-in by email code and the review login taken through QA on the iOS simulator and
+  the Android emulator against the local stack. F21's codes half done; F27 to F30 added, F28 done,
+  F27's tests fixed.
+- 2026-12-16: the sign-in ticket reviewed. F27 done (CI and Render already on Node 26); F31 found
+  and fixed: the review login allows 20 wrong codes a day. F32 found: no keyboard on the
+  first-sign-in name sheet on Android.
+- 2026-12-17: LCM-1 now tests concurrent verification, session expiry during refresh and sheet dismissal. F32 waits for the emulator check after changing focus to follow the native modal opening.
+- 2026-12-18: guest limits, full events and Make room checked on iOS and Android. F47, F48 and
+  F52 found and fixed, F49 to F51 added, and F38's camera now sends YUV frames, still black on the
+  emulator. The seed's Karaoke night and Jun's housewarming now have 8 of 10 guests, so Make room
+  shows at one and is hidden for being closed at the other. Review found F53 (fixed) and F54; the
+  browser test for late joins makes its own event, so it no longer uses up Karaoke night's two
+  free places.

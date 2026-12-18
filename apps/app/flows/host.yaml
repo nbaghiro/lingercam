@@ -7,17 +7,54 @@ onFlowComplete:
 - runFlow: open.yaml
 - runFlow:
     when:
-      visible: "Your events|No events yet"
+      visible: "Your.events|No events.yet"
     commands:
       - tapOn: "Settings"
       - scrollUntilVisible:
           element: "Sign out"
       - tapOn: "Sign out"
+- runScript:
+    file: event.js
+    env: { STEP: draft }
 - runFlow: signin.yaml
 
 - assertVisible: "Live now"
+- tapOn: "Settings"
+- tapOn: "Name, Alex Morgan"
+- assertVisible: "What should guests call.you\\?"
+- waitForAnimationToEnd
+- tapOn: "Your name"
+- eraseText: 20
+- inputText: "Alex M"
+- tapOn: "Save name"
+- assertVisible: "Name, Alex M"
+- tapOn: "Name, Alex M"
+- waitForAnimationToEnd
+- tapOn: "Your name"
+- eraseText: 20
+- inputText: "Alex Morgan"
+- tapOn: "Save name"
+- assertVisible: "Name, Alex Morgan"
+- tapOn: "Close"
+
 - scrollUntilVisible:
     element: "Maya turns thirty, Live. Camera open.*"
+- longPressOn: "Maya turns thirty, Live. Camera open.*"
+- assertVisible: "Show code"
+- assertVisible: "Share link"
+- assertVisible: "Manage"
+- assertVisible: "Delete event"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Cancel"
+- assertNotVisible: "Show code"
 - scrollUntilVisible:
     element: "Coming up"
 - scrollUntilVisible:
@@ -30,26 +67,49 @@ onFlowComplete:
     element: "Drafts"
 - scrollUntilVisible:
     element: "Tofino, the long weekend, Draft.*"
+- longPressOn: "Tofino, the long weekend, Draft.*"
+- tapOn: "Delete draft"
+- assertVisible: "Delete this draft.*"
+- tapOn: "Cancel"
+- assertVisible: "Tofino, the long weekend, Draft.*"
+- scrollUntilVisible:
+    element: "Revealed"
 - scrollUntilVisible:
     element: "Emma & Daniel's Wedding day, Revealed.*photos.*"
+- scrollUntilVisible:
+    element: "Past"
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Summer picnic, .*photos.*"
 
 - tapOn: "New event"
-- assertVisible: "What are we capturing?"
+- assertVisible: "What are we.capturing\\?"
 - tapOn: "Party"
 - tapOn: "Close"
 - assertVisible: "Discard this event?"
 - tapOn: "Keep editing"
-- assertVisible: "What are we capturing?"
+- tapOn: "Continue"
+- assertVisible: "What's it.called\\?"
+- inputText: "Maestro discarded party"
+- pressKey: Enter
+- tapOn: "Continue"
+- assertVisible: "How should it.work\\?"
+- tapOn: "Back"
+- tapOn: "Back"
+- assertVisible: "What are we.capturing\\?"
 - tapOn: "Close"
 - tapOn: "Discard"
 - extendedWaitUntil:
     visible: "New event"
     timeout: 10000
+- waitForAnimationToEnd
+- assertVisible: "Summer picnic, .*photos.*"
+- assertNotVisible: "Maestro discarded party.*"
 
 - tapOn: "New event"
 - tapOn: "Party"
 - tapOn: "Continue"
-- assertVisible: "What's it called?"
+- assertVisible: "What's it.called\\?"
 - tapOn: "Continue"
 - assertVisible: "Give it a name to continue."
 - evalScript: ${output.title = "Maestro " + Date.now()}
@@ -57,71 +117,90 @@ onFlowComplete:
 - pressKey: Enter
 - assertVisible: "Starts, .*"
 - tapOn: "Starts, .*"
-- tapOn: "Done"
+# iOS picks in a sheet; Android in the system's dialogs.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Done"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "OK"
 - tapOn: "Continue"
-- assertVisible: "How should it work?"
+- assertVisible: "How should it.work\\?"
 - tapOn: "Pick a time"
-- tapOn: "Done"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Done"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "OK"
+      - tapOn: "OK"
 - assertVisible:
     text: "Pick a time"
     selected: true
 - assertVisible: "Everyone sees the photos .*"
 - tapOn: "Continue"
-- assertVisible: "Pick a look"
+- assertVisible: "Pick a.look"
 - tapOn: "Warm '98.*"
 - tapOn: "Continue"
-- assertVisible: "How many guests?"
+- assertVisible: "How many.guests\\?"
 - tapOn: "Up to 10 guests.*"
 - tapOn: "Start my film"
 - extendedWaitUntil:
-    visible: "Your film is ready"
+    visible: "Your film is.ready"
     timeout: 20000
 - assertVisible: ".*Scan to join.*"
 - assertVisible: "Print table cards"
+# Closing the invite brings the new event into view, clear of the footer, without scrolling.
 - tapOn: "Done"
 - extendedWaitUntil:
-    visible: "New event"
+    visible:
+      text: "${output.title}, Coming up.*"
+      above: "New event"
     timeout: 10000
-- scrollUntilVisible:
-    element: "${output.title}, Coming up.*"
-    direction: UP
-    timeout: 60000
 
 - scrollUntilVisible:
     element: "Tofino, the long weekend, Draft.*"
 - tapOn: "Tofino, the long weekend, Draft.*"
 - extendedWaitUntil:
-    visible: "How many guests?"
+    visible: "How many.guests\\?"
     timeout: 10000
 - tapOn: "Back"
-- assertVisible: "Pick a look"
+- assertVisible: "Pick a.look"
 - tapOn: "Back"
-- assertVisible: "How should it work?"
+- assertVisible: "How should it.work\\?"
 - tapOn: "Back"
-- assertVisible: "What's it called?"
+- assertVisible: "What's it.called\\?"
 - assertVisible: "Tofino, the long weekend"
 - tapOn: "Back"
-- assertVisible: "What are we capturing?"
+- assertVisible: "What are we.capturing\\?"
 - tapOn: "Close"
 - extendedWaitUntil:
     visible: "New event"
     timeout: 10000
 
 - scrollUntilVisible:
-    element: "Settings"
+    element: "${output.draft}, Draft.*"
     direction: UP
-    speed: 80
     timeout: 60000
-- tapOn: "Settings"
-- tapOn: "Name, Alex Morgan"
-- assertVisible: "What should guests call you?"
-- eraseText: 20
-- inputText: "Alex M"
-- tapOn: "Save name"
-- assertVisible: "Name, Alex M"
-- tapOn: "Name, Alex M"
-- eraseText: 20
-- inputText: "Alex Morgan"
-- tapOn: "Save name"
-- assertVisible: "Name, Alex Morgan"
-- tapOn: "Close"
+- tapOn: "${output.draft}, Draft.*"
+- extendedWaitUntil: { visible: "How many.guests\\?", timeout: 10000 }
+- runScript:
+    file: event.js
+    env: { STEP: other }
+- tapOn: "Up to 10 guests.*"
+- tapOn: "Start my film"
+- extendedWaitUntil: { visible: "Your film is.ready", timeout: 20000 }
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      text: "${output.draft}, Live.*"
+      above: "New event"
+    timeout: 20000

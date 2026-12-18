@@ -25,11 +25,11 @@ const en = {
     "welcome.body":
         "Guests scan a code and start shooting. Nothing shows until the reveal, then the whole event arrives at once.",
     "welcome.email": "Continue with email",
-    "welcome.legal": "By continuing you agree to the Terms and the Privacy Policy.",
+    "welcome.legal": "By continuing you agree to our",
     "welcome.haveCode": "Have a code?",
     "welcome.legalTerms": "Terms",
     "welcome.legalPrivacy": "Privacy Policy",
-    "join.legal": "By joining you agree to the Terms and the Privacy Policy.",
+    "join.legal": "By joining you agree to our",
 
     "signIn.title": "Sign in with email",
     "signIn.body": "We'll email you a 6-digit code. There's no password to remember.",
@@ -93,7 +93,7 @@ const en = {
     "settings.delete": "Delete account",
     "settings.deleteTitle": "Delete your account?",
     "settings.deleteBody":
-        "This deletes your account, every event you created and all of their photos, for you and for your guests. It can't be undone.",
+        "This deletes your account, every event you created and all of their photos, for you and for your guests. Payments aren't refunded. It can't be undone.",
     "settings.deleteBodyEmpty": "This deletes your account. It can't be undone.",
     "settings.deleteConfirm": "Delete everything",
     "settings.deleteFailed": "Your account couldn't be deleted. Please try again.",
@@ -106,7 +106,7 @@ const en = {
         "{count, plural, one {# photo is still uploading. Sign out anyway?} other {# photos are still uploading. Sign out anyway?}}",
     "settings.signOutPurchase": "A purchase is still being applied. Sign out anyway?",
     "settings.deleteBodyEvents":
-        "This deletes your account, {count, plural, one {your # event} other {your # events}} and every photo in them. Live events end for every guest. Payments aren't refunded.",
+        "This deletes your account, {count, plural, one {your # event and every photo in it} other {your # events and every photo in them}}. Live events end for every guest. Payments aren't refunded.",
     "settings.signOutTitle": "Sign out?",
 
     "occasion.wedding": "Wedding",
@@ -295,7 +295,7 @@ const en = {
     "camera.noLastShot": "See the event",
     "camera.seePhotos": "See the photos",
 
-    "event.moments": "Moments",
+    "event.moments": "{count, plural, one {Moment} other {Moments}}",
     "event.left": "Left",
     "event.people": "People",
     "event.revealed": "Revealed",
