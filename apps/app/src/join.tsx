@@ -32,7 +32,14 @@ import { formatWhen, momentsFromPeople, problem, revealWhen, t } from "@/copy";
 import { LegalLine } from "@/home";
 import { CodeEntry } from "@/joined";
 import { MissingScreen } from "@/missing";
-import { eventMarks, isGone, isRevealed, useEventClock } from "@/shutter";
+import {
+    RecoverPhotos,
+    eventMarks,
+    isGone,
+    isRevealed,
+    useEventClock,
+    useForgetGone,
+} from "@/shutter";
 import {
     Button,
     Field,
@@ -108,6 +115,7 @@ export function JoinScreen() {
     const event = summary.data;
     const now = useEventClock(eventMarks(event));
     const gone = isGone(event, summary.error);
+    useForgetGone(code, gone);
     const member = event !== undefined && event.viewer.role !== "none";
     const phase = event ? shootingPhase(event, now) : null;
     const revealed = event !== undefined && isRevealed(event, now) && phase === "closed";
@@ -198,6 +206,7 @@ export function JoinScreen() {
             <>
                 <Title>{t("join.notFoundTitle")}</Title>
                 <Line>{t("join.notFoundBody")}</Line>
+                <RecoverPhotos code={code} />
                 <CodeEntry
                     initialCode={code}
                     onSubmit={(next) =>
@@ -220,6 +229,7 @@ export function JoinScreen() {
         content = (
             <>
                 <Title>{t("event.gone")}</Title>
+                <RecoverPhotos code={code} />
                 <Button label={t("event.backToEvents")} onPress={() => router.replace("/")} />
             </>
         );

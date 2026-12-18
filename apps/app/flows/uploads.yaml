@@ -67,3 +67,47 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "1 photo couldn't be added to the event, so it was saved to your Photos."
     timeout: 30000
+
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runScript:
+          file: event.js
+          env: { STEP: cleanup }
+      - runFlow:
+          file: open.yaml
+          env: { PHOTOS: deny }
+      - runScript:
+          file: event.js
+          env: { STEP: create }
+      - openLink: linger://j/${output.code}
+      - extendedWaitUntil: { visible: "You're invited to shoot Upload check", timeout: 20000 }
+      - tapOn: "Open camera|Join as .*"
+      - runFlow:
+          when:
+            visible: "What should we call you?"
+          commands:
+            - tapOn: "Your name"
+            - inputText: "Robin"
+            - tapOn: "Continue"
+      - extendedWaitUntil: { visible: "5 shots left", timeout: 20000 }
+      - runScript:
+          file: event.js
+          env: { STEP: cleanup }
+      - evalScript: ${output.id = ""}
+      - tapOn: "Take photo"
+      - runFlow:
+          when:
+            visible: "Don.t Allow"
+          commands:
+            - tapOn: "Don.t Allow"
+      - extendedWaitUntil: { visible: "This event isn't available any more.", timeout: 30000 }
+      - tapOn: "Save"
+      - assertVisible: "LingerCam needs access to Photos to save them."
+      - assertVisible: "Open Settings"
+      - runFlow: open.yaml
+      - openLink: linger://e/${output.code}
+      - extendedWaitUntil: { visible: "Save", timeout: 20000 }
+      - tapOn: "Save"
+      - extendedWaitUntil: { notVisible: "Save", timeout: 20000 }

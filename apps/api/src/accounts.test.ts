@@ -17,6 +17,7 @@ import {
     emailCodes,
     events,
     hosts,
+    purchases,
     pushTokens,
     sessions,
     startQueue,
@@ -59,6 +60,14 @@ async function codeFor(email: string): Promise<string> {
         await new Promise((r) => setTimeout(r, 200));
     }
     throw new Error(`No email for ${email}`);
+}
+
+async function signInByEmail(email: string): Promise<{ token: string }> {
+    await call("POST", "/v1/auth/email/start", { json: { email } });
+    const verified = await call("POST", "/v1/auth/email/verify", {
+        json: { email, code: await codeFor(email) },
+    });
+    return { token: field(verified, "session") };
 }
 
 describe("the App Review login", () => {
@@ -410,5 +419,41 @@ describe("account deletion", () => {
         expect(await db.select().from(hosts).where(eq(hosts.id, hostId))).toEqual([]);
         expect(await db.select().from(events).where(eq(events.id, event.id))).toEqual([]);
         expect((await call("GET", "/v1/me", { token })).status).toBe(401);
+    });
+
+    test("a deleted host's purchase records stay, with no link to the account or the event", async () => {
+        const { token, hostId } = await newHost();
+        const event = await newEvent(token);
+        const bought = await call("POST", "/v1/billing/dev-claim", {
+            token,
+            json: { eventId: event.id, productId: "linger.tier.30" },
+        });
+        expect(bought.status).toBe(200);
+        const [before] = await db.select().from(purchases).where(eq(purchases.hostId, hostId));
+        expect(before?.eventId).toBe(event.id);
+
+        expect((await call("DELETE", "/v1/me", { token })).status).toBe(204);
+        const kept = await db
+            .select()
+            .from(purchases)
+            .where(eq(purchases.id, before?.id ?? ""));
+        expect(kept).toEqual([
+            {
+                ...before,
+                hostId: null,
+                eventId: null,
+            },
+        ]);
+    });
+
+    test("deleting an account removes a sign-in code still waiting for its address", async () => {
+        const email = `waiting-${randomBytes(4).toString("hex")}@example.com`;
+        const { token } = await signInByEmail(email);
+        expect((await call("POST", "/v1/auth/email/start", { json: { email } })).status).toBe(200);
+        expect(await db.select().from(emailCodes).where(eq(emailCodes.email, email))).toHaveLength(
+            1,
+        );
+        expect((await call("DELETE", "/v1/me", { token })).status).toBe(204);
+        expect(await db.select().from(emailCodes).where(eq(emailCodes.email, email))).toEqual([]);
     });
 });

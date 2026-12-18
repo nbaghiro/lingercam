@@ -9,14 +9,14 @@ import {
     tier as tierById,
     type Product,
 } from "@linger/core/pricing";
-import { and, eq, isNull, like } from "drizzle-orm";
+import { and, eq, isNull, like, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import Stripe from "stripe";
 import { z } from "zod";
 import { requireHost, type Host } from "./accounts.ts";
-import { db, events, purchases } from "./db.ts";
+import { boss, db, events, hosts, purchases } from "./db.ts";
 import { hostEventJson, ownedEvent, type EventRow } from "./events.ts";
-import { ApiError, body, devRoutes, errorDetail, log } from "./http.ts";
+import { ApiError, body, devRoutes, log } from "./http.ts";
 
 type Store = (typeof purchases.$inferInsert)["store"];
 
@@ -26,6 +26,28 @@ const stripeKey = process.env.STRIPE_SECRET_KEY || null;
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || null;
 const joinUrl = process.env.JOIN_URL ?? "http://localhost:8173";
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
+
+export const PURCHASE_YEARS = 7;
+
+export async function deleteOldPurchases(): Promise<number> {
+    const gone = await db
+        .delete(purchases)
+        .where(
+            and(
+                isNull(purchases.hostId),
+                lt(purchases.createdAt, sql`now() - make_interval(years => ${PURCHASE_YEARS})`),
+            ),
+        )
+        .returning({ id: purchases.id });
+    return gone.length;
+}
+
+export async function startBillingWorkers(): Promise<void> {
+    await boss.work("expire-purchases", async () => {
+        await deleteOldPurchases();
+    });
+    await boss.schedule("expire-purchases", "43 4 * * *");
+}
 
 const OVER_STATES = new Set(["revealed", "archived"]);
 
@@ -124,6 +146,57 @@ async function markRefunded(
         .returning({ id: purchases.id, eventId: purchases.eventId });
     for (const r of rows)
         log("warn", "purchase refunded", { purchaseId: r.id, eventId: r.eventId });
+}
+
+type CardItem = { hostId: string; eventId: string; productId: string; intent: string };
+
+export async function settleCardItem(
+    item: CardItem,
+    refund: (amount: number, key: string) => Promise<unknown>,
+): Promise<void> {
+    const { intent, hostId, eventId, productId } = item;
+    const transactionId = `${intent}:${productId}`;
+    const match = and(eq(purchases.store, "stripe"), eq(purchases.transactionId, transactionId));
+    const find = async () => (await db.select().from(purchases).where(match))[0];
+    let row = await find();
+    if (!row) {
+        try {
+            await applyPurchase({ hostId, eventId, productId, store: "stripe", transactionId });
+        } catch (error) {
+            if (!(error instanceof ApiError)) throw error;
+            const bought = product(productId);
+            const refundCents = (bought.kind === "tier" ? bought.tier : bought.addOn).priceCents;
+            await db.transaction(async (tx) => {
+                const [host] = await tx
+                    .select({ id: hosts.id })
+                    .from(hosts)
+                    .where(eq(hosts.id, hostId))
+                    .for("key share");
+                const [event] = await tx
+                    .select({ id: events.id })
+                    .from(events)
+                    .where(and(eq(events.id, eventId), eq(events.hostId, hostId)))
+                    .for("key share");
+                await tx
+                    .insert(purchases)
+                    .values({
+                        hostId: host?.id ?? null,
+                        eventId: event?.id ?? null,
+                        productId,
+                        store: "stripe",
+                        transactionId,
+                        refundCents,
+                    })
+                    .onConflictDoNothing();
+            });
+        }
+        row = await find();
+    }
+    if (!row) throw new Error("Missing card payment record");
+    if (row.refundedAt || row.refundCents === null) return;
+    // A replay resumes the same item even if a sibling product already settled.
+    await refund(row.refundCents, `refund:${transactionId}`);
+    await markRefunded("stripe", { transactionId });
 }
 
 function sameSecret(given: string | undefined, expected: string): boolean {
@@ -331,58 +404,27 @@ billing.post("/v1/billing/webhooks/stripe", async (c) => {
     if (event.type === "checkout.session.completed") {
         const session = event.data.object;
         const meta = session.metadata ?? {};
-        const intent =
-            typeof session.payment_intent === "string" ? session.payment_intent : session.id;
         if (meta.hostId && meta.eventId && session.payment_status === "paid") {
-            const unapplied: string[] = [];
+            const intent =
+                typeof session.payment_intent === "string"
+                    ? session.payment_intent
+                    : session.payment_intent?.id;
+            if (!intent) throw new Error("Paid checkout missing payment intent");
             for (const productId of (meta.products ?? "").split(",").filter(Boolean)) {
-                try {
-                    await applyPurchase({
-                        hostId: meta.hostId,
-                        eventId: meta.eventId,
-                        productId,
-                        store: "stripe",
-                        transactionId: `${intent}:${productId}`,
-                    });
-                } catch (error) {
-                    if (!(error instanceof ApiError)) throw error;
-                    log("warn", "card payment not applied", {
-                        eventId: meta.eventId,
-                        code: error.code,
-                    });
-                    unapplied.push(productId);
-                }
-            }
-            if (unapplied.length > 0 && typeof session.payment_intent === "string") {
-                const cents = unapplied.reduce((sum, id) => {
-                    const bought = product(id);
-                    return sum + (bought.kind === "tier" ? bought.tier : bought.addOn).priceCents;
-                }, 0);
-                await stripe.refunds.create(
-                    { payment_intent: session.payment_intent, amount: cents },
-                    { idempotencyKey: `refund:${session.id}:${unapplied.join(",")}` },
+                await settleCardItem(
+                    { hostId: meta.hostId, eventId: meta.eventId, productId, intent },
+                    (amount, idempotencyKey) =>
+                        stripe.refunds.create(
+                            { payment_intent: intent, amount },
+                            { idempotencyKey },
+                        ),
                 );
-                for (const id of unapplied) {
-                    await db
-                        .insert(purchases)
-                        .values({
-                            hostId: meta.hostId,
-                            eventId: meta.eventId,
-                            productId: id,
-                            store: "stripe",
-                            transactionId: `${intent}:${id}`,
-                            refundedAt: new Date(),
-                        })
-                        .onConflictDoNothing()
-                        .catch((error: unknown) =>
-                            log("warn", "refund not recorded", { error: errorDetail(error) }),
-                        );
-                }
             }
         }
     } else if (event.type === "charge.refunded") {
         const intent = event.data.object.payment_intent;
-        if (typeof intent === "string") await markRefunded("stripe", { paymentIntent: intent });
+        if (event.data.object.refunded && typeof intent === "string")
+            await markRefunded("stripe", { paymentIntent: intent });
     }
     return c.json({ received: true });
 });

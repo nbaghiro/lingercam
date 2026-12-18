@@ -18,8 +18,8 @@ import { revealTime, wallTime, zonedInstant } from "@linger/core/reveal";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -444,6 +444,7 @@ function Create() {
                     },
                 },
             ],
+            { cancelable: true },
         );
     });
 
@@ -496,13 +497,15 @@ function Create() {
     useEffect(() => {
         onBack.current = back;
     });
-    useEffect(() => {
-        const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-            onBack.current();
-            return true;
-        });
-        return () => sub.remove();
-    }, []);
+    useFocusEffect(
+        useCallback(() => {
+            const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+                onBack.current();
+                return true;
+            });
+            return () => sub.remove();
+        }, []),
+    );
 
     const ensureEvent = (): Promise<Event> => {
         if (event) return Promise.resolve(event);

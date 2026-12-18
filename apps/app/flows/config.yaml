@@ -1,5 +1,6 @@
 flows:
   - account.yaml
+  - delete-account.yaml
   - host.yaml
   - guest.yaml
   - uploads.yaml
@@ -12,6 +13,7 @@ executionOrder:
   continueOnFailure: false
   flowsOrder:
     - account
+    - delete-account
     - host
     - guest
     - uploads

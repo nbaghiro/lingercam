@@ -1245,10 +1245,15 @@ export function confirm(title: string, body: string, action: string, onConfirm: 
         setConfirm({ title, body, action, onConfirm });
         return;
     }
-    Alert.alert(title, body, [
-        { text: t("common.cancel"), style: "cancel" },
-        { text: action, style: "destructive", onPress: onConfirm },
-    ]);
+    Alert.alert(
+        title,
+        body,
+        [
+            { text: t("common.cancel"), style: "cancel" },
+            { text: action, style: "destructive", onPress: onConfirm },
+        ],
+        { cancelable: true },
+    );
 }
 
 export function ConfirmHost() {

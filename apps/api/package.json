@@ -9,6 +9,7 @@
         "seed:local": "node --env-file=../../.env src/seed.ts --quick",
         "seed": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.device --env-file-if-exists=../../.env.r2 src/seed.ts",
         "review-seed": "node --env-file-if-exists=../../.env src/review.ts",
+        "support": "node --env-file-if-exists=../../.env src/support.ts",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "node --env-file-if-exists=../../.env src/db.ts",
         "db:studio": "drizzle-kit studio --port 8178",

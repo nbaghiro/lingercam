@@ -6,7 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { accounts, startAccountWorkers } from "./accounts.ts";
-import { billing } from "./billing.ts";
+import { billing, startBillingWorkers } from "./billing.ts";
 import { migrate, role, runsJobs, sql, startQueue, stopQueue } from "./db.ts";
 import { startDeletionWorkers } from "./deletion.ts";
 import { flushTracking } from "./monitoring.ts";
@@ -131,6 +131,7 @@ export function createApp(): Hono {
 export async function startWorkers(): Promise<void> {
     await startQueue();
     await startAccountWorkers();
+    await startBillingWorkers();
     await startDeletionWorkers();
     await startNotifyWorkers();
     await startShotWorkers();

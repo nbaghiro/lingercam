@@ -22,6 +22,7 @@ import {
     useCode,
     devChrome,
     api,
+    forgetGoneEvent,
     invalidate,
     onForgetEvents,
     serverNow,
@@ -47,7 +48,8 @@ import {
     icons,
     useReduceMotion,
 } from "@/ui";
-import { enqueue, setShotsLeft, useShots, type ShotsState } from "@/uploads";
+import { openPhotoSettings } from "@/save";
+import { enqueue, saveRefused, setShotsLeft, useShots, type ShotsState } from "@/uploads";
 
 export type FlashMode = "auto" | "on" | "off";
 
@@ -123,6 +125,48 @@ export function isGone(data: unknown, error: ApiError | null): boolean {
     return data !== undefined && (error?.code === "not-found" || error?.code === "gone");
 }
 
+export function useForgetGone(code: string, gone: boolean): void {
+    useEffect(() => {
+        if (gone) forgetGoneEvent(code).catch(() => null);
+    }, [code, gone]);
+}
+
+export function RecoverPhotos({ code }: { code: string }) {
+    const shots = useShots(code);
+    const [busy, setBusy] = useState(false);
+    const [denied, setDenied] = useState(false);
+    if (!shots.refused) return null;
+    const web = Platform.OS === "web";
+    const save = () => {
+        setBusy(true);
+        saveRefused(code)
+            .then((left) => setDenied(!web && left > 0))
+            .catch(() => setDenied(!web))
+            .finally(() => setBusy(false));
+    };
+    return (
+        <>
+            <Text variant="small" align="center">
+                {t(denied ? "save.denied" : web ? "uploads.refusedWeb" : "uploads.refused", {
+                    count: shots.refused,
+                })}
+            </Text>
+            <Button
+                label={t(web ? "uploads.download" : "uploads.save")}
+                onPress={save}
+                loading={busy}
+            />
+            {denied ? (
+                <Button
+                    label={t("common.openSettings")}
+                    onPress={openPhotoSettings}
+                    variant="glass"
+                />
+            ) : null}
+        </>
+    );
+}
+
 const FLASH_KEY = "flashMode";
 
 function readFlash(): FlashMode {
@@ -162,9 +206,12 @@ export function useCameraEvent(): CameraEvent {
     const shots = useShots(code);
     const now = useEventClock(eventMarks(summary.data));
 
+    const gone = isGone(summary.data, summary.error);
+    useForgetGone(code, gone);
+
     useEffect(() => {
-        if (me.data) setShotsLeft(code, me.data.shotsLeft);
-    }, [code, me.data]);
+        if (me.data && !gone) setShotsLeft(code, me.data.shotsLeft);
+    }, [code, me.data, gone]);
 
     useEffect(() => {
         if (me.error?.code === "not-joined")
@@ -222,6 +269,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     useStayAwake();
 
     const gone = isGone(summary, event.error);
+    const thumb = gone ? null : last;
     const phase: ShootingPhase | null = summary ? shootingPhase(summary, now) : null;
     const open = phase === "open" && !gone;
     const revealed = summary !== undefined && isRevealed(summary, now);
@@ -331,6 +379,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 <Text variant="title" align="center">
                     {t("event.gone")}
                 </Text>
+                <RecoverPhotos code={code} />
                 <Button
                     label={t("event.backToEvents")}
                     variant="glass"
@@ -347,6 +396,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 <Text variant="small" tone="soft" align="center">
                     {t("join.offlineBody")}
                 </Text>
+                <RecoverPhotos code={code} />
                 <Button label={t("common.retry")} variant="glass" onPress={event.reload} />
             </Cover>
         );
@@ -555,15 +605,15 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     accessibilityLabel={
                         sending
                             ? t("camera.lastSending", { count: shots.pending })
-                            : last
+                            : thumb
                               ? t("camera.lastShot")
                               : t("camera.noLastShot")
                     }
                     style={[styles.last, sending ? styles.lastSending : null]}
                 >
-                    {last ? (
+                    {thumb ? (
                         <LookImage
-                            source={last}
+                            source={thumb}
                             look={event.look}
                             style={StyleSheet.absoluteFill}
                         />

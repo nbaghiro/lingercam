@@ -555,6 +555,11 @@ Filled in as phases complete.
   right-away event as open, not revealed, while its camera can open. The Maestro flows take
   `METRO_PORT` and `API_URL`, because the pass ran on 8178 and 8179 beside Naib's servers.
   Results and the device and Android lists are in `.docs/qa.md`.
+- 2026-12-17: LCM-3 supports account deletion and support requests. See `support.md` for
+  identity checks. Migrations 0007 and 0008 detach purchases from deleted records and keep
+  failed refund attempts retryable. Retention, Android minimum and response targets remain
+  proposals (D5, D6, D7).
+
 ### Status by phase
 
 Checked at hand-off on 2026-11-01. "Passed" means the command was run in that phase and passed.

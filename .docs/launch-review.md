@@ -24,6 +24,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
 | 7. Submission, launch and live users | Not started |
 
+Support runbook drafted. Operator rehearsal pending (F42).
+
 ## How this document is kept
 
 This is the one list Linger works from until it's in the store with live users. Every item has an
@@ -394,6 +396,47 @@ uploads; a second download when saving; a weekly orphan sweep; request ids in lo
 that can miss late uploads until a refresh; guests renaming after the reveal; abandoned drafts;
 upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
 
+### Settings and account deletion (LCM-3)
+
+- [x] **F37.** Requests the privacy policy offers by email (deletion, a copy of the data,
+      correction, objection, a guest leaving an event) had no written way to check who's asking or
+      to carry them out. Done 2026-12-17: `.docs/support.md` and `pnpm --silent --filter api support`, and
+      the policy now gives 30 days. Rehearsed locally through Mailpit and API tests; not run on
+      Render yet (F42). Review the same day: a guest writes with the event's name and may have no
+      email, and a joined guest can't change their name on the join sheet, so `support events`
+      finds an event by name with its host's address and `support rename-guest` corrects a name;
+      the commands' output is JSON only. API tests.
+- [ ] **F38.** The Android camera shows a blank viewfinder. Found 2026-12-17 on the emulator. Two
+      causes fixed 2026-12-17: the build's minimum was API 24, which leaves VisionCamera's
+      HardwareBuffer path out (now API 26, D6), and the camera handle kept the screen re-rendering
+      without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
+      frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
+      needs a frame format it can fall back to.
+- [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
+      screen, because the create flow's back handler stays registered while that screen stays
+      mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
+- [ ] **F40.** Android: system alerts use Material's teal accent instead of Candle. Needs the
+      native theme's accent colour. Found 2026-12-17.
+- [x] **F41.** The event's stats read "1 Moments" to a screen reader. Fixed 2026-12-17 with a singular label.
+- [ ] **F42.** Run each support command once on `lingercam-worker`'s Render shell against a test
+      account, as `.docs/support.md` describes, and make sure someone reads support@lingercam.app
+      within the 30 days the policy promises.
+- [x] **F43.** A Stripe webhook retried after its event was deleted refunded products it had
+      already applied, because the event lookup failed before the purchase was found on file.
+      Found and done 2026-12-17: a transaction already on file is skipped. API test.
+- [x] **F44.** A refund for an event or account deleted in the meantime wasn't recorded: the
+      record pointed at rows that no longer existed. Found and done 2026-12-17: the record links
+      only to what still exists. API test.
+- [x] **F45.** A guest's device that keeps loading a deleted event counts a code miss each time,
+      and after 20 in 10 minutes the API answers "too-many" instead of "not-found", so the camera
+      and the join sheet stop saying the event is gone and show it as it was. A join sheet waiting
+      for an event to start polls every 15 seconds, so it gets there in about 5 minutes. Found
+      2026-12-17 in review. The cached summary now retains a deletion error until a successful reload.
+- [x] **F46.** `shots.test.ts` "a custom event takes photos from before the end" fails now and
+      then: it sets the reveal 2 hours from now a moment before the test helper sets the end 2
+      hours from now, so a clock tick puts the reveal before the end. Found 2026-12-17 in review,
+      once in three runs. The fixture now leaves an hour of margin.
+
 ## Decisions for Naib
 
 - [ ] **D1.** Built as proposed, waiting for Naib to confirm. **The review account:** confirm a fixed review login is acceptable, and which events it shows.
@@ -405,7 +448,14 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       $115 a month (two Standard services at $25 each, Neon at $40 to $60). Pro waits for F11.
       Waiting for Naib to confirm.
 - [ ] **D4.** **The media domain and email provider,** and confirming `lingercam.app` for links and email.
-- [ ] **D5.** **Purchase records:** how long to keep them after an account is deleted.
+- [ ] **D5.** Built as proposed 2026-12-17 (kept without the account or the event until 7 years
+      after the payment, then deleted by a daily job; the privacy policy and the Delete your account
+      page say so), waiting for Naib to confirm. **Purchase records:** how long to keep them after
+      an account is deleted.
+- [ ] **D6.** Built as proposed 2026-12-17, waiting for Naib to confirm. **Android 8 (API 26) as
+      the minimum,** which the camera needs (F38). It leaves out Android 7 phones.
+- [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
+      **Answering privacy requests within 30 days,** checked by writing to the address on file.
 
 ## Order of work
 
@@ -456,7 +506,8 @@ content length, the WAF token rule on the zone's plan, what Render puts in `X-Fo
 develop time and memory on a Render CPU, and Expo's push rate limit. Not checked on a phone: Safari
 sharing and storage clearing, the camera in in-app browsers, and whether the photo picker returns
 HEIC. No App Store Connect upload has run, so the binary checks and the privacy report are
-unconfirmed.
+unconfirmed. The Android camera has only run on the emulator, and no Android phone has had the
+quiet push that drops a deleted event's reminder.
 
 ## Change log
 
@@ -468,6 +519,10 @@ unconfirmed.
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
+
+- 2026-12-17: LCM-3 adds guest recovery, separate host confirmation for guest data and
+  retryable per-product refunds. F21 purchase handling is implemented pending D5.
+  API tests cover F37, F43 and F44. D5 to D7 still need confirmation.
 
 - 2026-12-17. F7 implemented. Added Vancouver clock regression cases for both historical DST and the permanent offset. Store, device and signing checks still require release evidence.
 

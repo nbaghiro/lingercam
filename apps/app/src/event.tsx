@@ -77,6 +77,7 @@ import {
     useTileWidth,
     type Stat,
 } from "@/ui";
+import { RecoverPhotos, useForgetGone } from "@/shutter";
 import { dismissFailed, saveRefused, useShots } from "@/uploads";
 
 const WEB = Platform.OS === "web";
@@ -177,10 +178,12 @@ export function EventScreen() {
         reloadAll();
     });
 
+    const [canGoBack, setCanGoBack] = useState(false);
     useFocusEffect(
         useCallback(() => {
             refreshGallery(code).catch(() => null);
-        }, [code]),
+            setCanGoBack(router.canGoBack());
+        }, [code, router]),
     );
     useOnForeground(() => {
         reloadAll();
@@ -281,6 +284,7 @@ export function EventScreen() {
         if (gone) cancelReminder(code).catch(() => null);
     }, [gone, code]);
 
+    useForgetGone(code, gone);
     const goHome = () => {
         if (router.canGoBack()) router.back();
         else router.replace("/");
@@ -292,6 +296,7 @@ export function EventScreen() {
                 {gone ? (
                     <View style={styles.center}>
                         <Notice>{t("event.gone")}</Notice>
+                        <RecoverPhotos code={code} />
                         <Button
                             label={t("event.backToEvents")}
                             variant="dark"
@@ -305,6 +310,7 @@ export function EventScreen() {
                                 ? problem("not-found")
                                 : t("event.loadFailed")}
                         </Notice>
+                        <RecoverPhotos code={code} />
                         <Button label={t("common.retry")} variant="dark" onPress={summary.reload} />
                     </View>
                 ) : (
@@ -470,7 +476,10 @@ export function EventScreen() {
             <Cover source={event.coverUrl} title={event.title}>
                 <Stats
                     items={[
-                        { value: formatCount(momentCount), label: t("event.moments") },
+                        {
+                            value: formatCount(momentCount),
+                            label: t("event.moments", { count: momentCount }),
+                        },
                         time,
                         {
                             value: formatCount(peopleCount),
@@ -487,7 +496,7 @@ export function EventScreen() {
                 icon={icons.back}
                 variant="glass"
                 onPress={goHome}
-                accessibilityLabel={router.canGoBack() ? t("common.back") : t("event.backToEvents")}
+                accessibilityLabel={canGoBack ? t("common.back") : t("event.backToEvents")}
                 style={[styles.back, { top: insets.top + 8 }]}
             />
             {rightAway && photos && !shooting && items.length > 0 ? (

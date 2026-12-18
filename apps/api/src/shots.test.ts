@@ -38,6 +38,27 @@ beforeAll(async () => {
 afterAll(stopQueue);
 
 describe("reserving shots", () => {
+    test.each(["event", "account"])(
+        "deleting the %s while guests reserve shots completes without a deadlock",
+        async (target) => {
+            const { token } = await newHost();
+            const event = await newEvent(token, { live: true });
+            const guest = await join(event.code);
+            const [deleted, ...reserved] = await Promise.all([
+                call("DELETE", target === "event" ? `/v1/events/${event.id}` : "/v1/me", { token }),
+                ...Array.from({ length: 4 }, () =>
+                    call("POST", `/v1/e/${event.code}/shots`, {
+                        device: guest.device,
+                        json: { clientId: crypto.randomUUID() },
+                    }),
+                ),
+            ]);
+            expect(deleted.status).toBe(204);
+            for (const reply of reserved) expect([201, 403, 404]).toContain(reply.status);
+            expect(await db.select().from(events).where(eq(events.id, event.id))).toEqual([]);
+            expect(await db.select().from(shots).where(eq(shots.eventId, event.id))).toEqual([]);
+        },
+    );
     test("20 parallel reservations against an allowance of 5 give exactly 5", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true, settings: { shotsPerGuest: 5 } });
@@ -248,11 +269,13 @@ describe("developing failures", () => {
         const event = await newEvent(token, { live: true });
         const guest = await join(event.code);
         const id = await shoot(event.code, guest.device);
-        const developing = developShot(id);
-        await db.delete(events).where(eq(events.id, event.id));
-        await developing;
-        await developShot(id);
-        expect(await list(keys.event(event.id))).toEqual([]);
+        const [, deleted] = await Promise.all([
+            developShot(id),
+            call("DELETE", `/v1/events/${event.id}`, { token }),
+        ]);
+        expect(deleted.status).toBe(204);
+        expect(await developShot(id)).toBeNull();
+        await waitFor(async () => (await list(keys.event(event.id))).length === 0);
     });
 
     test("stuck uploads are queued again, and given back after six hours", async () => {

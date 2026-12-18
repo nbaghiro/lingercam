@@ -1303,7 +1303,10 @@ function openLink(url: string): void {
         Linking.openURL(url).catch(() => null);
         return;
     }
-    WebBrowser.openBrowserAsync(url, { controlsColor: color.paper }).catch(() => null);
+    WebBrowser.openBrowserAsync(url, {
+        controlsColor: color.paper,
+        toolbarColor: color.night,
+    }).catch(() => null);
 }
 
 const styles = StyleSheet.create({

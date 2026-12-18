@@ -4,7 +4,7 @@ import { Asset } from "expo-asset";
 import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
@@ -108,7 +108,10 @@ function fit(width: number, height: number, edge: number): { width: number; heig
 function useNativeLens(look: LookId, active: boolean): Lens {
     const access = useCameraAccess();
     const hasCamera = useHasCamera();
-    const [camera, setCamera] = useState<SkiaCameraRef | null>(null);
+    // A ref, not state: the camera hands over a new handle on every render, and keeping each one
+    // in state would render again without end. A tap is state, so the focus runs in an effect.
+    const camera = useRef<SkiaCameraRef>(null);
+    const [tap, setTap] = useState<{ x: number; y: number } | null>(null);
     const [position, setPosition] = useState<"back" | "front">("back");
     const device = useCameraDevice(
         position,
@@ -162,13 +165,6 @@ function useNativeLens(look: LookId, active: boolean): Lens {
         [uniforms],
     );
 
-    const focus = useCallback(
-        (x: number, y: number) => {
-            camera?.focusTo({ x, y }).catch(() => null);
-        },
-        [camera],
-    );
-
     const gestures = useMemo(
         () =>
             Gesture.Simultaneous(
@@ -181,10 +177,14 @@ function useNativeLens(look: LookId, active: boolean): Lens {
                     }),
                 Gesture.Tap()
                     .runOnJS(true)
-                    .onEnd((e) => focus(e.x, e.y)),
+                    .onEnd((e) => setTap({ x: e.x, y: e.y })),
             ),
-        [focus, maxZoom, minZoom, pinchStart, zoom],
+        [maxZoom, minZoom, pinchStart, zoom],
     );
+
+    useEffect(() => {
+        if (tap) camera.current?.focusTo(tap).catch(() => null);
+    }, [tap]);
 
     if (demo) {
         const source = DEMO_PHOTOS[sample % DEMO_PHOTOS.length] ?? DEMO_PHOTOS[0] ?? 0;
@@ -236,7 +236,7 @@ function useNativeLens(look: LookId, active: boolean): Lens {
                 <GestureDetector gesture={gestures}>
                     <View style={StyleSheet.absoluteFill} collapsable={false}>
                         <SkiaCamera
-                            ref={setCamera}
+                            ref={camera}
                             style={StyleSheet.absoluteFill}
                             device={device}
                             isActive={active}

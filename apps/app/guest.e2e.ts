@@ -65,6 +65,23 @@ test.describe("the join sheet", () => {
         await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
     });
 
+    test("the Terms and the Privacy Policy open the site's pages", async ({ page }) => {
+        const event = await makeEvent();
+        await page.goto(`/j/${event.code}`);
+        const pages = [
+            { link: "Terms", heading: "Terms of use" },
+            { link: "Privacy Policy", heading: "Privacy policy" },
+        ];
+        for (const { link, heading } of pages) {
+            const opened = page.context().waitForEvent("page");
+            await page.getByRole("link", { name: link, exact: true }).click();
+            const tab = await opened;
+            await tab.waitForLoadState();
+            await expect(tab.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+            await tab.close();
+        }
+    });
+
     test("keyboard join keeps focus in order at a narrow width", async ({ page }) => {
         const event = await makeEvent({ startsIn: 30 * MINUTE });
         await page.setViewportSize({ width: 320, height: 568 });
@@ -493,6 +510,71 @@ test.describe("the camera", () => {
         await expect(page.getByRole("button", { name: "Back to your events" })).toBeVisible();
         await page.goto(`/j/${event.code}`);
         await expect(sheetTitle(page, "This event isn't available any more.")).toBeVisible();
+    });
+
+    test("the event under the camera reads focus only after it renders", async ({ page }) => {
+        const warnings: string[] = [];
+        page.on("console", (message) => {
+            if (message.type() === "warning") warnings.push(message.text());
+        });
+        const event = await makeEvent();
+        await joinInBrowser(page, event.code, "Di");
+        await page.getByRole("button", { name: "See the event" }).last().click();
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
+        expect(warnings.filter((text) => text.includes("isFocused"))).toEqual([]);
+    });
+
+    test("a deleted event takes its last shot and counts off this browser", async ({ page }) => {
+        const event = await makeEvent();
+        await joinInBrowser(page, event.code, "Cy");
+        await page.getByRole("button", { name: "Take photo" }).click();
+        await expect(page.getByLabel("4 shots left")).toBeVisible();
+        const kept = () =>
+            page.evaluate(
+                (code) =>
+                    Object.keys(localStorage).filter(
+                        (key) =>
+                            key.endsWith(`lastShot:${code}`) || key.endsWith(`shotsLeft:${code}`),
+                    ),
+                event.code,
+            );
+        await expect.poll(kept).toHaveLength(2);
+        await call("DELETE", `/v1/events/${event.id}`, { token: event.token });
+        await page.reload();
+        await expect(page.getByText("This event isn't available any more.")).toBeVisible();
+        await expect.poll(kept).toEqual([]);
+        await expect(
+            page.getByRole("button", { name: "See the event", exact: true }),
+        ).toBeVisible();
+        await expect(page.getByLabel(/shots? left/)).toHaveCount(0);
+    });
+
+    test("a photo still waiting when the event is deleted is kept for the guest", async ({
+        page,
+    }) => {
+        const event = await makeEvent();
+        await joinInBrowser(page, event.code, "Dee");
+        await page.route(`${API}/v1/e/${event.code}/shots`, (route) => route.abort());
+        await page.getByRole("button", { name: "Take photo" }).click();
+        await expect(page.getByLabel("4 shots left")).toBeVisible();
+        await call("DELETE", `/v1/events/${event.id}`, { token: event.token });
+        await page.unroute(`${API}/v1/e/${event.code}/shots`);
+        await page.reload();
+        await expect(page.getByText("This event isn't available any more.")).toBeVisible();
+        const download = page.getByRole("button", { name: "Download", exact: true });
+        await expect(download).toBeVisible();
+        await page.goto(`/e/${event.code}`);
+        await expect(download).toBeVisible();
+        const file = page.waitForEvent("download");
+        await download.click();
+        const saved = await file;
+        expect(await saved.failure()).toBeNull();
+        expect((await readFile(await saved.path())).length).toBeGreaterThan(0);
+        await expect(download).toHaveCount(0);
+        await page.reload();
+        await expect(page.getByText("This event isn't available any more.")).toBeVisible();
+        await expect(download).toHaveCount(0);
     });
 });
 

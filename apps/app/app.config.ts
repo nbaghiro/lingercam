@@ -1,5 +1,9 @@
 import type { ExpoConfig } from "expo/config";
-import { withEntitlementsPlist, type ConfigPlugin } from "expo/config-plugins";
+import {
+    withEntitlementsPlist,
+    withGradleProperties,
+    type ConfigPlugin,
+} from "expo/config-plugins";
 
 const NIGHT = "#0D0D0D";
 const CAMERA =
@@ -34,6 +38,19 @@ const forPersonalTeam: ConfigPlugin = (config) =>
     withEntitlementsPlist(config, (mod) => {
         delete mod.modResults["aps-environment"];
         delete mod.modResults["com.apple.developer.associated-domains"];
+        return mod;
+    });
+
+/**
+ * Android 8 (API 26) and up: the camera draws its frames from HardwareBuffers, which the NDK only
+ * has from 26, so a build for older phones shows a blank viewfinder.
+ */
+const withMinSdk26: ConfigPlugin = (config) =>
+    withGradleProperties(config, (mod) => {
+        mod.modResults = mod.modResults.filter(
+            (item) => !(item.type === "property" && item.key === "android.minSdkVersion"),
+        );
+        mod.modResults.push({ type: "property", key: "android.minSdkVersion", value: "26" });
         return mod;
     });
 
@@ -111,4 +128,6 @@ const config: ExpoConfig = {
     experiments: { typedRoutes: true, reactCompiler: true },
 };
 
-export default PERSONAL_TEAM ? forPersonalTeam(config) : config;
+const android = withMinSdk26(config);
+
+export default PERSONAL_TEAM ? forPersonalTeam(android) : android;

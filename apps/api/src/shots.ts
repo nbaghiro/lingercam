@@ -301,6 +301,13 @@ async function reserve(
     clientId: string | undefined,
 ): Promise<ShotRow | null> {
     return db.transaction(async (tx) => {
+        // Match the cascade lock order when deletion races a reservation.
+        const [parent] = await tx
+            .select({ id: events.id })
+            .from(events)
+            .where(eq(events.id, event.id))
+            .for("key share");
+        if (!parent) throw new ApiError(404, "not-found", "This event isn't available any more.");
         if (clientId) {
             await tx
                 .select({ id: guests.id })

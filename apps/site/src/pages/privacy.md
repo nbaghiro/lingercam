@@ -2,7 +2,7 @@
 layout: ../layout.astro
 title: Privacy policy
 description: What LingerCam stores about hosts and guests, why, who processes it, and how to delete it.
-updated: 8 November 2026
+updated: 17 December 2026
 ---
 
 > **Draft for lawyer review.** This is a first draft written to describe what the product actually
@@ -26,8 +26,9 @@ host chooses. This policy explains what we store to make that work, why, and how
   the cover carries no location or other camera metadata. It's shown in the event's link
   previews.
 - **Purchase records.** When you pay for an event we store the product, the store it came from
-  (App Store, Google Play or Stripe), the transaction id and the event it applies to. We never
-  receive your card number. Apple, Google and Stripe process the payment under their own policies.
+  (App Store, Google Play or Stripe), the transaction id, when you paid and the event it applies
+  to. We never receive your card number. Apple, Google and Stripe process the payment under their
+  own policies.
 - **Push tokens.** If you allow notifications, we store the push token your phone gives us so we
   can tell you when an event is revealed.
 
@@ -89,15 +90,19 @@ when you open a page. The site doesn't use cookies or analytics.
 
 Events and photos stay available to the event's members until the host deletes the event or their
 account. A guest's email address is kept with their place in the event until they ask us to
-remove it or the event is deleted. Sign-in codes expire after a short time. When an event is
-deleted, we delete what we store for it: its guests' names, email addresses and photos, likes,
-reports, purchase records and the stored photo files. The rows go straight away; the files are
-removed by a background job within minutes, and again about 15 minutes later to catch any photo
-that was still uploading. When an account is deleted, we do the same
-for each of the host's events and also delete the host's push tokens. A guest's push token
-belongs to the phone, not to one event, so it isn't deleted with an event. We delete it when
-the push service tells us it no longer works, for example after the app is removed. [To confirm before
-publishing: retention of backups and any records we must keep for tax purposes.]
+remove it or the event is deleted. Sign-in codes expire after 10 minutes and are deleted within
+the hour. When an event is deleted, we delete what we store for it: its guests' names, email
+addresses and photos, likes, reports and the stored photo files. The rows go straight away; the
+files are removed by a background job within minutes, and again about 15 minutes later to catch
+any photo that was still uploading. When an account is deleted, we do the same for each of the
+host's events and also delete the host's push tokens. A guest's push token belongs to the phone,
+not to one event, so it isn't deleted with an event. We delete it when the push service tells us
+it no longer works, for example after the app is removed.
+
+Purchase records are the exception. When an event is deleted, its purchase records stay with the
+account, with no link to the event. When the account is deleted, they lose their link to it too,
+so a record carries no name, email address or event. We keep such a record until 7 years after
+the payment, for tax, and then delete it.
 
 ## Deleting your data
 
@@ -119,8 +124,9 @@ permission. [To confirm the minimum ages for each region.]
 
 Depending on where you live, you may have the right to access, correct, export or delete your
 information, or to object to how we use it. Email
-[support@lingercam.app](mailto:support@lingercam.app) and we'll respond. You can also complain to
-your local data protection authority.
+[support@lingercam.app](mailto:support@lingercam.app) and we'll answer within 30 days. We'll
+write to the email address the request is about to check it came from you, and act once you
+reply. You can also complain to your local data protection authority.
 
 ## Changes
 
