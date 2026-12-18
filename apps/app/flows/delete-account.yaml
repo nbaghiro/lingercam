@@ -47,7 +47,10 @@ appId: app.lingercam
 - tapOn: "Create an event"
 - tapOn: "Party"
 - tapOn: "Continue"
-- inputText: "Leaving soon"
+- assertVisible: "What's it.called\\?"
+- waitForAnimationToEnd
+- inputText: "Farewell"
+- assertVisible: "Farewell"
 - pressKey: Enter
 - tapOn: "Continue"
 - tapOn: "Continue"
@@ -57,7 +60,7 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "Your film is.ready"
     timeout: 20000
-- copyTextFrom: "Leaving soon\\. .*Code .*"
+- copyTextFrom: "Farewell\\. .*Code .*"
 - evalScript: ${output.code = maestro.copiedText.match(/Code ((\w ){5}\w)/)[1].replace(/ /g, '')}
 - tapOn: "Done"
 
