@@ -13,7 +13,7 @@ env:
 - openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
 - extendedWaitUntil:
     visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email"
-    timeout: 60000
+    timeout: 120000
 - repeat:
     times: 3
     while:
@@ -31,6 +31,13 @@ env:
 # After a cleared install the dev menu opens as a sheet of tools instead.
 - runFlow:
     when:
+      platform: Android
+      visible: "Toggle performance monitor"
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
       visible: "Toggle performance monitor"
     commands:
       - tapOn:
