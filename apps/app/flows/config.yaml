@@ -1,20 +1,20 @@
 flows:
   - account.yaml
+  - delete-account.yaml
   - host.yaml
   - guest.yaml
   - uploads.yaml
   - gallery.yaml
   - notify.yaml
-  - delete-account.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
   flowsOrder:
     - account
+    - delete-account
     - host
     - guest
     - uploads
     - gallery
     - notify
-    - delete-account
     - manage

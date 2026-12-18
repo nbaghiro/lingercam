@@ -1,3 +1,4 @@
+import { canSeeShot, type Viewer } from "@linger/core/shots";
 import { JoinRequest, normalizeJoinCode } from "@linger/core/events";
 import { and, asc, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import {
@@ -16,67 +17,7 @@ import { deleteHost } from "./deletion.ts";
 import { guestAt, removeGuest, type EventRow } from "./events.ts";
 import { downloadUrl, keys } from "./storage.ts";
 
-// What support runs for requests that arrive by email: an account's data, deleting an account,
-// finding an event by its name, and correcting or removing a guest at an event. The steps around it, including how a request is checked,
-// are in .docs/support.md. Each change shows what it would do until it's run again with --yes.
-
-/** The longest a signed S3 link can last, so the person has a week to download their photos. */
 const EXPORT_LINK_SECONDS = 7 * 86_400;
-
-interface PhotoLine {
-    event: string;
-    takenAt: string;
-    state: string;
-    url: string | null;
-}
-
-export interface SupportExport {
-    email: string;
-    exportedAt: string;
-    host: {
-        email: string;
-        name: string;
-        createdAt: string;
-        sessions: { createdAt: string; expiresAt: string }[];
-        pushTokens: number;
-        events: {
-            code: string;
-            title: string;
-            occasion: string;
-            state: string;
-            startsAt: string;
-            endsAt: string;
-            timeZone: string;
-            revealMode: string;
-            shotsPerGuest: number | null;
-            visibility: string;
-            look: string;
-            tier: string;
-            guestLimit: number;
-            hasCover: boolean;
-            createdAt: string;
-            guests: number;
-            photos: number;
-        }[];
-        photos: PhotoLine[];
-        purchases: {
-            productId: string;
-            store: string;
-            transactionId: string;
-            event: string | null;
-            createdAt: string;
-            refundedAt: string | null;
-        }[];
-    } | null;
-    guestPlaces: {
-        event: string;
-        title: string;
-        name: string;
-        email: string | null;
-        joinedAt: string;
-        photos: PhotoLine[];
-    }[];
-}
 
 const normalEmail = (email: string) => email.trim().toLowerCase();
 
@@ -95,8 +36,7 @@ async function eventByCode(code: string): Promise<EventRow> {
     return event;
 }
 
-/** A guest row's photos, with a week-long download link for each developed one. */
-async function photosOf(guestId: string, code: string): Promise<PhotoLine[]> {
+async function photosOf(guestId: string, event: EventRow, viewer: Viewer) {
     const rows = await db
         .select()
         .from(shots)
@@ -104,35 +44,34 @@ async function photosOf(guestId: string, code: string): Promise<PhotoLine[]> {
         .orderBy(asc(shots.takenAt));
     return Promise.all(
         rows.map(async (shot) => ({
-            event: code,
+            event: event.code,
             takenAt: shot.takenAt.toISOString(),
             state: shot.state,
-            url:
-                shot.state === "developed"
-                    ? await downloadUrl(
-                          keys.shot(shot.eventId, shot.id, "developed"),
-                          EXPORT_LINK_SECONDS,
-                      )
-                    : null,
+            url: canSeeShot(event, viewer, shot, new Date())
+                ? await downloadUrl(
+                      keys.shot(shot.eventId, shot.id, "developed"),
+                      EXPORT_LINK_SECONDS,
+                  )
+                : null,
         })),
     );
 }
 
-/** The events where this address was left as a guest's email. */
-function placesOf(address: string) {
+function placesOf(address: string, guestId: string) {
     return db
         .select({ guest: guests, event: events })
         .from(guests)
         .innerJoin(events, eq(events.id, guests.eventId))
-        .where(and(eq(guests.email, address), eq(guests.isHost, false)))
+        .where(and(eq(guests.email, address), eq(guests.id, guestId), eq(guests.isHost, false)))
         .orderBy(asc(guests.joinedAt));
 }
 
-/** Everything LingerCam keeps about an address: the host account, and places it left as a guest. */
-export async function accountExport(email: string): Promise<SupportExport> {
+export async function accountExport(email: string, confirmedGuest?: string) {
     const address = normalEmail(email);
     const host = await hostByEmail(address);
-    const places = await placesOf(address);
+    const places = confirmedGuest ? await placesOf(address, confirmedGuest) : [];
+    if (confirmedGuest && !places.length)
+        throw new Error("Guest does not match the confirmed address");
     return {
         email: address,
         exportedAt: new Date().toISOString(),
@@ -144,13 +83,13 @@ export async function accountExport(email: string): Promise<SupportExport> {
                 name: guest.name,
                 email: guest.email,
                 joinedAt: guest.joinedAt.toISOString(),
-                photos: await photosOf(guest.id, event.code),
+                photos: await photosOf(guest.id, event, { kind: "guest", guestId: guest.id }),
             })),
         ),
     };
 }
 
-async function hostExport(host: typeof hosts.$inferSelect): Promise<SupportExport["host"]> {
+async function hostExport(host: typeof hosts.$inferSelect) {
     const owned = await db
         .select()
         .from(events)
@@ -222,7 +161,12 @@ async function hostExport(host: typeof hosts.$inferSelect): Promise<SupportExpor
             photos: countFor(taken, e.id),
         })),
         photos: (
-            await Promise.all(ownRows.map((r) => photosOf(r.id, codeOf(r.eventId) ?? "")))
+            await Promise.all(
+                owned.flatMap((event) => {
+                    const row = ownRows.find((r) => r.eventId === event.id);
+                    return row ? [photosOf(row.id, event, { kind: "host", hostId: host.id })] : [];
+                }),
+            )
         ).flat(),
         purchases: bought.map((p) => ({
             productId: p.productId,
@@ -235,37 +179,20 @@ async function hostExport(host: typeof hosts.$inferSelect): Promise<SupportExpor
     };
 }
 
-/** A place this address joined as a guest, for `remove-guest`. */
-export interface GuestPlace {
-    event: string;
-    guest: string;
-}
-
 export type DeletionResult =
-    | { found: false; email: string; guestPlaces: GuestPlace[] }
+    | { found: false; email: string }
     | {
           found: true;
           deleted: boolean;
           email: string;
           events: string[];
           purchases: number;
-          guestPlaces: GuestPlace[];
       };
 
-/**
- * Deletes the account with this address the way Delete account in the app does: every event is
- * torn down, devices hear quietly, and the files follow in a job. Without `confirmed` it only
- * says what would go. Places the address joined as a guest are listed, not removed: each one is
- * removed with `remove-guest`.
- */
 export async function deleteAccount(email: string, confirmed: boolean): Promise<DeletionResult> {
     const address = normalEmail(email);
     const host = await hostByEmail(address);
-    const guestPlaces = (await placesOf(address)).map(({ guest, event }) => ({
-        event: event.code,
-        guest: guest.id,
-    }));
-    if (!host) return { found: false, email: address, guestPlaces };
+    if (!host) return { found: false, email: address };
     const owned = await db
         .select({ code: events.code })
         .from(events)
@@ -281,7 +208,6 @@ export async function deleteAccount(email: string, confirmed: boolean): Promise<
         email: address,
         events: owned.map((e) => e.code),
         purchases: bought?.n ?? 0,
-        guestPlaces,
     };
     if (!confirmed) return result;
     await deleteHost(host.id);
@@ -297,10 +223,6 @@ export interface EventLine {
     hostEmail: string;
 }
 
-/**
- * Events whose title holds `text`, newest first, for a guest who writes in with the event's name
- * rather than its code. The host's address is where support asks about a guest who left no email.
- */
 export async function eventsNamed(text: string): Promise<EventLine[]> {
     const pattern = `%${text.trim().replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
     const rows = await db
@@ -328,7 +250,6 @@ export interface GuestLine {
     photos: number;
 }
 
-/** The people who joined an event, so a guest who writes in can be found by name or email. */
 export async function guestsAt(code: string): Promise<GuestLine[]> {
     const event = await eventByCode(code);
     const rows = await db
@@ -353,10 +274,6 @@ export async function guestsAt(code: string): Promise<GuestLine[]> {
 export type GuestRemoval =
     { found: false } | { found: true; removed: boolean; name: string; photos: number };
 
-/**
- * Removes a guest who asked to leave an event, with their name, email, photos and likes, as the
- * host's Remove does. Without `confirmed` it only says what would go.
- */
 export async function removeGuestAt(
     code: string,
     guestId: string,
@@ -380,7 +297,6 @@ export async function removeGuestAt(
 export type GuestRename =
     { found: false } | { found: true; renamed: boolean; from: string; to: string };
 
-/** Corrects the name a guest joined under, which the join sheet doesn't offer once they're in. */
 export async function renameGuestAt(
     code: string,
     guestId: string,
@@ -398,26 +314,40 @@ export async function renameGuestAt(
 }
 
 const USAGE = `Usage, from apps/api:
-  pnpm support export <email>
-  pnpm support delete <email> [--yes]
-  pnpm support events "<part of the event's name>"
-  pnpm support guests <event code>
-  pnpm support rename-guest <event code> <guest id> "<new name>" [--yes]
-  pnpm support remove-guest <event code> <guest id> [--yes]`;
+  pnpm --silent support export <email> [--host-confirmed <guest id>]
+  pnpm --silent support delete <email> [--yes]
+  pnpm --silent support events "<part of the event's name>"
+  pnpm --silent support guests <event code>
+  pnpm --silent support rename-guest <event code> <guest id> "<new name>" [--host-confirmed --yes]
+  pnpm --silent support remove-guest <event code> <guest id> [--host-confirmed --yes]`;
 
 async function run(args: string[]): Promise<unknown> {
-    const confirmed = args.includes("--yes");
-    const [command, first, second, third] = args.filter((a) => a !== "--yes");
-    if (command === "export" && first) return accountExport(first);
-    if (command === "delete" && first) return deleteAccount(first, confirmed);
-    if (command === "events" && first) return eventsNamed(first);
-    if (command === "guests" && first) return guestsAt(first);
-    if (command === "rename-guest" && first && second && third) {
-        return renameGuestAt(first, second, third, confirmed);
-    }
-    if (command === "remove-guest" && first && second) {
-        return removeGuestAt(first, second, confirmed);
-    }
+    const [command, first, second, third, fourth, fifth] = args;
+    if (!first) throw new Error(USAGE);
+    if (
+        command === "export" &&
+        (args.length === 2 || (second === "--host-confirmed" && third && args.length === 4))
+    )
+        return accountExport(first, third);
+    if (command === "delete" && (args.length === 2 || (args.length === 3 && second === "--yes")))
+        return deleteAccount(first, second === "--yes");
+    if (command === "events" && args.length === 2) return eventsNamed(first);
+    if (command === "guests" && args.length === 2) return guestsAt(first);
+    if (
+        command === "rename-guest" &&
+        second &&
+        third &&
+        (args.length === 4 ||
+            (args.length === 6 && fourth === "--host-confirmed" && fifth === "--yes"))
+    )
+        return renameGuestAt(first, second, third, fifth === "--yes");
+    if (
+        command === "remove-guest" &&
+        second &&
+        (args.length === 3 ||
+            (args.length === 5 && third === "--host-confirmed" && fourth === "--yes"))
+    )
+        return removeGuestAt(first, second, fourth === "--yes");
     throw new Error(USAGE);
 }
 

@@ -57,6 +57,13 @@
       "when": 1797461785892,
       "tag": "0007_purchases_kept",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797555705835,
+      "tag": "0008_pending_card_refund",
+      "breakpoints": true
     }
   ]
 }

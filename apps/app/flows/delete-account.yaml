@@ -7,7 +7,7 @@ appId: app.lingercam
 - runFlow: open.yaml
 - runFlow:
     when:
-      visible: "Your events"
+      visible: "Your.events|No events.yet"
     commands:
       - tapOn: "Settings"
       - scrollUntilVisible:

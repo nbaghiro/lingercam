@@ -1,12 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import {
-    applyPurchase,
-    deleteOldPurchases,
-    isRecorded,
-    PURCHASE_YEARS,
-    recordRefund,
-} from "./billing.ts";
+import { applyPurchase, deleteOldPurchases, PURCHASE_YEARS, settleCardItem } from "./billing.ts";
 import { db, events, hosts, purchases, startQueue, stopQueue } from "./db.ts";
 import { call, join, newEvent, newHost } from "./testing.ts";
 
@@ -267,40 +261,59 @@ describe("purchase records", () => {
         expect(await kept(stillHost.id)).toHaveLength(1);
     });
 
-    test("a payment given back after the account is deleted is still recorded", async () => {
+    test("a card retry after deletion only resumes the outstanding refund", async () => {
         const { token, hostId } = await newHost();
         const event = await newEvent(token);
+        const intent = `pi_retry_${crypto.randomUUID()}`;
+        const first = { hostId, eventId: event.id, intent, productId: "linger.tier.30" };
+        const second = { ...first, productId: "linger.addon.unlimited" };
         await db.delete(hosts).where(eq(hosts.id, hostId));
-        const transactionId = `pi_gone_${Date.now()}:linger.tier.30`;
-        await recordRefund({
-            hostId,
-            eventId: event.id,
-            productId: "linger.tier.30",
-            store: "stripe",
-            transactionId,
-        });
-        const rows = await db
-            .select()
-            .from(purchases)
-            .where(eq(purchases.transactionId, transactionId));
-        expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({ hostId: null, eventId: null });
-        expect(rows[0]?.refundedAt).toBeInstanceOf(Date);
+        const keys: string[] = [];
+        const refund = async (amount: number, key: string) => {
+            expect(amount).toBeGreaterThan(0);
+            keys.push(key);
+            if (keys.length === 2) throw new Error("provider response lost");
+        };
+        await settleCardItem(first, refund);
+        await expect(settleCardItem(second, refund)).rejects.toThrow("provider response lost");
+        await settleCardItem(first, refund);
+        await settleCardItem(second, refund);
+        await settleCardItem(second, refund);
+        expect(keys).toEqual([
+            `refund:${intent}:${first.productId}`,
+            `refund:${intent}:${second.productId}`,
+            `refund:${intent}:${second.productId}`,
+        ]);
+        for (const item of [first, second]) {
+            const rows = await db
+                .select()
+                .from(purchases)
+                .where(eq(purchases.transactionId, `${intent}:${item.productId}`));
+            expect(rows).toHaveLength(1);
+            expect(rows[0]).toMatchObject({ hostId: null, eventId: null });
+            expect(rows[0]?.refundedAt).toBeInstanceOf(Date);
+        }
     });
 
-    test("a purchase stays on file after its event is deleted, so a retry isn't refunded", async () => {
+    test("a card payment applied before deletion is never refunded on replay", async () => {
         const { token, hostId } = await newHost();
         const event = await newEvent(token);
-        const transactionId = `pi_kept_${Date.now()}:linger.tier.30`;
-        await applyPurchase({
+        const item = {
             hostId,
             eventId: event.id,
+            intent: `pi_kept_${crypto.randomUUID()}`,
             productId: "linger.tier.30",
-            store: "stripe",
-            transactionId,
-        });
+        };
+        const unexpected = async () => {
+            throw new Error("Unexpected refund");
+        };
+        await settleCardItem(item, unexpected);
         await db.delete(events).where(eq(events.id, event.id));
-        expect(await isRecorded("stripe", transactionId)).toBe(true);
-        expect(await isRecorded("stripe", `pi_new_${Date.now()}:linger.tier.30`)).toBe(false);
+        await settleCardItem(item, unexpected);
+        const [row] = await db
+            .select()
+            .from(purchases)
+            .where(eq(purchases.transactionId, `${item.intent}:${item.productId}`));
+        expect(row).toMatchObject({ eventId: null, refundedAt: null, refundCents: null });
     });
 });

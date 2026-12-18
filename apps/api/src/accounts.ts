@@ -105,19 +105,9 @@ export async function deleteExpiredSessions(): Promise<number> {
     return gone.length;
 }
 
-/** Sign-in codes that ran out without being used, which would otherwise keep their address. */
-export async function deleteExpiredCodes(): Promise<number> {
-    const gone = await db
-        .delete(emailCodes)
-        .where(lt(emailCodes.expiresAt, sql`now()`))
-        .returning({ email: emailCodes.email });
-    return gone.length;
-}
-
 export async function startAccountWorkers(): Promise<void> {
     await boss.work("expire-sessions", async () => {
         await deleteExpiredSessions();
-        await deleteExpiredCodes();
     });
     await boss.schedule("expire-sessions", "17 * * * *");
 }

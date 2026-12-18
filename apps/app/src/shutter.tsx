@@ -48,7 +48,8 @@ import {
     icons,
     useReduceMotion,
 } from "@/ui";
-import { enqueue, setShotsLeft, useShots, type ShotsState } from "@/uploads";
+import { openPhotoSettings } from "@/save";
+import { enqueue, saveRefused, setShotsLeft, useShots, type ShotsState } from "@/uploads";
 
 export type FlashMode = "auto" | "on" | "off";
 
@@ -128,6 +129,42 @@ export function useForgetGone(code: string, gone: boolean): void {
     useEffect(() => {
         if (gone) forgetGoneEvent(code).catch(() => null);
     }, [code, gone]);
+}
+
+export function RecoverPhotos({ code }: { code: string }) {
+    const shots = useShots(code);
+    const [busy, setBusy] = useState(false);
+    const [denied, setDenied] = useState(false);
+    if (!shots.refused) return null;
+    const web = Platform.OS === "web";
+    const save = () => {
+        setBusy(true);
+        saveRefused(code)
+            .then((left) => setDenied(!web && left > 0))
+            .catch(() => setDenied(!web))
+            .finally(() => setBusy(false));
+    };
+    return (
+        <>
+            <Text variant="small" align="center">
+                {t(denied ? "save.denied" : web ? "uploads.refusedWeb" : "uploads.refused", {
+                    count: shots.refused,
+                })}
+            </Text>
+            <Button
+                label={t(web ? "uploads.download" : "uploads.save")}
+                onPress={save}
+                loading={busy}
+            />
+            {denied ? (
+                <Button
+                    label={t("common.openSettings")}
+                    onPress={openPhotoSettings}
+                    variant="glass"
+                />
+            ) : null}
+        </>
+    );
 }
 
 const FLASH_KEY = "flashMode";
@@ -342,6 +379,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 <Text variant="title" align="center">
                     {t("event.gone")}
                 </Text>
+                <RecoverPhotos code={code} />
                 <Button
                     label={t("event.backToEvents")}
                     variant="glass"

@@ -295,7 +295,7 @@ const en = {
     "camera.noLastShot": "See the event",
     "camera.seePhotos": "See the photos",
 
-    "event.moments": "Moments",
+    "event.moments": "{count, plural, one {Moment} other {Moments}}",
     "event.left": "Left",
     "event.people": "People",
     "event.revealed": "Revealed",

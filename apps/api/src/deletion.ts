@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { boss, db, emailCodes, events, hosts, pushTokens } from "./db.ts";
 import type { EventRow } from "./events.ts";
-import { notifyQuietly } from "./notify.ts";
+import { eventTokens, notifyQuietly } from "./notify.ts";
 import { cancelReveal } from "./reveal.ts";
 import { keys, removePrefix, UPLOAD_SECONDS } from "./storage.ts";
 
@@ -22,11 +22,16 @@ export function afterUploadsExpire(now = Date.now()): Date {
 }
 
 export async function deleteEvent(event: EventRow): Promise<void> {
-    await notifyQuietly(event, { type: "deleted" });
-    await cancelReveal(event.id);
-    await db.delete(events).where(eq(events.id, event.id));
+    const tokens = await eventTokens(event, { guests: true });
+    const [deleted] = await db
+        .delete(events)
+        .where(eq(events.id, event.id))
+        .returning({ id: events.id });
+    if (!deleted) return;
     await removeLater(keys.event(event.id));
     await removeLater(keys.event(event.id), afterUploadsExpire());
+    await cancelReveal(event.id);
+    await notifyQuietly(event, { type: "deleted", tokens });
 }
 
 export async function deleteHost(hostId: string, device: string | null = null): Promise<string[]> {

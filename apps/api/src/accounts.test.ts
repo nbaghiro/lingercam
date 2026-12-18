@@ -5,7 +5,6 @@ import {
     DEMO_CODE,
     DEMO_EMAIL,
     DEMO_PERSONAS,
-    deleteExpiredCodes,
     deleteExpiredSessions,
     fixedCode,
     reviewAccount,
@@ -66,7 +65,7 @@ async function signInByEmail(email: string): Promise<{ token: string }> {
     const verified = await call("POST", "/v1/auth/email/verify", {
         json: { email, code: await codeFor(email) },
     });
-    return { token: String(verified.body.session) };
+    return { token: field(verified, "session") };
 }
 
 describe("the App Review login", () => {
@@ -235,22 +234,6 @@ describe("email sign-in", () => {
         }
         expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 429]);
         expect(replies[3]?.body.code).toBe("too-many");
-    });
-
-    test("expired sign-in codes are swept, and waiting ones stay", async () => {
-        const stale = `stale-${randomBytes(4).toString("hex")}@example.com`;
-        const fresh = `fresh-${randomBytes(4).toString("hex")}@example.com`;
-        await call("POST", "/v1/auth/email/start", { json: { email: stale } });
-        await call("POST", "/v1/auth/email/start", { json: { email: fresh } });
-        await db
-            .update(emailCodes)
-            .set({ expiresAt: new Date(Date.now() - 1000) })
-            .where(eq(emailCodes.email, stale));
-        expect(await deleteExpiredCodes()).toBeGreaterThanOrEqual(1);
-        expect(await db.select().from(emailCodes).where(eq(emailCodes.email, stale))).toEqual([]);
-        expect(await db.select().from(emailCodes).where(eq(emailCodes.email, fresh))).toHaveLength(
-            1,
-        );
     });
 
     test("rejects a malformed email", async () => {

@@ -11,6 +11,7 @@ import {
     hosts,
     purchases,
     removedGuests,
+    shots,
     startQueue,
     stopQueue,
 } from "./db.ts";
@@ -64,7 +65,9 @@ describe("support requests by email", () => {
             json: { email: `someone-${randomBytes(4).toString("hex")}@example.com` },
         });
 
-        const data = await accountExport(email);
+        expect((await accountExport(email)).guestPlaces).toEqual([]);
+        await expect(accountExport(email, stranger.guestId)).rejects.toThrow("does not match");
+        const data = await accountExport(email, place.guestId);
         expect(data.email).toBe(email);
         expect(data.host).toMatchObject({ email, name: "Robin Vale" });
         expect(data.host?.events).toEqual([
@@ -76,14 +79,29 @@ describe("support requests by email", () => {
         expect(data.guestPlaces).toEqual([
             expect.objectContaining({ event: other.code, name: "Robin", email }),
         ]);
-        expect(data.guestPlaces[0]?.photos[0]).toMatchObject({
-            state: "developed",
-            url: expect.stringMatching(/^http/),
-        });
+        const photo = data.guestPlaces[0]?.photos[0];
+        expect(photo?.state).toBe("developed");
+        expect(photo?.url).toMatch(/^http/);
+        await db.update(shots).set({ hidden: true }).where(eq(shots.guestId, place.guestId));
+        const hidden = await accountExport(email, place.guestId);
+        expect(hidden.guestPlaces[0]?.photos[0]?.url).toBeNull();
         expect(JSON.stringify(data)).not.toContain("Not Robin");
 
         const nobody = await accountExport(`nobody-${randomBytes(4).toString("hex")}@example.com`);
         expect(nobody).toMatchObject({ host: null, guestPlaces: [] });
+    });
+
+    test("an export withholds developed photos until the reveal", async () => {
+        const { token, email } = await hostWithEmail();
+        const event = await newEvent(token, { live: true, settings: { revealMode: "at-end" } });
+        const place = await join(event.code, "Robin");
+        await call("POST", `/v1/e/${event.code}/email`, { device: place.device, json: { email } });
+        await developShot(await shoot(event.code, place.device));
+        const exported = await accountExport(email, place.guestId);
+        expect(exported.guestPlaces[0]?.photos[0]).toMatchObject({ state: "developed", url: null });
+        await call("POST", `/v1/events/${event.id}/end`, { token });
+        const after = await accountExport(email, place.guestId);
+        expect(after.guestPlaces[0]?.photos[0]?.url).toMatch(/^http/);
     });
 
     test("a deletion by email shows what goes first, then tears down like the app does", async () => {
@@ -107,7 +125,6 @@ describe("support requests by email", () => {
             email,
             events: [event.code],
             purchases: 1,
-            guestPlaces: [],
         });
         expect(await db.select().from(hosts).where(eq(hosts.id, hostId))).toHaveLength(1);
 
@@ -135,10 +152,10 @@ describe("support requests by email", () => {
                 .where(eq(purchases.id, bought?.id ?? "")),
         ).toEqual([expect.objectContaining({ hostId: null, eventId: null })]);
 
-        expect(await deleteAccount(email, true)).toEqual({ found: false, email, guestPlaces: [] });
+        expect(await deleteAccount(email, true)).toEqual({ found: false, email });
     });
 
-    test("a deletion for an address that only joined as a guest lists where it joined", async () => {
+    test("an unverified contact email cannot link a guest to an account", async () => {
         const event = await newEvent((await newHost()).token, { live: true });
         const email = `only-guest-${randomBytes(4).toString("hex")}@example.com`;
         const place = await join(event.code, "Ash");
@@ -149,7 +166,6 @@ describe("support requests by email", () => {
         expect(await deleteAccount(email, false)).toEqual({
             found: false,
             email,
-            guestPlaces: [{ event: event.code, guest: place.guestId }],
         });
     });
 
@@ -240,9 +256,31 @@ describe("support requests by email", () => {
         const event = await newEvent((await newHost()).token, { live: true });
         const guest = await join(event.code, "Bo");
         const run = promisify(execFile);
+        const exported = await run(
+            "pnpm",
+            ["--silent", "--filter", "api", "support", "export", "nobody@example.com"],
+            { cwd: "../.." },
+        );
+        expect(JSON.parse(exported.stdout)).toMatchObject({ host: null, guestPlaces: [] });
+        await expect(
+            run(process.execPath, [
+                "src/support.ts",
+                "remove-guest",
+                event.code,
+                guest.guestId,
+                "--yes",
+            ]),
+        ).rejects.toThrow();
         const { stdout } = await run(
             process.execPath,
-            ["src/support.ts", "remove-guest", event.code, guest.guestId, "--yes"],
+            [
+                "src/support.ts",
+                "remove-guest",
+                event.code,
+                guest.guestId,
+                "--host-confirmed",
+                "--yes",
+            ],
             { env: { ...process.env, LOG_SILENT: "" } },
         );
         expect(JSON.parse(stdout)).toEqual({ found: true, removed: true, name: "Bo", photos: 0 });

@@ -191,6 +191,7 @@ export const purchases = pgTable(
         store: text("store").$type<"app-store" | "play-store" | "stripe" | "dev">().notNull(),
         transactionId: text("transaction_id").notNull(),
         createdAt: now("created_at"),
+        refundCents: integer("refund_cents"),
         refundedAt: time("refunded_at"),
     },
     (t) => [uniqueIndex("purchases_store_tx_idx").on(t.store, t.transactionId)],
@@ -233,8 +234,8 @@ export const QUEUES = [
     "remove-files",
     "release-reservations",
     "expire-sessions",
-    "expire-purchases",
     "push-receipts",
+    "expire-purchases",
 ] as const;
 
 export const role = process.env.ROLE ?? "all";

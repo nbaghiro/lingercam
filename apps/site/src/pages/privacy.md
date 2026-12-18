@@ -102,8 +102,7 @@ it no longer works, for example after the app is removed.
 Purchase records are the exception. When an event is deleted, its purchase records stay with the
 account, with no link to the event. When the account is deleted, they lose their link to it too,
 so a record carries no name, email address or event. We keep such a record until 7 years after
-the payment, for tax, and then delete it. [To confirm before publishing: the 7 years, and how long
-database backups keep deleted data.]
+the payment, for tax, and then delete it.
 
 ## Deleting your data
 

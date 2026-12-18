@@ -689,19 +689,14 @@ function Events({ session }: { session: Session }) {
             );
             return;
         }
-        Alert.alert(
-            event.settings.title,
-            undefined,
-            [
-                ...items.map((i) => ({
-                    text: i.label,
-                    onPress: i.run,
-                    ...(i.destructive ? { style: "destructive" as const } : {}),
-                })),
-                { text: t("common.cancel"), style: "cancel" as const },
-            ],
-            { cancelable: true },
-        );
+        Alert.alert(event.settings.title, undefined, [
+            ...items.map((i) => ({
+                text: i.label,
+                onPress: i.run,
+                ...(i.destructive ? { style: "destructive" as const } : {}),
+            })),
+            { text: t("common.cancel"), style: "cancel" as const },
+        ]);
     };
 
     return (

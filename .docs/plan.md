@@ -549,6 +549,11 @@ Filled in as phases complete.
   right-away event as open, not revealed, while its camera can open. The Maestro flows take
   `METRO_PORT` and `API_URL`, because the pass ran on 8178 and 8179 beside Naib's servers.
   Results and the device and Android lists are in `.docs/qa.md`.
+- 2026-12-17: LCM-3 supports account deletion and support requests. See `support.md` for
+  identity checks. Migrations 0007 and 0008 detach purchases from deleted records and keep
+  failed refund attempts retryable. Retention, Android minimum and response targets remain
+  proposals (D5, D6, D7).
+
 ### Status by phase
 
 Checked at hand-off on 2026-11-01. "Passed" means the command was run in that phase and passed.
@@ -650,14 +655,3 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   beside /pricing/. The nav goes to them, the home page keeps every section with a quiet link to
   its page, and the questions live in `apps/site/src/questions.ts`, shared by the home page (its
   seven) and /questions/ (all of them, by topic). The pages share `apps/site/src/subpage.astro`.
-- 2026-12-17, settings, sign-out and account deletion: purchase records outlive the account and
-  the event (D5, built as proposed, waiting for Naib): their links are set to null, and a daily
-  `expire-purchases` job deletes a record without an account 7 years after the payment
-  (`PURCHASE_YEARS`). Expired sign-in codes are deleted by the hourly session job, and deleting a
-  host deletes a code still waiting for its address. Requests by email have a written process,
-  `.docs/support.md`, and an operator script, `pnpm --filter api support` (export, delete,
-  events, guests, rename-guest, remove-guest; nothing changes without `--yes`). Support checks a request by writing a
-  new email to the address it's about and acting on the reply. The privacy policy promises an
-  answer within 30 days (legal question 13). The Android build targets API 26 and up (D6), because
-  the camera's frames come from HardwareBuffers. Site links end in a slash, as the site's routes
-  do.

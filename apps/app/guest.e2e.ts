@@ -555,23 +555,26 @@ test.describe("the camera", () => {
     }) => {
         const event = await makeEvent();
         await joinInBrowser(page, event.code, "Dee");
-        const waiting = () =>
-            page.evaluate((code) => {
-                const key = Object.keys(localStorage).find((k) => k.endsWith("uploads"));
-                const queue = JSON.parse(localStorage.getItem(key ?? "") ?? "[]") as {
-                    code: string;
-                    refused?: boolean;
-                }[];
-                return queue.filter((u) => u.code === code).map((u) => u.refused === true);
-            }, event.code);
         await page.route(`${API}/v1/e/${event.code}/shots`, (route) => route.abort());
         await page.getByRole("button", { name: "Take photo" }).click();
-        await expect.poll(waiting).toEqual([false]);
+        await expect(page.getByLabel("4 shots left")).toBeVisible();
         await call("DELETE", `/v1/events/${event.id}`, { token: event.token });
         await page.unroute(`${API}/v1/e/${event.code}/shots`);
         await page.reload();
         await expect(page.getByText("This event isn't available any more.")).toBeVisible();
-        await expect.poll(waiting).toEqual([true]);
+        const download = page.getByRole("button", { name: "Download", exact: true });
+        await expect(download).toBeVisible();
+        await page.goto(`/e/${event.code}`);
+        await expect(download).toBeVisible();
+        const file = page.waitForEvent("download");
+        await download.click();
+        const saved = await file;
+        expect(await saved.failure()).toBeNull();
+        expect((await readFile(await saved.path())).length).toBeGreaterThan(0);
+        await expect(download).toHaveCount(0);
+        await page.reload();
+        await expect(page.getByText("This event isn't available any more.")).toBeVisible();
+        await expect(download).toHaveCount(0);
     });
 });
 

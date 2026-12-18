@@ -32,7 +32,14 @@ import { formatWhen, momentsFromPeople, problem, revealWhen, t } from "@/copy";
 import { LegalLine } from "@/home";
 import { CodeEntry } from "@/joined";
 import { MissingScreen } from "@/missing";
-import { eventMarks, isGone, isRevealed, useEventClock, useForgetGone } from "@/shutter";
+import {
+    RecoverPhotos,
+    eventMarks,
+    isGone,
+    isRevealed,
+    useEventClock,
+    useForgetGone,
+} from "@/shutter";
 import {
     Button,
     Field,
@@ -221,6 +228,7 @@ export function JoinScreen() {
         content = (
             <>
                 <Title>{t("event.gone")}</Title>
+                <RecoverPhotos code={code} />
                 <Button label={t("event.backToEvents")} onPress={() => router.replace("/")} />
             </>
         );

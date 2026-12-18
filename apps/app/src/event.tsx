@@ -77,6 +77,7 @@ import {
     useTileWidth,
     type Stat,
 } from "@/ui";
+import { RecoverPhotos, useForgetGone } from "@/shutter";
 import { dismissFailed, saveRefused, useShots } from "@/uploads";
 
 const WEB = Platform.OS === "web";
@@ -283,6 +284,7 @@ export function EventScreen() {
         if (gone) cancelReminder(code).catch(() => null);
     }, [gone, code]);
 
+    useForgetGone(code, gone);
     const goHome = () => {
         if (router.canGoBack()) router.back();
         else router.replace("/");
@@ -294,6 +296,7 @@ export function EventScreen() {
                 {gone ? (
                     <View style={styles.center}>
                         <Notice>{t("event.gone")}</Notice>
+                        <RecoverPhotos code={code} />
                         <Button
                             label={t("event.backToEvents")}
                             variant="dark"
@@ -472,7 +475,10 @@ export function EventScreen() {
             <Cover source={event.coverUrl} title={event.title}>
                 <Stats
                     items={[
-                        { value: formatCount(momentCount), label: t("event.moments") },
+                        {
+                            value: formatCount(momentCount),
+                            label: t("event.moments", { count: momentCount }),
+                        },
                         time,
                         {
                             value: formatCount(peopleCount),

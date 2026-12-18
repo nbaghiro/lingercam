@@ -11,9 +11,8 @@ contracts is in [`.docs/plan.md`](.docs/plan.md).
 
 ## Running it locally
 
-You need Node 26 (`nvm use` reads it from `.nvmrc`; the site won't start on an older Node), pnpm 10
-and Docker. The iOS app also needs Xcode and an iOS simulator, and the native flows need
-[Maestro](https://maestro.mobile.dev).
+You need Node 26, pnpm 10 and Docker. The iOS app also needs Xcode and an iOS simulator, and the
+native flows need [Maestro](https://maestro.mobile.dev).
 
 ```sh
 pnpm install

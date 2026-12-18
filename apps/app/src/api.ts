@@ -521,11 +521,6 @@ export function onForgetEvents(forget: Forget): () => void {
     return () => forgetters.delete(forget);
 }
 
-/**
- * For a guest whose host deleted the event: drops what this device kept for it, except the
- * summary, so the camera and the join sheet can still say the event is gone, and photos still
- * waiting to send, which the upload queue settles with the server.
- */
 export async function forgetGoneEvent(code: string): Promise<void> {
     await forgetEvents([code], true);
 }
@@ -598,7 +593,14 @@ function fetchKey(key: string): Promise<void> {
     if (running) return running;
     const load = loaders.get(key);
     if (!load) return Promise.resolve();
-    setEntry(key, { loading: true, error: null });
+    const previous = entryOf(key);
+    const deleted =
+        key.startsWith("summary:") &&
+        previous.data !== undefined &&
+        (previous.error?.code === "gone" || previous.error?.code === "not-found")
+            ? previous.error
+            : null;
+    setEntry(key, { loading: true, error: deleted });
     const run: Promise<void> = load()
         .then(
             (data) => {
@@ -607,7 +609,7 @@ function fetchKey(key: string): Promise<void> {
             },
             (error: unknown) => {
                 if (inFlight.get(key) === run)
-                    setEntry(key, { error: asApiError(error), loading: false });
+                    setEntry(key, { error: deleted ?? asApiError(error), loading: false });
             },
         )
         .finally(() => {

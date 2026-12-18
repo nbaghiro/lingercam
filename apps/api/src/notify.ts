@@ -237,15 +237,17 @@ export async function notifyHidden(event: Notified): Promise<void> {
 
 export async function notifyQuietly(
     event: Notified,
-    change: { type: "reveal-changed"; revealsAt: string } | { type: "deleted" },
+    change: { type: "reveal-changed"; revealsAt: string } | { type: "deleted"; tokens: string[] },
 ): Promise<void> {
-    const tokens = await eventTokens(event, { guests: true });
+    const tokens =
+        change.type === "deleted" ? change.tokens : await eventTokens(event, { guests: true });
+    const data = change.type === "deleted" ? { type: change.type } : change;
     await sendPush(
         tokens.map((to) => ({
             to,
             contentAvailable: true,
             priority: "normal",
-            data: { ...change, code: event.code },
+            data: { ...data, code: event.code },
         })),
     );
 }

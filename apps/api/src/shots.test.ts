@@ -38,6 +38,27 @@ beforeAll(async () => {
 afterAll(stopQueue);
 
 describe("reserving shots", () => {
+    test.each(["event", "account"])(
+        "deleting the %s while guests reserve shots completes without a deadlock",
+        async (target) => {
+            const { token } = await newHost();
+            const event = await newEvent(token, { live: true });
+            const guest = await join(event.code);
+            const [deleted, ...reserved] = await Promise.all([
+                call("DELETE", target === "event" ? `/v1/events/${event.id}` : "/v1/me", { token }),
+                ...Array.from({ length: 4 }, () =>
+                    call("POST", `/v1/e/${event.code}/shots`, {
+                        device: guest.device,
+                        json: { clientId: crypto.randomUUID() },
+                    }),
+                ),
+            ]);
+            expect(deleted.status).toBe(204);
+            for (const reply of reserved) expect([201, 403, 404]).toContain(reply.status);
+            expect(await db.select().from(events).where(eq(events.id, event.id))).toEqual([]);
+            expect(await db.select().from(shots).where(eq(shots.eventId, event.id))).toEqual([]);
+        },
+    );
     test("20 parallel reservations against an allowance of 5 give exactly 5", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true, settings: { shotsPerGuest: 5 } });
@@ -143,7 +164,7 @@ describe("reserving shots", () => {
         "a %s event takes photos from before the end for a while after it (%s)",
         async (revealMode, after) => {
             const { token } = await newHost();
-            const revealAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
+            const revealAt = new Date(Date.now() + 3 * 3_600_000).toISOString();
             const event = await newEvent(token, {
                 live: true,
                 settings: { revealMode, ...(revealMode === "custom" ? { revealAt } : {}) },

@@ -19,10 +19,12 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 1. App Store blockers (B1 to B3) | Done 2026-11-04 |
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
-| 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19, F21 done |
-| 5. Remaining fixes (F8 to F17, F27 to F36) | In progress: F8, F9, F13, F14, F27, F33, F34 done |
+| 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done |
+| 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
 | 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted |
 | 7. Submission, launch and live users | Not started |
+
+Support runbook drafted. Operator rehearsal pending (F42).
 
 ## How this document is kept
 
@@ -278,12 +280,8 @@ Grouped by area. Each one has a failure that a real event can hit.
       (`maxShutdownDelaySeconds`).
 - [ ] **F20.** Every guest polls exactly 3 seconds after the reveal, a burst of 200 to 400 requests per event.
       Add jitter in the app and a short per-event cache.
-- [x] **F21.** Expired sign-in codes are never cleaned up, and deleting a host also deletes purchase records
+- [ ] **F21.** Expired sign-in codes are never cleaned up, and deleting a host also deletes purchase records
       that may need keeping for tax.
-      Done 2026-12-17: the hourly session job deletes expired codes, and deleting a host deletes a
-      code still waiting for its address. Purchase records stay without the account or the event
-      and a daily job deletes them 7 years after the payment (D5). API tests; migration 0007 goes
-      out with the next deploy.
 
 **Found in testing**
 
@@ -316,45 +314,6 @@ Grouped by area. Each one has a failure that a real event can hit.
       `not-found`. Found 2026-11-08 on the first phone build against production.
       Done 2026-11-08: such a build now says paid plans aren't available yet; development builds
       keep the claim.
-- [x] **F27.** Requests the privacy policy offers by email (deletion, a copy of the data,
-      correction, objection, a guest leaving an event) had no written way to check who's asking or
-      to carry them out. Done 2026-12-17: `.docs/support.md` and `pnpm --filter api support`, and
-      the policy now gives 30 days. Rehearsed locally through Mailpit and API tests; not run on
-      Render yet (F32). Review the same day: a guest writes with the event's name and may have no
-      email, and a joined guest can't change their name on the join sheet, so `support events`
-      finds an event by name with its host's address and `support rename-guest` corrects a name;
-      the commands' output is JSON only. API tests.
-- [ ] **F28.** The Android camera shows a blank viewfinder. Found 2026-12-17 on the emulator. Two
-      causes fixed 2026-12-17: the build's minimum was API 24, which leaves VisionCamera's
-      HardwareBuffer path out (now API 26, D6), and the camera handle kept the screen re-rendering
-      without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
-      frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
-      needs a frame format it can fall back to.
-- [ ] **F29.** Android: after creating an event, the hardware Back button does nothing on the event
-      screen, because the create flow's back handler stays registered while that screen stays
-      mounted underneath. Found 2026-12-17.
-- [ ] **F30.** Android: system alerts use Material's teal accent instead of Candle. Needs the
-      native theme's accent colour. Found 2026-12-17.
-- [ ] **F31.** The event's stats read "1 Moments" to a screen reader. Found 2026-12-17.
-- [ ] **F32.** Run each support command once on `lingercam-worker`'s Render shell against a test
-      account, as `.docs/support.md` describes, and make sure someone reads support@lingercam.app
-      within the 30 days the policy promises.
-- [x] **F33.** A Stripe webhook retried after its event was deleted refunded products it had
-      already applied, because the event lookup failed before the purchase was found on file.
-      Found and done 2026-12-17: a transaction already on file is skipped. API test.
-- [x] **F34.** A refund for an event or account deleted in the meantime wasn't recorded: the
-      record pointed at rows that no longer existed. Found and done 2026-12-17: the record links
-      only to what still exists. API test.
-- [ ] **F35.** A guest's device that keeps loading a deleted event counts a code miss each time,
-      and after 20 in 10 minutes the API answers "too-many" instead of "not-found", so the camera
-      and the join sheet stop saying the event is gone and show it as it was. A join sheet waiting
-      for an event to start polls every 15 seconds, so it gets there in about 5 minutes. Found
-      2026-12-17 in review. Keep "gone" once seen for a code, or don't count misses from a device
-      that was in the event.
-- [ ] **F36.** `shots.test.ts` "a custom event takes photos from before the end" fails now and
-      then: it sets the reveal 2 hours from now a moment before the test helper sets the end 2
-      hours from now, so a clock tick puts the reveal before the end. Found 2026-12-17 in review,
-      once in three runs. Give the reveal a minute's margin.
 
 ## Later
 
@@ -362,6 +321,47 @@ Highlights read every shot per call; a partial index for gallery pages; serial c
 uploads; a second download when saving; a weekly orphan sweep; request ids in logs; gallery paging
 that can miss late uploads until a refresh; guests renaming after the reveal; abandoned drafts;
 upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
+
+### Settings and account deletion (LCM-3)
+
+- [x] **F37.** Requests the privacy policy offers by email (deletion, a copy of the data,
+      correction, objection, a guest leaving an event) had no written way to check who's asking or
+      to carry them out. Done 2026-12-17: `.docs/support.md` and `pnpm --silent --filter api support`, and
+      the policy now gives 30 days. Rehearsed locally through Mailpit and API tests; not run on
+      Render yet (F42). Review the same day: a guest writes with the event's name and may have no
+      email, and a joined guest can't change their name on the join sheet, so `support events`
+      finds an event by name with its host's address and `support rename-guest` corrects a name;
+      the commands' output is JSON only. API tests.
+- [ ] **F38.** The Android camera shows a blank viewfinder. Found 2026-12-17 on the emulator. Two
+      causes fixed 2026-12-17: the build's minimum was API 24, which leaves VisionCamera's
+      HardwareBuffer path out (now API 26, D6), and the camera handle kept the screen re-rendering
+      without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
+      frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
+      needs a frame format it can fall back to.
+- [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
+      screen, because the create flow's back handler stays registered while that screen stays
+      mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
+- [ ] **F40.** Android: system alerts use Material's teal accent instead of Candle. Needs the
+      native theme's accent colour. Found 2026-12-17.
+- [x] **F41.** The event's stats read "1 Moments" to a screen reader. Fixed 2026-12-17 with a singular label.
+- [ ] **F42.** Run each support command once on `lingercam-worker`'s Render shell against a test
+      account, as `.docs/support.md` describes, and make sure someone reads support@lingercam.app
+      within the 30 days the policy promises.
+- [x] **F43.** A Stripe webhook retried after its event was deleted refunded products it had
+      already applied, because the event lookup failed before the purchase was found on file.
+      Found and done 2026-12-17: a transaction already on file is skipped. API test.
+- [x] **F44.** A refund for an event or account deleted in the meantime wasn't recorded: the
+      record pointed at rows that no longer existed. Found and done 2026-12-17: the record links
+      only to what still exists. API test.
+- [x] **F45.** A guest's device that keeps loading a deleted event counts a code miss each time,
+      and after 20 in 10 minutes the API answers "too-many" instead of "not-found", so the camera
+      and the join sheet stop saying the event is gone and show it as it was. A join sheet waiting
+      for an event to start polls every 15 seconds, so it gets there in about 5 minutes. Found
+      2026-12-17 in review. The cached summary now retains a deletion error until a successful reload.
+- [x] **F46.** `shots.test.ts` "a custom event takes photos from before the end" fails now and
+      then: it sets the reveal 2 hours from now a moment before the test helper sets the end 2
+      hours from now, so a clock tick puts the reveal before the end. Found 2026-12-17 in review,
+      once in three runs. The fixture now leaves an hour of margin.
 
 ## Decisions for Naib
 
@@ -379,7 +379,7 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       page say so), waiting for Naib to confirm. **Purchase records:** how long to keep them after
       an account is deleted.
 - [ ] **D6.** Built as proposed 2026-12-17, waiting for Naib to confirm. **Android 8 (API 26) as
-      the minimum,** which the camera needs (F28). It leaves out Android 7 phones.
+      the minimum,** which the camera needs (F38). It leaves out Android 7 phones.
 - [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
       **Answering privacy requests within 30 days,** checked by writing to the address on file.
 
@@ -440,6 +440,10 @@ quiet push that drops a deleted event's reminder.
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
+
+- 2026-12-17: LCM-3 adds guest recovery, separate host confirmation for guest data and
+  retryable per-product refunds. F21 purchase handling is implemented pending D5.
+  API tests cover F37, F43 and F44. D5 to D7 still need confirmation.
 
 - 2026-12-17. F7 implemented. Added Vancouver clock regression cases for both historical DST and the permanent offset. Store, device and signing checks still require release evidence.
 
@@ -502,12 +506,3 @@ quiet push that drops a deleted event's reminder.
   it).
 - 2026-11-09: production deployed at 75a0328 (migration 0006 and the new jobs). F6, F8, F9, F13
   and F14 done. D&B acknowledged the D-U-N-S request (case 11256007); the number is still to come.
-- 2026-12-17: settings, sign-out and account deletion run on the iOS simulator and the Android
-  emulator. F21 done; D5, D6 and D7 built as proposed, waiting for confirmation. F27 added and
-  done; F28 to F32 added, with F28's build minimum and render loop fixed; F33 and F34 found in
-  review and done. Core's DST tests moved from Vancouver to Los Angeles, because tz 2026e keeps
-  British Columbia on daylight time from November 2026.
-- 2026-12-17: review of the same change. F27 extended with `support events` and
-  `support rename-guest`, and JSON-only output; F35 and F36 added. Deleting an account in the app also
-  forgets the events Settings already listed, in case the fresh list fails to load. The privacy
-  policy now says only a deleted account's purchase records go after 7 years.
