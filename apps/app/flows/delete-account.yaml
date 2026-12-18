@@ -89,6 +89,12 @@ appId: app.lingercam
 
 # The event's join link finds nothing.
 - openLink: linger://j/${output.code}
+- runFlow:
+    when:
+      platform: iOS
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
 - extendedWaitUntil:
     visible: "There's no event with that.code"
     timeout: 20000
