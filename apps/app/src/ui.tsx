@@ -63,7 +63,12 @@ import {
     type TextStyle,
     type ViewStyle,
 } from "react-native";
-import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import {
+    Gesture,
+    GestureDetector,
+    GestureHandlerRootView,
+    Pressable as GesturePressable,
+} from "react-native-gesture-handler";
 import Animated, {
     FadeIn,
     FadeOut,
@@ -479,9 +484,10 @@ export function Button({
     const primary = variant === "primary";
     const fg = disabled ? color.faint : primary ? color.ink : color.paper;
     const inactive = disabled || loading;
+    const Target = Platform.OS === "ios" ? GesturePressable : Pressable;
     return (
-        <Pressable
-            onPress={onPress}
+        <Target
+            {...(onPress ? { onPress } : {})}
             disabled={inactive}
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel ?? label}
@@ -514,7 +520,7 @@ export function Button({
                     ) : null}
                 </>
             )}
-        </Pressable>
+        </Target>
     );
 }
 

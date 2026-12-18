@@ -17,10 +17,11 @@ appId: app.lingercam
     commands:
       - tapOn: "Open"
 - extendedWaitUntil: { visible: "Live now", timeout: 20000 }
+- waitForAnimationToEnd
 - swipe:
-    start: 50%, 30%
-    end: 50%, 80%
-    duration: 600
+    start: 50%, 28%
+    end: 50%, 88%
+    duration: 800
 - extendedWaitUntil: { visible: "You've been signed out.*", timeout: 20000 }
 - evalScript: ${output.email = 'limits+' + Date.now() + '@example.com'}
 - tapOn: "Continue with email"
