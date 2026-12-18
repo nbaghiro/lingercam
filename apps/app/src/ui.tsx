@@ -46,6 +46,7 @@ import {
     AccessibilityInfo,
     ActivityIndicator,
     Alert,
+    Keyboard,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -57,17 +58,24 @@ import {
     View,
     useWindowDimensions,
     type StyleProp,
+    type TextInputInstance,
     type TextInputProps,
     type TextStyle,
     type ViewStyle,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+    Gesture,
+    GestureDetector,
+    GestureHandlerRootView,
+    Pressable as GesturePressable,
+} from "react-native-gesture-handler";
 import Animated, {
     FadeIn,
     FadeOut,
     SlideInDown,
     SlideOutDown,
     useAnimatedStyle,
+    useSharedValue,
     withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -448,6 +456,9 @@ export function Wordmark({ size = 40 }: { size?: number }) {
     );
 }
 
+// The iOS scroll responder can consume the next press after a refresh or sheet drag.
+export const ActionPressable = Platform.OS === "ios" ? GesturePressable : Pressable;
+
 export interface ButtonProps {
     label?: string;
     onPress?: () => void;
@@ -477,8 +488,8 @@ export function Button({
     const fg = disabled ? color.faint : primary ? color.ink : color.paper;
     const inactive = disabled || loading;
     return (
-        <Pressable
-            onPress={onPress}
+        <ActionPressable
+            {...(onPress ? { onPress } : {})}
             disabled={inactive}
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel ?? label}
@@ -511,7 +522,7 @@ export function Button({
                     ) : null}
                 </>
             )}
-        </Pressable>
+        </ActionPressable>
     );
 }
 
@@ -911,12 +922,23 @@ export function Field(props: TextInputProps) {
     );
 }
 
-export function Input(props: TextInputProps) {
+const SHEET_SETTLE_MS = 300;
+
+export function Input({ autoFocus, ...props }: TextInputProps) {
+    const field = useRef<TextInputInstance>(null);
+    const focusLater = Platform.OS === "android" && autoFocus === true;
+    useEffect(() => {
+        if (!focusLater) return;
+        const timer = setTimeout(() => field.current?.focus(), SHEET_SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [focusLater]);
     return (
         <TextInput
+            ref={field}
             placeholderTextColor={color.faint}
             selectionColor={color.candle}
             cursorColor={color.candle}
+            autoFocus={autoFocus && !focusLater}
             {...props}
             style={[styles.input, props.style]}
         />
@@ -924,6 +946,7 @@ export function Input(props: TextInputProps) {
 }
 
 export interface SheetProps {
+    onShow?: () => void;
     visible: boolean;
     onClose: () => void;
     children: ReactNode;
@@ -945,37 +968,75 @@ export function Sheet(props: SheetProps) {
     return <ModalSheet {...props} />;
 }
 
-function ModalSheet({ visible, onClose, children }: SheetProps) {
+const SHEET_PULL_CLOSE = 80;
+
+function ModalSheet({ visible, onClose, onShow, children }: SheetProps) {
     const insets = useSafeAreaInsets();
     const still = useReduceMotion();
+    const pulled = useSharedValue(0);
+    useEffect(() => {
+        if (visible) pulled.set(0);
+    }, [visible, pulled]);
+    const follow = useAnimatedStyle(() => ({ transform: [{ translateY: pulled.get() }] }));
+    const pull = Gesture.Pan()
+        .runOnJS(true)
+        .onUpdate((e) => {
+            pulled.set(Math.max(0, e.translationY));
+        })
+        .onEnd((e, success) => {
+            if (success && (e.translationY > SHEET_PULL_CLOSE || e.velocityY > 800)) onClose();
+            else pulled.set(withTiming(0, { duration: 150 }));
+        });
+    // Android's Back reaches the sheet before the keyboard, so it would close the sheet a person is
+    // typing in. Back hides the keyboard first, as it does everywhere else.
+    const back = () => {
+        if (Keyboard.isVisible()) Keyboard.dismiss();
+        else onClose();
+    };
     return (
-        <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+        <Modal
+            visible={visible}
+            transparent
+            animationType="none"
+            onShow={onShow}
+            onRequestClose={back}
+        >
             {visible ? (
-                <KeyboardAvoidingView
-                    style={{ flex: 1, justifyContent: "flex-end" }}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
-                >
-                    <Animated.View
-                        entering={FadeIn.duration(200)}
-                        exiting={FadeOut.duration(150)}
-                        style={StyleSheet.absoluteFill}
-                    >
-                        <Pressable
-                            style={[StyleSheet.absoluteFill, styles.backdrop]}
-                            onPress={onClose}
-                            accessibilityRole="button"
-                            accessibilityLabel={t("common.close")}
-                        />
-                    </Animated.View>
-                    <Animated.View
-                        entering={still ? FadeIn.duration(200) : SlideInDown.duration(280)}
-                        exiting={still ? FadeOut.duration(150) : SlideOutDown.duration(200)}
-                        style={[styles.sheet, { marginBottom: Math.max(insets.bottom - 24, 10) }]}
-                    >
-                        <View style={styles.grab} />
-                        {children}
-                    </Animated.View>
-                </KeyboardAvoidingView>
+                <GestureHandlerRootView style={styles.fill}>
+                    {/* Android draws the modal edge to edge, so the window never shrinks for the
+                        keyboard; padding lifts the sheet on both platforms. */}
+                    <KeyboardAvoidingView style={styles.sheetPlace} behavior="padding">
+                        <Animated.View
+                            entering={FadeIn.duration(200)}
+                            exiting={FadeOut.duration(150)}
+                            style={StyleSheet.absoluteFill}
+                        >
+                            <ActionPressable
+                                style={[StyleSheet.absoluteFill, styles.backdrop]}
+                                onPress={onClose}
+                                accessibilityRole="button"
+                                accessibilityLabel={t("common.close")}
+                            />
+                        </Animated.View>
+                        <Animated.View style={follow}>
+                            <Animated.View
+                                entering={still ? FadeIn.duration(200) : SlideInDown.duration(280)}
+                                exiting={still ? FadeOut.duration(150) : SlideOutDown.duration(200)}
+                                style={[
+                                    styles.sheet,
+                                    { marginBottom: Math.max(insets.bottom - 24, 10) },
+                                ]}
+                            >
+                                <GestureDetector gesture={pull}>
+                                    <View testID="sheet-handle" style={styles.grabZone}>
+                                        <View style={styles.grab} />
+                                    </View>
+                                </GestureDetector>
+                                {children}
+                            </Animated.View>
+                        </Animated.View>
+                    </KeyboardAvoidingView>
+                </GestureHandlerRootView>
             ) : null}
         </Modal>
     );
@@ -1500,6 +1561,9 @@ const styles = StyleSheet.create({
     input: {
         fontFamily: SANS.regular,
         fontSize: 17,
+        // Set rather than left out: iOS keeps the spacing of a field that had some (the sign-in
+        // code) on the next field's placeholder unless it is given a new value.
+        letterSpacing: 0,
         color: color.paper,
         height: 56,
         paddingHorizontal: 18,
@@ -1507,6 +1571,17 @@ const styles = StyleSheet.create({
         backgroundColor: color.surface,
     },
     backdrop: { backgroundColor: "rgba(0, 0, 0, 0.55)" },
+    fill: { flex: 1 },
+    sheetPlace: { flex: 1, justifyContent: "flex-end" },
+    // A taller strip than the handle to grab, without moving anything in the sheet.
+    grabZone: {
+        alignSelf: "stretch",
+        alignItems: "center",
+        marginTop: -12,
+        paddingTop: 12,
+        marginBottom: -14,
+        paddingBottom: 14,
+    },
     sheet: {
         marginHorizontal: 10,
         borderRadius: 52,
