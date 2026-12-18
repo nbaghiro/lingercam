@@ -25,11 +25,11 @@ const en = {
     "welcome.body":
         "Guests scan a code and start shooting. Nothing shows until the reveal, then the whole event arrives at once.",
     "welcome.email": "Continue with email",
-    "welcome.legal": "By continuing you agree to the Terms and the Privacy Policy.",
+    "welcome.legal": "By continuing you agree to our",
     "welcome.haveCode": "Have a code?",
     "welcome.legalTerms": "Terms",
     "welcome.legalPrivacy": "Privacy Policy",
-    "join.legal": "By joining you agree to the Terms and the Privacy Policy.",
+    "join.legal": "By joining you agree to our",
 
     "signIn.title": "Sign in with email",
     "signIn.body": "We'll email you a 6-digit code. There's no password to remember.",

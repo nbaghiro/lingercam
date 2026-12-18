@@ -6,7 +6,7 @@ import { SCREENSHOTS_KEY, api, currentHostId, resetDevice, storage } from "@/api
 import { MissingScreen } from "@/missing";
 import { Text, color } from "@/ui";
 
-const PERSONAS = ["power", "new", "half", "guest", "out"] as const;
+const PERSONAS = ["power", "new", "half", "guest", "out", "expire"] as const;
 type Persona = (typeof PERSONAS)[number];
 
 export function DevScreen() {
@@ -23,6 +23,12 @@ function Switch({ persona, shots }: { persona: Persona; shots: string | undefine
         if (shots === "1") storage.set(SCREENSHOTS_KEY, "1");
         if (shots === "0") storage.remove(SCREENSHOTS_KEY);
         (async () => {
+            if (persona === "expire") {
+                await api.auth.endSession();
+                if (router.canGoBack()) router.back();
+                else router.replace("/");
+                return;
+            }
             if (currentHostId()) await api.auth.signOut();
             resetDevice();
             if (persona === "power") await api.auth.demo();

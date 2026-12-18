@@ -180,8 +180,26 @@ cd apps/app/flows && maestro --device <udid> test .
 runs the same flows against other ports. `notify.yaml` clears the app's state, which also clears
 the floating button setting, so run the `defaults write` again before taking screenshots.
 
-All six flows passed in one ordered run on the final code: host, guest, uploads, gallery, notify
-and manage (6m 45s). `manage.yaml` deletes Game night, so reseed before running it again.
+`signin-limits.yaml` (wrong codes, the lock, the resend countdown and the fourth send refused)
+counts against the API's sign-in limits, which live in memory: restart the API before running it
+again within 15 minutes. A simulator that has never opened the app asks "Open in LingerCam?" on
+every link; `open.yaml`, `screens/_start.yaml` and `screens/_open.yaml` answer it.
+
+On Android (2026-12-15, emulator `linger_pixel`, Android 16), `signin.yaml`, `signin-limits.yaml`
+and `screens/signin.yaml` pass with `adb reverse` for 8171, 8173, 8174 and 8176 and the dev
+client opened from `exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A8173&__expo_disable_fab=1`.
+Android reports a title's last two words joined by a no-break space, so the flows match titles
+with a dot ("Your.events"). The other flows still match plain spaces and haven't run there.
+The link's `__expo_disable_fab=1` didn't hide the dev client's Tools button there: it sat on top of
+Settings, so a tap meant for Settings opened the dev menu. Turn it off once per emulator (Tools,
+then the "Tools button" switch in the menu) before running flows that open Settings.
+
+While Maestro polls the screen, the "Send a new code in 24s" countdown falls behind on both
+platforms (about 2.5 times slower); left alone it keeps time. Waits on it allow 40 seconds.
+
+Before `signin-limits.yaml` was added, all six flows passed in one ordered run on the final code:
+host, guest, uploads, gallery, notify and manage (6m 45s). `manage.yaml` deletes Game night, so
+reseed before running it again.
 
 ### What the pass fixed
 

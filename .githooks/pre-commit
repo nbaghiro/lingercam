@@ -1,4 +1,12 @@
 #!/bin/sh
-set -eu
+set -e
+if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 26 ? 1 : 0)' 2>/dev/null; then
+    NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+    if [ -s "$NVM_DIR/nvm.sh" ]; then
+        . "$NVM_DIR/nvm.sh" --no-use
+        nvm use --silent
+    fi
+fi
+set -u
 node scripts/check.ts staged
 pnpm check

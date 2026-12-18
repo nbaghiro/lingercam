@@ -10,16 +10,19 @@ env:
       all: allow
       notifications: ${NOTIFICATIONS}
       photos: ${PHOTOS}
-- openLink: linger://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&disableAutoLaunch=1&disableFab=1
+- openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
 - extendedWaitUntil:
-    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your events|No events yet|Continue with email"
-    timeout: 60000
+    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email"
+    timeout: 120000
 - repeat:
     times: 3
     while:
       visible: "Open"
     commands:
       - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email"
+    timeout: 120000
 - runFlow:
     when:
       visible: "This is the developer menu.*"
@@ -28,10 +31,17 @@ env:
 # After a cleared install the dev menu opens as a sheet of tools instead.
 - runFlow:
     when:
+      platform: Android
+      visible: "Toggle performance monitor"
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
       visible: "Toggle performance monitor"
     commands:
       - tapOn:
           id: "xmark"
 - extendedWaitUntil:
-    visible: "Your events|No events yet|Continue with email"
+    visible: "Your.events|No events.yet|Continue with email"
     timeout: 60000

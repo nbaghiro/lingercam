@@ -364,8 +364,9 @@ export const api = {
             request("POST", leave ? "/v1/auth/demo-guest?leave=1" : "/v1/auth/demo-guest", {
                 schema: z.object({ codes: z.array(z.string()) }),
             }),
+        endSession: () => request("POST", "/v1/auth/sign-out", { schema: Ok }),
         async signOut(): Promise<void> {
-            await request("POST", "/v1/auth/sign-out", { schema: Ok }).catch(() => null);
+            await api.auth.endSession().catch(() => null);
             storage.remove(PUSH_KEY);
             await saveSession(null);
         },

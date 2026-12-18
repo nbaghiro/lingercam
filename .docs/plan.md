@@ -650,3 +650,13 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   beside /pricing/. The nav goes to them, the home page keeps every section with a quiet link to
   its page, and the questions live in `apps/site/src/questions.ts`, shared by the home page (its
   seven) and /questions/ (all of them, by topic). The pages share `apps/site/src/subpage.astro`.
+- 2026-12-15: sign-in codes follow the privacy policy: an hourly `expire-codes` job (at :47, beside
+  `expire-sessions` at :17) deletes codes past their expiry. The purchase-record half of F21 waits
+  on D5. Also found: Node 26's time zone data (2026e) has British Columbia on daylight time all
+  year, like the iOS 26.5 simulator (the 2026-11-01 note), so Node and the simulator now agree and
+  three `packages/core` reveal tests that expected Vancouver to fall back on 1 November 2026
+  failed on Node 26 (they passed on Node 22.21, tzdata 2025b). They now use Los Angeles, which
+  still changes its clocks, and pass on both. F27 in `launch-review.md`.
+- 2026-12-16: the review login allows 20 wrong codes a day for its address. It may ask for codes
+  without limit, and each new code reset its five tries, so the fixed code could be worked through
+  from enough addresses. F31 in `launch-review.md`.
