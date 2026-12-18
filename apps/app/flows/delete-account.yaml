@@ -66,6 +66,14 @@ appId: app.lingercam
     visible: "New event"
     timeout: 10000
 - tapOn: "Settings"
+- tapOn: "Name, Robin Vale"
+- assertVisible: "What should guests call.you\\?"
+- waitForAnimationToEnd
+- tapOn: "Your name"
+- eraseText: 40
+- inputText: "Robin V"
+- tapOn: "Save name"
+- assertVisible: "Name, Robin V"
 - scrollUntilVisible:
     element: "Delete account"
 - tapOn: "Delete account"

@@ -114,7 +114,7 @@ onFlowComplete:
     timeout: 60000
 - tapOn: "Settings"
 - tapOn: "Name, Alex Morgan"
-- assertVisible: "What should guests call.you\\?"
+- assertVisible: "What should guests call you?"
 - eraseText: 20
 - inputText: "Alex M"
 - tapOn: "Save name"
