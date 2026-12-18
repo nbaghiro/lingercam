@@ -16,6 +16,7 @@ import {
     Text as RNText,
     ScrollView,
     StyleSheet,
+    Keyboard,
     View,
     type HostInstance,
     type ScrollViewInstance,
@@ -317,6 +318,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         {t("signIn.body")}
                     </Text>
                     <Input
+                        key="email"
                         value={email}
                         onChangeText={setEmail}
                         placeholder={t("signIn.emailPlaceholder")}
@@ -349,6 +351,7 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                         {t("signIn.codeBody", { email: sentTo })}
                     </Text>
                     <Input
+                        key="code"
                         value={code}
                         onChangeText={(text) => {
                             const digits = text.replace(/\D/g, "").slice(0, 6);
@@ -450,9 +453,11 @@ function NameSheet({
 }) {
     const [name, setName] = useState(initial);
     const [opened, setOpened] = useState(false);
+    const [shown, setShown] = useState(false);
     const rename = useAction(api.me.rename);
     if (visible !== opened) {
         setOpened(visible);
+        setShown(false);
         if (visible) setName(initial);
     }
     const save = async () => {
@@ -470,6 +475,7 @@ function NameSheet({
     return (
         <Sheet
             visible={visible}
+            onShow={() => setShown(true)}
             onClose={() => {
                 rename.reset();
                 onClose();
@@ -490,7 +496,7 @@ function NameSheet({
                 textContentType="name"
                 returnKeyType="done"
                 maxLength={40}
-                autoFocus
+                autoFocus={Platform.OS !== "android" || shown}
                 onSubmitEditing={() => {
                     save().catch(showFailure);
                 }}
@@ -615,6 +621,7 @@ function Events({ session }: { session: Session }) {
     );
     const [settled, setSettled] = useState(false);
     useEffect(() => {
+        if (Platform.OS === "android") Keyboard.dismiss();
         storage.remove("nameNewHost");
         const timer = setTimeout(() => setSettled(true), SHEET_GONE_MS);
         return () => clearTimeout(timer);
