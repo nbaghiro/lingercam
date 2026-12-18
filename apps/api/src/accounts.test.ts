@@ -109,7 +109,6 @@ describe("the App Review login", () => {
         const email = `review-${randomBytes(4).toString("hex")}@example.com`;
         process.env.REVIEW_EMAIL = email;
         process.env.REVIEW_CODE = "246810";
-        // Each round comes from a new address, so the per-address limits never stop it.
         const from = (round: number) => ({ "x-forwarded-for": `203.0.113.${round}` });
         try {
             const replies: string[] = [];
@@ -118,16 +117,30 @@ describe("the App Review login", () => {
                     json: { email },
                     headers: from(round),
                 });
-                for (let i = 0; i < 5; i++) {
+                for (let i = 0; i < (round === 4 ? 4 : 5); i++) {
                     const guess = String(100000 + round * 10 + i);
                     const res = await call("POST", "/v1/auth/email/verify", {
                         json: { email, code: guess },
                         headers: from(round),
                     });
-                    replies.push(String(res.body.code));
+                    replies.push(res.body.code ?? "missing");
                 }
             }
-            expect(replies.filter((r) => r === "wrong-code")).toHaveLength(20);
+            expect(replies.filter((r) => r === "wrong-code")).toHaveLength(19);
+            await call("POST", "/v1/auth/email/start", { json: { email }, headers: from(5) });
+            const concurrent = await Promise.all(
+                ["111111", "222222", "333333"].map((code) =>
+                    call("POST", "/v1/auth/email/verify", {
+                        json: { email, code },
+                        headers: from(5),
+                    }),
+                ),
+            );
+            expect(concurrent.map((r) => r.body.code).sort()).toEqual([
+                "too-many",
+                "too-many",
+                "wrong-code",
+            ]);
             await call("POST", "/v1/auth/email/start", { json: { email }, headers: from(5) });
             const right = await call("POST", "/v1/auth/email/verify", {
                 json: { email, code: "246810" },
@@ -196,9 +209,14 @@ describe("email sign-in", () => {
         });
         expect(wrong.body.code).toBe("wrong-code");
 
-        const ok = await call("POST", "/v1/auth/email/verify", {
-            json: { email, code, name: "Ines" },
-        });
+        const results = await Promise.all(
+            [1, 2].map(() =>
+                call("POST", "/v1/auth/email/verify", { json: { email, code, name: "Ines" } }),
+            ),
+        );
+        expect(results.map((reply) => reply.status).sort()).toEqual([200, 400]);
+        const ok = results.find((reply) => reply.status === 200);
+        if (!ok) throw new Error("No session issued");
         expect(ok.status).toBe(200);
         expect(ok.body.host?.email).toBe(email.toLowerCase());
         expect(ok.body.host?.name).toBe("Ines");

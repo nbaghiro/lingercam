@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-16. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-17. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -336,9 +336,9 @@ Grouped by area. Each one has a failure that a real event can hit.
       "Open in LingerCam?" prompt: they use `openLink` and plain-space titles, and Android joins a
       title's last two words with a no-break space. The sign-in flows handle both (`.docs/qa.md`).
       Found 2026-12-15. Move the rest to `open.yaml` and dotted titles.
-- [ ] **F30.** The Terms and Privacy links on Welcome are 17 points tall, under the 44 that Apple
+- [x] **F30.** The Terms and Privacy links on Welcome are 17 points tall, under the 44 that Apple
       asks for (Terms 37 by 17, Privacy Policy 80 by 17 on the simulator). Found 2026-12-15. Give
-      each link a larger hit area.
+      each link a larger hit area. Fixed 2026-12-17 with separate 48-point targets.
 - [x] **F31.** The review login's code could be guessed without end. Its address skips the
       per-address code limits and every new code resets the five tries, so only the per-IP limits
       slowed a guesser: 40 wrong codes from 8 addresses, then the right one signed in. Found
@@ -497,3 +497,4 @@ unconfirmed.
 - 2026-12-16: the sign-in ticket reviewed. F27 done (CI and Render already on Node 26); F31 found
   and fixed: the review login allows 20 wrong codes a day. F32 found: no keyboard on the
   first-sign-in name sheet on Android.
+- 2026-12-17: LCM-1 now tests concurrent verification, session expiry during refresh and sheet dismissal. F32 waits for the emulator check after changing focus to follow the native modal opening.

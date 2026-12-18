@@ -13,9 +13,9 @@ import {
     Platform,
     Pressable,
     RefreshControl,
-    Text as RNText,
     ScrollView,
     StyleSheet,
+    Keyboard,
     View,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -92,9 +92,7 @@ const SHEET_GONE_MS = 500;
 
 export function HomeScreen() {
     const session = useSession();
-    // A pull to refresh can learn the session has ended while the finger is still on the list.
-    // Swapping in Welcome under that finger leaves Welcome's next tap unanswered on iOS, so the
-    // list stays until the finger lifts.
+    // On iOS, replacing a list mid-drag swallows the first tap on Welcome.
     const [dragging, setDragging] = useState(false);
     const [last, setLast] = useState(session);
     if (session && session !== last) setLast(session);
@@ -191,42 +189,30 @@ function Welcome() {
     );
 }
 
-/** "By continuing you agree to the Terms and the Privacy Policy.", with two separate links. */
-/** A sentence naming the Terms and the Privacy Policy, each a link. */
 export function LegalLine({ sentence = t("welcome.legal") }: { sentence?: string }) {
     const links = [
         { label: t("welcome.legalTerms"), url: siteLink("terms") },
         { label: t("welcome.legalPrivacy"), url: siteLink("privacy") },
     ];
-    const parts: ({ text: string } | { text: string; url: string })[] = [];
-    let rest = sentence;
-    for (const link of links) {
-        const at = rest.indexOf(link.label);
-        if (at < 0) continue;
-        if (at > 0) parts.push({ text: rest.slice(0, at) });
-        parts.push({ text: link.label, url: link.url });
-        rest = rest.slice(at + link.label.length);
-    }
-    if (rest) parts.push({ text: rest });
     return (
-        <View style={{ marginTop: space.l }}>
+        <View style={styles.legal}>
             <Text variant="caption" tone="ash" align="center">
-                {parts.map((part, i) =>
-                    "url" in part ? (
-                        <RNText
-                            key={i}
-                            onPress={() => openLink(part.url)}
-                            accessibilityRole="link"
-                            style={styles.legalLink}
-                            suppressHighlighting={false}
-                        >
-                            {part.text}
-                        </RNText>
-                    ) : (
-                        part.text
-                    ),
-                )}
+                {sentence}
             </Text>
+            <View style={styles.legalLinks}>
+                {links.map(({ label, url }) => (
+                    <Pressable
+                        key={url}
+                        accessibilityRole="link"
+                        onPress={() => openLink(url)}
+                        style={styles.legalTarget}
+                    >
+                        <Text variant="caption" style={styles.legalLink}>
+                            {label}
+                        </Text>
+                    </Pressable>
+                ))}
+            </View>
         </View>
     );
 }
@@ -314,8 +300,6 @@ function SignInSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                     <Text variant="small" tone="ash" align="center">
                         {t("signIn.body")}
                     </Text>
-                    {/* Each step gets a field of its own, so the code field opens the keyboard
-                        on arrival even when it was closed on the email step. */}
                     <Input
                         key="email"
                         value={email}
@@ -452,9 +436,11 @@ function NameSheet({
 }) {
     const [name, setName] = useState(initial);
     const [opened, setOpened] = useState(false);
+    const [shown, setShown] = useState(false);
     const rename = useAction(api.me.rename);
     if (visible !== opened) {
         setOpened(visible);
+        setShown(false);
         if (visible) setName(initial);
     }
     const save = async () => {
@@ -472,6 +458,7 @@ function NameSheet({
     return (
         <Sheet
             visible={visible}
+            onShow={() => setShown(true)}
             onClose={() => {
                 rename.reset();
                 onClose();
@@ -492,7 +479,7 @@ function NameSheet({
                 textContentType="name"
                 returnKeyType="done"
                 maxLength={40}
-                autoFocus
+                autoFocus={Platform.OS !== "android" || shown}
                 onSubmitEditing={() => {
                     save().catch(showFailure);
                 }}
@@ -623,6 +610,7 @@ function Events({
     );
     const [settled, setSettled] = useState(false);
     useEffect(() => {
+        if (Platform.OS === "android") Keyboard.dismiss();
         storage.remove("nameNewHost");
         const timer = setTimeout(() => setSettled(true), SHEET_GONE_MS);
         return () => clearTimeout(timer);
@@ -734,8 +722,6 @@ function Events({
                 <ScrollView
                     style={styles.fill}
                     contentContainerStyle={{ flexGrow: 1, paddingBottom: 16 }}
-                    onScrollBeginDrag={() => onDragging(true)}
-                    onScrollEndDrag={() => onDragging(false)}
                     refreshControl={
                         <RefreshControl
                             refreshing={pulling}
@@ -746,6 +732,8 @@ function Events({
                             tintColor={color.ash}
                         />
                     }
+                    onScrollBeginDrag={() => onDragging(true)}
+                    onScrollEndDrag={() => onDragging(false)}
                 >
                     <Header onSettings={() => router.push("/settings")} />
                     {list && events.error ? (
@@ -1255,6 +1243,14 @@ const styles = StyleSheet.create({
         bottom: 0,
         backgroundColor: WELCOME_SHADE,
     },
+    legal: { marginTop: space.l, alignItems: "center" },
+    legalLinks: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        columnGap: space.m,
+    },
+    legalTarget: { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" },
     legalLink: { color: color.paper, textDecorationLine: "underline" },
     codeInput: { textAlign: "center", fontSize: 28, letterSpacing: 8 },
     sheetLinks: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4 },

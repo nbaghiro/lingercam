@@ -941,6 +941,7 @@ export function Input({ autoFocus, ...props }: TextInputProps) {
 }
 
 export interface SheetProps {
+    onShow?: () => void;
     visible: boolean;
     onClose: () => void;
     children: ReactNode;
@@ -964,7 +965,7 @@ export function Sheet(props: SheetProps) {
 
 const SHEET_PULL_CLOSE = 80;
 
-function ModalSheet({ visible, onClose, children }: SheetProps) {
+function ModalSheet({ visible, onClose, onShow, children }: SheetProps) {
     const insets = useSafeAreaInsets();
     const still = useReduceMotion();
     const pulled = useSharedValue(0);
@@ -988,7 +989,13 @@ function ModalSheet({ visible, onClose, children }: SheetProps) {
         else onClose();
     };
     return (
-        <Modal visible={visible} transparent animationType="none" onRequestClose={back}>
+        <Modal
+            visible={visible}
+            transparent
+            animationType="none"
+            onShow={onShow}
+            onRequestClose={back}
+        >
             {visible ? (
                 <GestureHandlerRootView style={styles.fill}>
                     {/* Android draws the modal edge to edge, so the window never shrinks for the
@@ -1016,7 +1023,7 @@ function ModalSheet({ visible, onClose, children }: SheetProps) {
                                 ]}
                             >
                                 <GestureDetector gesture={pull}>
-                                    <View style={styles.grabZone}>
+                                    <View testID="sheet-handle" style={styles.grabZone}>
                                         <View style={styles.grab} />
                                     </View>
                                 </GestureDetector>

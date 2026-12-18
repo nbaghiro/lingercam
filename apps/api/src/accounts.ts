@@ -227,13 +227,20 @@ accounts.post("/v1/auth/email/verify", async (c) => {
         }
         throw new ApiError(400, "code-expired", "That code has expired. Ask for a new one.");
     }
+    // Recheck after the database await so concurrent results share one remaining budget.
+    if (fixed) fixedMisses.check(input.email);
     const expected = Buffer.from(row.codeHash, "hex");
     const given = Buffer.from(hashCode(input.email, input.code), "hex");
     if (!timingSafeEqual(expected, given)) {
         if (fixed) fixedMisses.hit(input.email);
         throw new ApiError(400, "wrong-code", "That code doesn't match. Check the email again.");
     }
-    await db.delete(emailCodes).where(eq(emailCodes.email, input.email));
+    const [consumed] = await db
+        .delete(emailCodes)
+        .where(and(eq(emailCodes.email, input.email), eq(emailCodes.codeHash, row.codeHash)))
+        .returning({ email: emailCodes.email });
+    if (!consumed)
+        throw new ApiError(400, "code-expired", "That code has expired. Ask for a new one.");
     const { host, isNew } = await registerHost(input.email, input.name);
     return c.json({ session: await createSession(host.id), host: hostJson(host), isNew });
 });

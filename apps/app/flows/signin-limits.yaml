@@ -1,12 +1,6 @@
-# Email sign-in when it goes wrong, on a new address each run: five wrong codes each say so, then
-# the code is locked and the right one is refused; "Send a new code" counts down for 30 seconds
-# after every send; the fourth code in 15 minutes is refused. Codes are read from the local
-# Mailpit. The API keeps these limits in memory, so restart it before running this flow again
-# within 15 minutes.
 appId: app.lingercam
 ---
 - runFlow: open.yaml
-# Signed in, with or without events: sign out first.
 - runFlow:
     when:
       visible: "Settings"
@@ -15,12 +9,40 @@ appId: app.lingercam
       - scrollUntilVisible:
           element: "Sign out"
       - tapOn: "Sign out"
+- runFlow: signin.yaml
+- openLink: linger://dev/expire
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil: { visible: "Live now", timeout: 20000 }
+- swipe:
+    start: 50%, 30%
+    end: 50%, 80%
+    duration: 600
+- extendedWaitUntil: { visible: "You've been signed out.*", timeout: 20000 }
 - evalScript: ${output.email = 'limits+' + Date.now() + '@example.com'}
 - tapOn: "Continue with email"
 # The sheet slides up as the keyboard opens; a tap taken mid-slide lands on a key.
 - waitForAnimationToEnd
 - tapOn: "you@example.com"
+- eraseText: 50
 - inputText: ${output.email}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+      - assertVisible: "Send code"
+- swipe:
+    from:
+      id: sheet-handle
+    direction: DOWN
+- extendedWaitUntil: { visible: "Continue with email", timeout: 10000 }
+- tapOn: "Continue with email"
+- waitForAnimationToEnd
+- assertVisible: "limits.*@example.com"
 - tapOn: "Send code"
 - extendedWaitUntil: { visible: "Check your.email", timeout: 20000 }
 - assertVisible: { text: "Send a new code in (30|29|28)s", enabled: false }
