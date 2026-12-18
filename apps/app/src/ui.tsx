@@ -456,6 +456,9 @@ export function Wordmark({ size = 40 }: { size?: number }) {
     );
 }
 
+// The iOS scroll responder can consume the next press after a refresh or sheet drag.
+export const ActionPressable = Platform.OS === "ios" ? GesturePressable : Pressable;
+
 export interface ButtonProps {
     label?: string;
     onPress?: () => void;
@@ -484,9 +487,8 @@ export function Button({
     const primary = variant === "primary";
     const fg = disabled ? color.faint : primary ? color.ink : color.paper;
     const inactive = disabled || loading;
-    const Target = Platform.OS === "ios" ? GesturePressable : Pressable;
     return (
-        <Target
+        <ActionPressable
             {...(onPress ? { onPress } : {})}
             disabled={inactive}
             accessibilityRole="button"
@@ -520,7 +522,7 @@ export function Button({
                     ) : null}
                 </>
             )}
-        </Target>
+        </ActionPressable>
     );
 }
 
@@ -1012,7 +1014,7 @@ function ModalSheet({ visible, onClose, onShow, children }: SheetProps) {
                             exiting={FadeOut.duration(150)}
                             style={StyleSheet.absoluteFill}
                         >
-                            <Pressable
+                            <ActionPressable
                                 style={[StyleSheet.absoluteFill, styles.backdrop]}
                                 onPress={onClose}
                                 accessibilityRole="button"

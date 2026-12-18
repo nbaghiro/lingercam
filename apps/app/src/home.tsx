@@ -54,6 +54,7 @@ import { InviteSheet, shareLink } from "@/invite";
 import { CodeEntry, JoinedEvents } from "@/joined";
 import { hasPendingClaims } from "@/purchase";
 import {
+    ActionPressable,
     Button,
     Icon,
     IconButton,
@@ -157,7 +158,7 @@ function Welcome() {
                         icon={icons.email}
                         onPress={() => setSigningIn(true)}
                     />
-                    <Pressable
+                    <ActionPressable
                         onPress={() => setEnteringCode(true)}
                         accessibilityRole="button"
                         hitSlop={8}
@@ -166,7 +167,7 @@ function Welcome() {
                         <Text variant="small" tone="ash" weight="medium">
                             {t("welcome.haveCode")}
                         </Text>
-                    </Pressable>
+                    </ActionPressable>
                     <LegalLine />
                 </View>
             </ScrollView>
@@ -201,7 +202,7 @@ export function LegalLine({ sentence = t("welcome.legal") }: { sentence?: string
             </Text>
             <View style={styles.legalLinks}>
                 {links.map(({ label, url }) => (
-                    <Pressable
+                    <ActionPressable
                         key={url}
                         accessibilityRole="link"
                         onPress={() => openLink(url)}
@@ -210,7 +211,7 @@ export function LegalLine({ sentence = t("welcome.legal") }: { sentence?: string
                         <Text variant="caption" style={styles.legalLink}>
                             {label}
                         </Text>
-                    </Pressable>
+                    </ActionPressable>
                 ))}
             </View>
         </View>
@@ -411,7 +412,7 @@ interface TextLinkProps {
 
 function TextLink({ label, onPress, disabled = false }: TextLinkProps) {
     return (
-        <Pressable
+        <ActionPressable
             onPress={onPress}
             disabled={disabled}
             accessibilityRole="button"
@@ -421,7 +422,7 @@ function TextLink({ label, onPress, disabled = false }: TextLinkProps) {
             <Text variant="small" tone={disabled ? "faint" : "ash"} weight="medium">
                 {label}
             </Text>
-        </Pressable>
+        </ActionPressable>
     );
 }
 
