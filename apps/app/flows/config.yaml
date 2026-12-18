@@ -4,6 +4,7 @@ flows:
   - guest.yaml
   - uploads.yaml
   - gallery.yaml
+  - events-offline.yaml
   - notify.yaml
   - signin-limits.yaml
   - manage.yaml
@@ -15,6 +16,7 @@ executionOrder:
     - guest
     - uploads
     - gallery
+    - events-offline
     - notify
     - signin-limits
     - manage

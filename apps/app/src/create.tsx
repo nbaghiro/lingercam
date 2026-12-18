@@ -481,7 +481,9 @@ function Create() {
     };
 
     const leave = () => {
-        if (router.canGoBack()) router.back();
+        if (step === 6 && event) {
+            router.dismissTo({ pathname: "/", params: { started: event.id } });
+        } else if (router.canGoBack()) router.back();
         else router.replace("/");
     };
 

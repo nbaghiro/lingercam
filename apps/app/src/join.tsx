@@ -354,10 +354,7 @@ export function JoinScreen() {
                 />
             ) : null}
             <View style={[StyleSheet.absoluteFill, styles.dim]} />
-            <KeyboardAvoidingView
-                style={styles.fill}
-                behavior={Platform.OS === "ios" ? "padding" : undefined}
-            >
+            <KeyboardAvoidingView style={styles.fill} behavior="padding">
                 <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom - 24, 10) }]}>
                     <Animated.View
                         {...(reduceMotion ? {} : { layout: LinearTransition.duration(220) })}

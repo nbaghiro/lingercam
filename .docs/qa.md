@@ -48,12 +48,20 @@ Sign-in and account
 
 Events list
 
-- [ ] "Your events" lists the four seeded events as cover cards with their state: Maya (Live),
-      Tofino (Draft), Jun (Ended, with the next-morning reveal time) and the wedding (Revealed).
+- [ ] "Your events" lists the power host's 17 events as cover cards in six groups, in this order:
+      Live now, Coming up, Waiting for the reveal, Drafts, Revealed and Past. Only the live chip
+      has the Candle dot.
 - [ ] The Tofino draft says "Not live yet. Finish setting it up to get the code." and tapping it
       reopens setup.
-- [ ] Pull to refresh works, and turning off the API shows "Your events couldn't be loaded." with
-      a retry.
+- [ ] Pull to refresh works. With the API stopped, a refresh keeps the list and says "Couldn't
+      refresh. Showing what was loaded earlier." under the header; a relaunch shows "Your events
+      couldn't be loaded." with Try again, which loads the list once the API is back.
+- [ ] Long-press a live event: Show code, Share link, Manage and Delete event (on Android in a
+      sheet that Back closes). Long-press the draft: Delete draft, which asks "Delete this draft?".
+- [ ] After creating an event and closing the invite, the new event is on screen, above "New event".
+- [ ] Discarding a half-made event, even after its name step, leaves the list where it was.
+- [ ] At the largest text size, card titles and lines wrap rather than cut off, and the chip sits
+      above the title. On a card without a cover, the occasion icon sits above the title too.
 
 Create an event
 
@@ -201,6 +209,10 @@ Before `signin-limits.yaml` was added, all six flows passed in one ordered run o
 host, guest, uploads, gallery, notify and manage (6m 45s). `manage.yaml` deletes Game night, so
 reseed before running it again.
 
+The offline flow gives its own development client a temporary run ID. Only requests tagged
+with that ID lose their connection. The flow restores connectivity on exit and the outage
+expires after five minutes even if the flow is interrupted.
+
 ### What the pass fixed
 
 App bugs found on the simulator, each fixed in the file that owns it:
@@ -273,8 +285,9 @@ Left as they are, for Naib to decide:
   time zone differs from the event's, because the zone name is added.
 - Body lines can end on a single word ("…from this camera / only."); the orphan rule (G65)
   covers titles only.
-- Right after a host creates an event it sits under "Coming up", above the list's scroll
-  position, so it isn't on screen when the invite closes.
+- Right after a host creates an event it sat under "Coming up", above the list's scroll
+  position, so it wasn't on screen when the invite closed. Fixed 2026-12-16: the list scrolls a
+  new event into view (`home.tsx`), and `host.yaml` checks it.
 
 ### Review items checked by hand
 

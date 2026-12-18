@@ -284,6 +284,8 @@ async function request<T extends z.ZodType>(
     { body, query, schema }: RequestOptions<T>,
 ): Promise<z.infer<T>> {
     const headers: Record<string, string> = { Accept: "application/json", "X-Device": deviceId() };
+    const run = __DEV__ && storage.getString("maestroRun");
+    if (run) headers["X-Maestro"] = run;
     if (current) headers.Authorization = `Bearer ${current.session}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const search = new URLSearchParams();

@@ -22,9 +22,11 @@ function send(method, path, body) {
     return json(res.body || "{}");
 }
 
-if (STEP === "create" || STEP === "manage" || STEP === "closed") {
+if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
     output.token = send("POST", "/v1/auth/demo").session;
     var now = Date.now();
+    if (STEP === "draft") output.draft = "Resume " + now;
+    if (STEP === "other") output.other = "Separate " + now;
     var created = send("POST", "/v1/events", {
         occasion: "party",
         title:
@@ -32,7 +34,11 @@ if (STEP === "create" || STEP === "manage" || STEP === "closed") {
                 ? "Game check"
                 : STEP === "closed"
                   ? "Closed camera check"
-                  : "Upload check",
+                  : STEP === "draft"
+                    ? output.draft
+                    : STEP === "other"
+                      ? output.other
+                      : "Upload check",
         startsAt: new Date(now - 60000).toISOString(),
         endsAt: new Date(now + 3600000).toISOString(),
         timeZone: "America/Vancouver",
@@ -42,7 +48,7 @@ if (STEP === "create" || STEP === "manage" || STEP === "closed") {
         visibility: "everyone",
         look: "warm-98@1",
     }).event;
-    send("POST", "/v1/events/" + created.id + "/live");
+    if (STEP !== "draft") send("POST", "/v1/events/" + created.id + "/live");
     output.id = created.id;
     output.code = created.code;
     if (STEP === "closed") send("POST", "/v1/events/" + created.id + "/end");
@@ -55,11 +61,12 @@ if (STEP === "create" || STEP === "manage" || STEP === "closed") {
             });
         }
     }
-} else if (STEP === "cleanupHost" && output.title) {
+} else if (STEP === "cleanupHost" && (output.title || output.draft)) {
     output.token = send("POST", "/v1/auth/demo").session;
     var events = send("GET", "/v1/events").events;
     events.forEach(function (event) {
-        if (event.settings.title === output.title) send("DELETE", "/v1/events/" + event.id);
+        if ([output.title, output.draft, output.other].includes(event.settings.title))
+            send("DELETE", "/v1/events/" + event.id);
     });
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);

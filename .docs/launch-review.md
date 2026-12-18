@@ -21,7 +21,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
 | 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
-| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted |
+| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
 | 7. Submission, launch and live users | Not started |
 
 ## How this document is kept
@@ -185,6 +185,40 @@ These stop submission or break a promise the product makes.
       `app.config.ts`, and the next native build picks the SDK up.
 
 ## Fix before launch
+
+### Events list (LCM-2)
+
+- [ ] **F33.** Android rebuilds the whole app when the system font size changes, because the
+      activity's `configChanges` lacks `fontScale`: the screen state resets and React Navigation
+      warns "Looks like you have configured linking in multiple places". Found 2026-12-16 at
+      step 7 of the events list QA. Adding `fontScale` takes a config plugin and a check that every
+      screen lays out again at the new size, so it waits for a decision.
+- [x] **F34.** The events list, checked on the iOS simulator and the Android emulator. Found and
+      fixed 2026-12-16: a new event sat above the scroll position when the invite closed; at the
+      largest text size titles and lines were cut off and the chip covered the title; the card
+      shade was drawn short, leaving lines unshaded; Android's long-press menu was an alert that
+      dropped Delete and that Back couldn't close, so it is a sheet there; the draft's menu said
+      "Delete event"; the list scrolled under the status bar; and on Android the keyboard covered
+      the sign-in sheet, the join sheet and the footer of every screen, so the name step's
+      Continue was out of reach. Checked by `host.yaml` and the new `events-offline.yaml` (offline
+      refresh line, first-load error and Try again), each passing twice from a fresh seed on both
+      platforms, and every QA step by hand on both. The review login was rehearsed locally on the
+      iOS simulator; the `pnpm device:prod` phone build with it is still to do by hand.
+- [ ] **F35.** Only `host.yaml` and `events-offline.yaml` have run on Android. The other flows
+      still match some titles with plain spaces, which Android's no-break space between a title's
+      last two words doesn't match (`guest.yaml`'s "What should we call you?" fails there). Found
+      2026-12-16. Run each flow on the emulator and match titles with a dot, as `host.yaml` does.
+- [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
+      same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
+      after that made the list jump to the draft on its way out; the list now scrolls only to an
+      event that has gone live. At the largest text size, a card without a cover drew its occasion
+      icon behind the title; the icon now sits between the chip and the title. `host.yaml` now
+      discards after the draft exists and walks all six groups down to Past. It passed on the iOS
+      simulator from a fresh seed, with `events-offline.yaml`, and the coverless card was checked
+      at the largest size on both platforms. Left: run both flows on the Android emulator, which
+      Maestro couldn't reach that day.
+
+### Remaining launch review
 
 Grouped by area. Each one has a failure that a real event can hit.
 
@@ -425,6 +459,11 @@ HEIC. No App Store Connect upload has run, so the binary checks and the privacy 
 unconfirmed.
 
 ## Change log
+
+- 2026-12-16: events list QA on both simulators. F34 done; F33 and F35 added. A development-only
+  outage route (`POST /v1/dev/outage`) isolates network failures to one Maestro run.
+- 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
+  icon fixed, the Android flow run still to do.
 
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 

@@ -821,10 +821,7 @@ export function Screen({ children, scroll = false, footer, padded = true, style 
         : { paddingTop: 0 };
     const bottom = Math.max(insets.bottom, 12) + 10;
     return (
-        <KeyboardAvoidingView
-            style={styles.screen}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
+        <KeyboardAvoidingView style={styles.screen} behavior="padding">
             {scroll ? (
                 <ScrollView
                     style={{ flex: 1 }}
