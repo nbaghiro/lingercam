@@ -4,7 +4,7 @@ import Constants from "expo-constants";
 import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
 import type { Icon as PhosphorIcon } from "phosphor-react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -633,26 +633,11 @@ function Events({ session }: { session: Session }) {
         }, []),
     );
 
-    // An event that arrives while the list is off screen, such as the one being made, is scrolled
-    // into view when the list comes back. One that arrives while it's on screen, from a refresh,
-    // leaves the scroll where the host put it. Setup saves a draft before it is finished, and the
-    // host can still discard it on the way back, so the list waits until the event is no longer a
-    // draft, and forgets it if it goes.
     const scroll = useRef<ScrollViewInstance>(null);
     const content = useRef<HostInstance>(null);
     const freshCard = useRef<HostInstance>(null);
-    const [known, setKnown] = useState(list);
-    const [fresh, setFresh] = useState<string | null>(null);
-    if (list !== known) {
-        setKnown(list);
-        const added = known && list?.filter((e) => !known.some((k) => k.id === e.id));
-        const newest = added?.sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
-        if (newest && !focused) setFresh(newest.id);
-        else if (fresh && !list?.some((e) => e.id === fresh)) setFresh(null);
-    }
-    const freshReady = list?.some((e) => e.id === fresh && e.state !== "draft") ?? false;
-    // The status bar gets its shade once cards pass under it. At the top it stays clear, because
-    // the pull-to-refresh spinner draws there.
+    const { started: fresh } = useLocalSearchParams<{ started?: string }>();
+    const freshReady = !!fresh && list?.some((e) => e.id === fresh && e.state !== "draft");
     const [scrolled, setScrolled] = useState(false);
     useEffect(() => {
         if (!freshReady || !focused || !content.current || !freshCard.current) return;
@@ -661,9 +646,9 @@ function Events({ session }: { session: Session }) {
                 y: Math.max(0, y - insets.top - FRESH_ROOM),
                 animated: !still,
             });
-            setFresh(null);
+            router.setParams({ started: "" });
         });
-    }, [freshReady, focused, insets.top, still]);
+    }, [fresh, freshReady, focused, insets.top, still, router]);
 
     const now = serverNow();
     const groups = list ? grouped(list, now) : [];

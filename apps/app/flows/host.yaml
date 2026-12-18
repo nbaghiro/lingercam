@@ -18,6 +18,22 @@ onFlowComplete:
 - assertVisible: "Live now"
 - scrollUntilVisible:
     element: "Maya turns thirty, Live. Camera open.*"
+- longPressOn: "Maya turns thirty, Live. Camera open.*"
+- assertVisible: "Show code"
+- assertVisible: "Share link"
+- assertVisible: "Manage"
+- assertVisible: "Delete event"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Cancel"
+- assertNotVisible: "Show code"
 - scrollUntilVisible:
     element: "Coming up"
 - scrollUntilVisible:
@@ -30,6 +46,11 @@ onFlowComplete:
     element: "Drafts"
 - scrollUntilVisible:
     element: "Tofino, the long weekend, Draft.*"
+- longPressOn: "Tofino, the long weekend, Draft.*"
+- tapOn: "Delete draft"
+- assertVisible: "Delete this draft.*"
+- tapOn: "Cancel"
+- assertVisible: "Tofino, the long weekend, Draft.*"
 - scrollUntilVisible:
     element: "Revealed"
 - scrollUntilVisible:

@@ -191,9 +191,9 @@ the floating button setting, so run the `defaults write` again before taking scr
 All six flows passed in one ordered run on the final code: host, guest, uploads, gallery, notify
 and manage (6m 45s). `manage.yaml` deletes Game night, so reseed before running it again.
 
-`events-offline.yaml` takes the API down without stopping it: `outage.js` posts to the development
-route `POST /v1/dev/outage` (`DEV_ROUTES=1`), which drops every request for the given seconds (at
-most 300), and the flow switches it off however it ends.
+The offline flow gives its own development client a temporary run ID. Only requests tagged
+with that ID lose their connection. The flow restores connectivity on exit and the outage
+expires after five minutes even if the flow is interrupted.
 
 ### What the pass fixed
 

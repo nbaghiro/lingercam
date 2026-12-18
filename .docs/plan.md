@@ -236,6 +236,12 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 ## Results
 
+- 2026-12-16: on Android the events list's long-press menu is a sheet, because Android's alert holds
+  three buttons at most and Back doesn't close it; iOS keeps the action sheet. A development-only
+  route, `POST /v1/dev/outage` (behind `DEV_ROUTES`), drops requests for one Maestro run for up to five minutes so
+  Maestro can test the app without its API. Screens and sheets lift above the keyboard with
+  padding on both platforms, because edge to edge Android never shrinks the window for it.
+
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
@@ -650,8 +656,3 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   beside /pricing/. The nav goes to them, the home page keeps every section with a quiet link to
   its page, and the questions live in `apps/site/src/questions.ts`, shared by the home page (its
   seven) and /questions/ (all of them, by topic). The pages share `apps/site/src/subpage.astro`.
-- 2026-12-16: on Android the events list's long-press menu is a sheet, because Android's alert holds
-  three buttons at most and Back doesn't close it; iOS keeps the action sheet. A development-only
-  route, `POST /v1/dev/outage` (behind `DEV_ROUTES`), drops every request for up to five minutes so
-  Maestro can test the app without its API. Screens and sheets lift above the keyboard with
-  padding on both platforms, because edge to edge Android never shrinks the window for it.

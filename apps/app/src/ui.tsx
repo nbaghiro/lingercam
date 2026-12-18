@@ -810,8 +810,6 @@ export function Screen({ children, scroll = false, footer, padded = true, style 
         : { paddingTop: 0 };
     const bottom = Math.max(insets.bottom, 12) + 10;
     return (
-        // Android draws edge to edge, so the window never shrinks for the keyboard; padding lifts
-        // the footer above it on both platforms.
         <KeyboardAvoidingView style={styles.screen} behavior="padding">
             {scroll ? (
                 <ScrollView
@@ -953,11 +951,9 @@ function ModalSheet({ visible, onClose, children }: SheetProps) {
     return (
         <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
             {visible ? (
-                // Android draws the modal edge to edge, so the window never shrinks for the
-                // keyboard; padding lifts the sheet on both platforms.
                 <KeyboardAvoidingView
                     style={{ flex: 1, justifyContent: "flex-end" }}
-                    behavior="padding"
+                    behavior={Platform.OS === "ios" ? "padding" : undefined}
                 >
                     <Animated.View
                         entering={FadeIn.duration(200)}

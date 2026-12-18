@@ -354,8 +354,6 @@ export function JoinScreen() {
                 />
             ) : null}
             <View style={[StyleSheet.absoluteFill, styles.dim]} />
-            {/* Edge to edge, Android's window never shrinks for the keyboard, so padding lifts the
-                sheet on both platforms. */}
             <KeyboardAvoidingView style={styles.fill} behavior="padding">
                 <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom - 24, 10) }]}>
                     <Animated.View

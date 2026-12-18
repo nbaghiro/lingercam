@@ -31,11 +31,7 @@ const origins = (process.env.CORS_ORIGINS ?? "http://localhost:8173,http://local
     .map((o) => o.trim())
     .filter(Boolean);
 
-/** The longest a development outage lasts, so a flow that stops halfway can't leave it on. */
-const OUTAGE_MAX_SECONDS = 300;
-const Outage = z.object({ seconds: z.number().int().min(0).max(OUTAGE_MAX_SECONDS) });
-/** Development only: until this time every request is dropped, as if the API were stopped. */
-let outageUntil = 0;
+const Outage = z.object({ seconds: z.number().int().min(0).max(300), run: z.string().uuid() });
 
 function reachable(): Promise<boolean> {
     return sql`select 1`.then(
@@ -59,20 +55,23 @@ export function createApp(): Hono {
         });
     });
 
-    // Development only: the Maestro flows take the API down and bring it back from a script.
-    app.post("/v1/dev/outage", async (c) => {
-        if (!devRoutes) throw new ApiError(404, "not-found", "Not found.");
-        const { seconds } = await body(c, Outage);
-        outageUntil = Date.now() + seconds * 1000;
-        return c.body(null, 204);
-    });
-    app.use("*", async (c, next) => {
-        if (Date.now() >= outageUntil) return next();
-        // A stopped server refuses the connection, so the app gets no answer at all. Requests that
-        // don't come through the Node server, as in tests, get a 503.
-        (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket.destroy();
-        return c.body(null, 503);
-    });
+    if (devRoutes) {
+        const outages = new Map<string, number>();
+        app.post("/v1/dev/outage", async (c) => {
+            const { seconds, run } = await body(c, Outage);
+            const now = Date.now();
+            for (const [id, until] of outages) if (until <= now) outages.delete(id);
+            if (seconds === 0) outages.delete(run);
+            else outages.set(run, now + seconds * 1000);
+            return c.body(null, 204);
+        });
+        app.use("/v1/*", async (c, next) => {
+            const run = c.req.header("X-Maestro");
+            if (!run || (outages.get(run) ?? 0) <= Date.now()) return next();
+            (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket.destroy();
+            return c.body(null, 503);
+        });
+    }
 
     app.use(
         "*",

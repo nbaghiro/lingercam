@@ -1,7 +1,3 @@
-# The events list without the API. A refresh that fails keeps the list and says so under the
-# header; a launch that can't load says so with Try again, which loads the list once the API is
-# back. outage.js takes the API down through its development route (DEV_ROUTES=1), and the API is
-# brought back however the flow ends.
 appId: app.lingercam
 env:
   METRO_PORT: ${METRO_PORT || "8173"}
@@ -10,8 +6,9 @@ onFlowComplete:
       file: outage.js
       env: { SECONDS: "0" }
 ---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
 - runFlow: open.yaml
-- openLink: linger://dev/power
+- openLink: linger://dev/power?run=${output.run}
 - runFlow:
     when:
       visible: "Open in .LingerCam.\\?"
@@ -63,3 +60,23 @@ onFlowComplete:
     timeout: 30000
 - assertNotVisible: "Your events couldn't be loaded."
 - assertNotVisible: "Couldn't refresh. Showing what was loaded earlier."
+
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- runScript:
+    file: outage.js
+    env: { SECONDS: "60" }
+- tapOn: "Continue with email"
+- waitForAnimationToEnd
+- tapOn: "you@example.com"
+- inputText: "offline@example.com"
+- tapOn: "Send code"
+- extendedWaitUntil:
+    visible: "LingerCam couldn't reach the server.*"
+    timeout: 30000
+- tapOn: { point: "50%,8%" }
+- tapOn: "Continue with email"
+- assertVisible: "offline@example.com"
+- tapOn: { point: "50%,8%" }

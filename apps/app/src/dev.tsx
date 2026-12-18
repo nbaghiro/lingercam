@@ -10,12 +10,24 @@ const PERSONAS = ["power", "new", "half", "guest", "out"] as const;
 type Persona = (typeof PERSONAS)[number];
 
 export function DevScreen() {
-    const { persona, shots } = useLocalSearchParams<{ persona: string; shots?: string }>();
+    const { persona, shots, run } = useLocalSearchParams<{
+        persona: string;
+        shots?: string;
+        run?: string;
+    }>();
     if (!__DEV__ || !PERSONAS.includes(persona as Persona)) return <MissingScreen />;
-    return <Switch persona={persona as Persona} shots={shots} />;
+    return <Switch persona={persona as Persona} shots={shots} run={run} />;
 }
 
-function Switch({ persona, shots }: { persona: Persona; shots: string | undefined }) {
+function Switch({
+    persona,
+    shots,
+    run,
+}: {
+    persona: Persona;
+    shots: string | undefined;
+    run: string | undefined;
+}) {
     const router = useRouter();
     const [problem, setProblem] = useState<string | null>(null);
 
@@ -25,13 +37,14 @@ function Switch({ persona, shots }: { persona: Persona; shots: string | undefine
         (async () => {
             if (currentHostId()) await api.auth.signOut();
             resetDevice();
+            if (run) storage.set("maestroRun", run);
             if (persona === "power") await api.auth.demo();
             if (persona === "new" || persona === "half") await api.auth.demo(persona);
             await api.auth.demoGuest(persona !== "guest");
             if (router.canDismiss()) router.dismissAll();
             router.replace("/");
         })().catch((error: unknown) => setProblem(String(error)));
-    }, [persona, shots, router]);
+    }, [persona, shots, run, router]);
 
     return (
         <View style={styles.fill}>

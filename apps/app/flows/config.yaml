@@ -4,8 +4,8 @@ flows:
   - guest.yaml
   - uploads.yaml
   - gallery.yaml
-  - notify.yaml
   - events-offline.yaml
+  - notify.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -15,6 +15,6 @@ executionOrder:
     - guest
     - uploads
     - gallery
-    - notify
     - events-offline
+    - notify
     - manage

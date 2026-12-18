@@ -143,7 +143,7 @@ describe("reserving shots", () => {
         "a %s event takes photos from before the end for a while after it (%s)",
         async (revealMode, after) => {
             const { token } = await newHost();
-            const revealAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
+            const revealAt = new Date(Date.now() + 3 * 3_600_000).toISOString();
             const event = await newEvent(token, {
                 live: true,
                 settings: { revealMode, ...(revealMode === "custom" ? { revealAt } : {}) },
