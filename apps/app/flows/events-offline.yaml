@@ -22,10 +22,11 @@ onFlowComplete:
 - runScript:
     file: outage.js
     env: { SECONDS: "180" }
+- waitForAnimationToEnd
 - swipe:
-    start: 50%, 30%
-    end: 50%, 80%
-    duration: 600
+    start: 50%, 28%
+    end: 50%, 88%
+    duration: 800
 - extendedWaitUntil:
     visible: "Couldn't refresh. Showing what was loaded earlier."
     timeout: 30000

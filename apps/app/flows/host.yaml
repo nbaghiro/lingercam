@@ -13,6 +13,9 @@ onFlowComplete:
       - scrollUntilVisible:
           element: "Sign out"
       - tapOn: "Sign out"
+- runScript:
+    file: event.js
+    env: { STEP: draft }
 - runFlow: signin.yaml
 
 - assertVisible: "Live now"
@@ -183,3 +186,20 @@ onFlowComplete:
 - tapOn: "Save name"
 - assertVisible: "Name, Alex Morgan"
 - tapOn: "Close"
+
+- scrollUntilVisible:
+    element: "${output.draft}, Draft.*"
+- tapOn: "${output.draft}, Draft.*"
+- extendedWaitUntil: { visible: "How many.guests\\?", timeout: 10000 }
+- runScript:
+    file: event.js
+    env: { STEP: other }
+- tapOn: "Up to 10 guests.*"
+- tapOn: "Start my film"
+- extendedWaitUntil: { visible: "Your film is.ready", timeout: 20000 }
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      text: "${output.draft}, Live.*"
+      above: "New event"
+    timeout: 20000

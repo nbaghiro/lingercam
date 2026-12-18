@@ -20,6 +20,9 @@ env:
       visible: "Open"
     commands:
       - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email"
+    timeout: 120000
 - runFlow:
     when:
       visible: "This is the developer menu.*"
