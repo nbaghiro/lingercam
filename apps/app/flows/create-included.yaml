@@ -1,0 +1,33 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+# A draft that already has Unlimited shots, as when the payment went through but going live didn't.
+- runScript:
+    file: event.js
+    env: { STEP: paidDraft }
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your events"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "${output.title}, Draft.*"
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: "${output.title}, Draft.*"
+- extendedWaitUntil:
+    visible: "How many.guests\\?"
+    timeout: 20000
+- assertVisible: "Unlimited shots"
+- assertVisible: "Included"
+- assertNotVisible: "Add .*"
+- assertVisible: "Start my film"
+- assertNotVisible: "Start my film for .*"

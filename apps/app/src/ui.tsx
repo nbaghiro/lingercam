@@ -955,7 +955,7 @@ function ModalSheet({ visible, onClose, children }: SheetProps) {
             {visible ? (
                 <KeyboardAvoidingView
                     style={{ flex: 1, justifyContent: "flex-end" }}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
+                    behavior="padding"
                 >
                     <Animated.View
                         entering={FadeIn.duration(200)}

@@ -6,7 +6,7 @@ import {
     type RevealMode,
     type Visibility,
 } from "@linger/core/events";
-import { TIERS, due, type TierId } from "@linger/core/pricing";
+import { MAKE_ROOM_AT, TIERS, due, type TierId } from "@linger/core/pricing";
 import { revealTime } from "@linger/core/reveal";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
@@ -17,6 +17,7 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "re
 import {
     api,
     asApiError,
+    devChrome,
     invalidateHostEvents,
     joinLink,
     useHostEvent,
@@ -35,7 +36,7 @@ import {
 import { refreshGallery } from "@/gallery";
 import { InviteCard, PrintQr, canPrint, copyLink, factsOfSummary, useTableCards } from "@/invite";
 import { sendCover } from "@/cover";
-import { purchase } from "@/purchase";
+import { purchase, testPurchases } from "@/purchase";
 import {
     Button,
     Field,
@@ -76,8 +77,6 @@ function useBriefly(): [boolean, () => void] {
     }, [on]);
     return [on !== 0, () => setOn((n) => n + 1)];
 }
-
-const MAKE_ROOM_AT = 0.8;
 
 export function HostRow(props: HostToolsProps) {
     const { summary } = props;
@@ -204,6 +203,11 @@ function MakeRoom({
                         buy().catch(() => null);
                     }}
                 />
+            ) : null}
+            {devChrome() && testPurchases() ? (
+                <Text variant="caption" tone="ash" align="center">
+                    {t("create.testPurchase")}
+                </Text>
             ) : null}
         </Sheet>
     );

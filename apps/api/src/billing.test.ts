@@ -106,6 +106,9 @@ describe("dev claims", () => {
             json: { eventId: event.id, productId: "linger.tier.30" },
         });
         expect(tier.body.code).toBe("joins-closed");
+        expect(tier.body.message).toBe(
+            "No one new can join now, so there's no need for more room.",
+        );
         const addOn = await call("POST", "/v1/billing/dev-claim", {
             token,
             json: { eventId: event.id, productId: "linger.addon.unlimited" },

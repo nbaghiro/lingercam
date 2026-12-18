@@ -25,6 +25,7 @@ import {
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
 import { LookImage } from "@/look";
+import { report } from "@/monitoring";
 import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
 
 const MAX_EDGE = 2048;
@@ -105,10 +106,24 @@ function fit(width: number, height: number, edge: number): { width: number; heig
     return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
+// The camera applies the first zoom as it opens. VisionCamera also sends that zoom straight away,
+// which Android refuses until the session runs, so that refusal is expected and harmless.
+function cameraError(error: Error): void {
+    if (error.message.includes("Camera is not active")) return;
+    report(error);
+}
+
 function useNativeLens(look: LookId, active: boolean): Lens {
     const access = useCameraAccess();
     const hasCamera = useHasCamera();
     const [camera, setCamera] = useState<SkiaCameraRef | null>(null);
+    // SkiaCamera hands its ref a new handle after every render. Keeping each one would render
+    // again forever, so the handle only changes with the camera behind it, and the cleanup keeps
+    // React from clearing it between handles.
+    const keepCamera = useCallback((handle: SkiaCameraRef | null) => {
+        setCamera((old) => (old !== null && old.controller === handle?.controller ? old : handle));
+        return () => undefined;
+    }, []);
     const [position, setPosition] = useState<"back" | "front">("back");
     const device = useCameraDevice(
         position,
@@ -236,13 +251,15 @@ function useNativeLens(look: LookId, active: boolean): Lens {
                 <GestureDetector gesture={gestures}>
                     <View style={StyleSheet.absoluteFill} collapsable={false}>
                         <SkiaCamera
-                            ref={setCamera}
+                            ref={keepCamera}
                             style={StyleSheet.absoluteFill}
                             device={device}
                             isActive={active}
                             outputs={[photos]}
                             zoom={zoom}
                             onFrame={onFrame}
+                            pixelFormat="yuv"
+                            onError={cameraError}
                             enablePreviewSizedOutputBuffers
                         />
                     </View>

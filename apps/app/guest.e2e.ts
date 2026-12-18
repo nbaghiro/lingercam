@@ -137,15 +137,34 @@ test.describe("the join sheet", () => {
     });
 
     test("ended: someone new can join for an hour after the camera closes", async ({ page }) => {
-        await page.goto("/j/KRK2NT");
+        const event = await makeEvent({ title: "Karaoke night" });
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+        await page.goto(`/j/${event.code}`);
         await expect(sheetTitle(page, "The camera has closed")).toBeVisible();
         await expect(page.getByText(/^Photos appear .+\.$/)).toBeVisible();
         await page.getByRole("button", { name: "Join now" }).click();
         await page.getByLabel("Your name").fill("Robin");
         await page.getByRole("button", { name: "Continue" }).click();
-        await expect(page).toHaveURL(/\/e\/KRK2NT$/);
-        await page.goto("/j/KRK2NT");
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        await page.goto(`/j/${event.code}`);
         await expect(page.getByRole("button", { name: "See the event" })).toBeVisible();
+    });
+
+    test("ended and full: the sheet says so, and opens up when the host makes room", async ({
+        page,
+    }) => {
+        const event = await makeEvent({ title: "Karaoke night" });
+        for (let i = 0; i < 10; i++) await joinByApi(event.code, `Guest ${i}`);
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+        await page.goto(`/j/${event.code}`);
+        await expect(sheetTitle(page, "Karaoke night is full")).toBeVisible();
+        await expect(page.getByText("Ask the host to make room.")).toBeVisible();
+        await call("POST", "/v1/billing/dev-claim", {
+            token: event.token,
+            body: { eventId: event.id, productId: "linger.tier.30" },
+        });
+        await expect(sheetTitle(page, "The camera has closed")).toBeVisible({ timeout: 25_000 });
+        await expect(page.getByRole("button", { name: "Join now" })).toBeVisible();
     });
 
     test("ended over an hour ago: someone new is treated as after the reveal", async ({ page }) => {

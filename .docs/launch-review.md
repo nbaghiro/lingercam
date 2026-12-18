@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-11-08. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-18. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done |
-| 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
+| 5. Remaining fixes (F8 to F17, F32 to F41) | In progress: F8, F9, F13, F14, F32 to F34, F39, F40 done |
 | 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted |
 | 7. Submission, launch and live users | Not started |
 
@@ -312,6 +312,49 @@ Grouped by area. Each one has a failure that a real event can hit.
       `not-found`. Found 2026-11-08 on the first phone build against production.
       Done 2026-11-08: such a build now says paid plans aren't available yet; development builds
       keep the claim.
+- [x] **F32.** A free event that filled up never told its host, because the "is full" push only
+      went out when someone was turned away, and the full sheet sends no join. Found 2026-12-18 in
+      the guest-limits QA run on iOS and Android.
+      Done 2026-12-18, API test and both simulators: the join that takes the last place sends it,
+      once per guest limit, without that guest waiting for it; a refused join still sends it if
+      that one didn't. Room made before it goes out cancels it, a failed push no longer turns the
+      refusal into a server error, and at 250 guests, with no bigger size to buy, it only says the
+      event is full.
+- [x] **F33.** A host's phone only linked its push token at a notification tap or an event's
+      reminder, so a host who just signed in heard nothing about their events. Found 2026-12-18.
+      Done 2026-12-18, iOS and Android simulators: the token is sent as soon as a host signs in,
+      and again after signing out and back in.
+- [x] **F34.** The Android camera didn't open: its ref handed back a new handle on every render
+      ("Maximum update depth exceeded"), the default frame format isn't supported for analysis,
+      its hardware buffers need Android 8, and an early zoom showed "Camera is not active".
+      Found 2026-12-18 on the Android 16 emulator.
+      Done 2026-12-18, emulator: the handle changes only with the camera, frames are YUV,
+      `minSdkVersion` is 26 (D7), and the early zoom refusal is ignored; other camera errors go to
+      Sentry.
+- [ ] **F35.** Android phones get no push token: the app has no `google-services.json` and EAS has
+      no FCM V1 key, so hosts on Android never hear that an event is full or revealed. Found
+      2026-12-18. Needs a Firebase project for `app.lingercam`.
+- [ ] **F36.** On the Android emulator the camera preview stays black (Skia logs "EGLConsumer is not
+      attached"), though shots count down. Found 2026-12-18. Check on a real Android phone before
+      deciding whether it's the emulator.
+- [ ] **F37.** Console warnings on every launch: expo-notifications says push token listeners don't
+      work on the web, and Expo Router says `navigation.isFocused()` was called while rendering
+      `__root`. Found 2026-12-18. Harmless today, but they hide real warnings.
+- [ ] **F38.** On iOS, Home's "Coming up" label scrolls under the status bar instead of stopping
+      below it. Found 2026-12-18.
+- [x] **F39.** On Android the sign-in and code sheets sat under the keyboard, so a host couldn't
+      see the email they typed or the Send code button. The join sheet had the same problem.
+      Found 2026-12-18 in the management flow on the Android 16 emulator.
+      Done 2026-12-18, `manage.yaml` and the join steps on Android: sheets move up with the
+      keyboard on every platform, as they did on iOS.
+- [x] **F40.** In the hour after the camera closes, a full event showed someone new "The camera
+      has closed" and Join now, then refused them after they typed a name, and never opened up when
+      the host made room. Found 2026-12-18 in review.
+      Done 2026-12-18, `guest.e2e.ts` (ended and full): that hour shows the full sheet and waits
+      for room, as it does while the camera is open.
+- [ ] **F41.** The "is full" push is marked as sent before it goes out, so if Expo is down at that
+      moment the host never hears for that guest limit. Found 2026-12-18 in review. Low: an Expo
+      outage at the moment an event fills.
 
 ## Later
 
@@ -332,6 +375,9 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       Waiting for Naib to confirm.
 - [ ] **D4.** **The media domain and email provider,** and confirming `lingercam.app` for links and email.
 - [ ] **D5.** **Purchase records:** how long to keep them after an account is deleted.
+- [ ] **D7.** Built as proposed, waiting for Naib to confirm. **Android 8 and up:** the camera needs
+      Android 8 (API 26), so phones still on Android 7 can't install the app. Guests on them can
+      still join in the browser.
 
 ## Order of work
 
@@ -447,3 +493,8 @@ unconfirmed.
   it).
 - 2026-11-09: production deployed at 75a0328 (migration 0006 and the new jobs). F6, F8, F9, F13
   and F14 done. D&B acknowledged the D-U-N-S request (case 11256007); the number is still to come.
+- 2026-12-18: guest limits, full events and Make room checked on iOS and Android. F32 to F34
+  and F39 found and fixed, F35 to F38 and D7 added. The seed's Karaoke night and Jun's
+  housewarming now have 8 of 10 guests, so Make room shows at one and is hidden for being closed
+  at the other. Review found F40 (fixed) and F41; the browser test for late joins makes its own
+  event, so it no longer uses up Karaoke night's two free places.

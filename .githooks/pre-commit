@@ -1,3 +1,5 @@
 #!/bin/sh
 set -e
+# Git clients like VS Code use the shell's default Node; this repo needs the one in .nvmrc.
+if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh" && nvm use >/dev/null; fi
 pnpm check

@@ -711,6 +711,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     const ip = clientIp(c);
     let guest: GuestRow;
     let added = false;
+    let fullAt: number | null = null;
     try {
         guest = await db.transaction(async (tx) => {
             const [locked] = await tx
@@ -762,7 +763,9 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .select({ n: count() })
                 .from(guests)
                 .where(and(eq(guests.eventId, event.id), eq(guests.isHost, false)));
-            if ((row?.n ?? 0) >= locked.guestLimit) {
+            const taken = row?.n ?? 0;
+            if (taken >= locked.guestLimit) {
+                fullAt = locked.guestLimit;
                 throw new ApiError(
                     409,
                     "event-full",
@@ -775,16 +778,21 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .returning();
             if (!created) throw new Error("Guest insert returned nothing");
             added = true;
+            if (taken + 1 >= locked.guestLimit) fullAt = locked.guestLimit;
             return created;
         });
     } catch (error) {
-        if (error instanceof ApiError && error.code === "event-full") await notifyFull(event);
+        if (error instanceof ApiError && error.code === "event-full" && fullAt !== null) {
+            await notifyFull(event, fullAt);
+        }
         throw error;
     }
     if (added) {
         placesPerAddressEvent.hit(`${ip}:${event.id}`);
         placesPerAddress.hit(ip);
     }
+    // The guest who took the last place shouldn't wait on Expo to hear they're in.
+    if (fullAt !== null) notifyFull(event, fullAt).catch(() => false);
     return c.json({ guest: guestJson(guest), shotsLeft: shotsLeft(event, guest) });
 });
 

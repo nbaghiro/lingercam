@@ -1,5 +1,9 @@
 import type { ExpoConfig } from "expo/config";
-import { withEntitlementsPlist, type ConfigPlugin } from "expo/config-plugins";
+import {
+    withEntitlementsPlist,
+    withGradleProperties,
+    type ConfigPlugin,
+} from "expo/config-plugins";
 
 const NIGHT = "#0D0D0D";
 const CAMERA =
@@ -34,6 +38,18 @@ const forPersonalTeam: ConfigPlugin = (config) =>
     withEntitlementsPlist(config, (mod) => {
         delete mod.modResults["aps-environment"];
         delete mod.modResults["com.apple.developer.associated-domains"];
+        return mod;
+    });
+
+// The camera draws each frame from a hardware buffer, which VisionCamera only builds for Android 8.
+const withCameraMinSdk: ConfigPlugin = (config) =>
+    withGradleProperties(config, (mod) => {
+        mod.modResults = [
+            ...mod.modResults.filter(
+                (p) => p.type !== "property" || p.key !== "android.minSdkVersion",
+            ),
+            { type: "property", key: "android.minSdkVersion", value: "26" },
+        ];
         return mod;
     });
 
@@ -111,4 +127,4 @@ const config: ExpoConfig = {
     experiments: { typedRoutes: true, reactCompiler: true },
 };
 
-export default PERSONAL_TEAM ? forPersonalTeam(config) : config;
+export default withCameraMinSdk(PERSONAL_TEAM ? forPersonalTeam(config) : config);

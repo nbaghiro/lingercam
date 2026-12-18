@@ -42,7 +42,11 @@ function assertWorthBuying(event: EventRow, productId: string): void {
         event.state !== "draft" &&
         !joinsOpen(event.state, event.settings, event.revealedAt, new Date())
     ) {
-        throw new ApiError(409, "joins-closed", "No one new can join this event now.");
+        throw new ApiError(
+            409,
+            "joins-closed",
+            "No one new can join now, so there's no need for more room.",
+        );
     }
     if (bought.kind === "addon" && event.unlimitedShots) {
         throw new ApiError(409, "already-covered", "This event already has unlimited shots.");

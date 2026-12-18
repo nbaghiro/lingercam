@@ -7,7 +7,7 @@ appId: app.lingercam
 - inputText: demo@lingercam.app
 - assertVisible: "demo@lingercam.app"
 - tapOn: "Send code"
-- extendedWaitUntil: { visible: "Check your email", timeout: 20000 }
+- extendedWaitUntil: { visible: "Check your.email", timeout: 20000 }
 - inputText: "000000"
 - extendedWaitUntil:
     visible: "Your events"
