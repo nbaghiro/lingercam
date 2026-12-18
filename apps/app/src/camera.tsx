@@ -25,6 +25,7 @@ import {
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
 import { LookImage } from "@/look";
+import { report } from "@/monitoring";
 import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
 
 const MAX_EDGE = 2048;
@@ -103,6 +104,13 @@ async function keep(source: File, folder: string, move: boolean): Promise<string
 function fit(width: number, height: number, edge: number): { width: number; height: number } {
     const scale = Math.min(1, edge / Math.max(width, height));
     return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+// The camera applies the first zoom as it opens. VisionCamera also sends that zoom straight away,
+// which Android refuses until the session runs, so that refusal is expected and harmless.
+function cameraError(error: Error): void {
+    if (error.message.includes("Camera is not active")) return;
+    report(error);
 }
 
 function useNativeLens(look: LookId, active: boolean): Lens {
@@ -243,6 +251,8 @@ function useNativeLens(look: LookId, active: boolean): Lens {
                             outputs={[photos]}
                             zoom={zoom}
                             onFrame={onFrame}
+                            pixelFormat="yuv"
+                            onError={cameraError}
                             enablePreviewSizedOutputBuffers
                         />
                     </View>

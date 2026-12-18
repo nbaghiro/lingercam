@@ -69,9 +69,19 @@ function rules(event: EventSummary, now: Date): string {
     return t("join.rules", { shots: event.shotsPerGuest, when });
 }
 
-function isWaiting(event: EventSummary, now: Date): boolean {
+function takesNewGuests(event: EventSummary, now: Date): boolean {
     const phase = shootingPhase(event, now);
-    return phase === "before" || (phase === "open" && event.full && event.viewer.role === "none");
+    if (phase === "open") return true;
+    return (
+        phase === "closed" &&
+        !isRevealed(event, now) &&
+        now.getTime() < Date.parse(event.endsAt) + LATE_JOIN_MS
+    );
+}
+
+function isWaiting(event: EventSummary, now: Date): boolean {
+    if (shootingPhase(event, now) === "before") return true;
+    return event.full && event.viewer.role === "none" && takesNewGuests(event, now);
 }
 
 function restoreProblem(code: string | undefined): string {
@@ -119,7 +129,7 @@ export function JoinScreen() {
     const member = event !== undefined && event.viewer.role !== "none";
     const phase = event ? shootingPhase(event, now) : null;
     const revealed = event !== undefined && isRevealed(event, now) && phase === "closed";
-    const full = event !== undefined && event.full && !member && phase === "open";
+    const full = event !== undefined && event.full && !member && takesNewGuests(event, now);
 
     const go = (camera: boolean) => {
         router.replace({ pathname: "/e/[code]", params: { code } });
@@ -448,6 +458,10 @@ function Invite({
         title = t("join.notMemberTitle");
         line = t("join.notMemberBody");
         action = <Button label={t("join.otherDevice")} variant="dark" onPress={onOtherDevice} />;
+    } else if (full) {
+        title = t("join.fullTitle", { title: event.title });
+        line = t("join.fullBody");
+        action = <Button label={t("common.retry")} variant="dark" onPress={onRetry} />;
     } else if (phase === "closed") {
         title = t("join.endedTitle");
         line = t("join.endedBody", { when: reveal });
@@ -458,10 +472,6 @@ function Invite({
         );
         below = member ? null : notMe;
         joining = !member;
-    } else if (full) {
-        title = t("join.fullTitle", { title: event.title });
-        line = t("join.fullBody");
-        action = <Button label={t("common.retry")} variant="dark" onPress={onRetry} />;
     } else if (phase === "before") {
         title = t("join.invited", { title: event.title });
         line = t("join.opensWhen", {

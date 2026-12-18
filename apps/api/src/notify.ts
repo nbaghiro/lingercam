@@ -6,9 +6,10 @@ import {
     type ExpoPushReceipt,
     type ExpoPushTicket,
 } from "expo-server-sdk";
+import { TIERS } from "@linger/core/pricing";
 import nodemailer from "nodemailer";
 import { boss, db, events, guests, pushTokens } from "./db.ts";
-import { errorDetail, log, maskEmail } from "./http.ts";
+import { devRoutes, errorDetail, log, maskEmail } from "./http.ts";
 
 const accessToken = process.env.EXPO_ACCESS_TOKEN || undefined;
 const mailFrom = process.env.MAIL_FROM ?? "LingerCam <hello@lingercam.app>";
@@ -25,7 +26,15 @@ export const RECEIPT_MINUTES = 15;
 
 async function sendWithExpo(messages: ExpoPushMessage[]): Promise<ExpoPushTicket[]> {
     if (!accessToken) {
-        log("info", "push skipped, EXPO_ACCESS_TOKEN is not set", { count: messages.length });
+        const pushes = [
+            ...new Set(messages.map((m) => `${String(m.data?.type)}: ${m.body ?? ""}`)),
+        ];
+        log("info", "push skipped, EXPO_ACCESS_TOKEN is not set", {
+            count: messages.length,
+            types: [...new Set(messages.map((m) => String(m.data?.type)))],
+            // The text carries event titles, so it's only logged where the data is made up.
+            ...(devRoutes ? { pushes } : {}),
+        });
         return [];
     }
     const expo = new Expo({ accessToken });
@@ -159,8 +168,9 @@ export function revealLine(title: string, photos: number, people: number): strin
     return `${ready} ${plural(photos, "moment", "moments")} from ${plural(people, "person", "people")}.`;
 }
 
-export function fullLine(title: string): string {
-    return `${title} is full. Make room for more guests.`;
+export function fullLine(title: string, limit: number): string {
+    const full = `${title} is full.`;
+    return TIERS.some((tier) => tier.guests > limit) ? `${full} Make room for more guests.` : full;
 }
 
 export function hiddenLine(title: string): string {
@@ -174,28 +184,38 @@ interface Notified {
     settings: { title: string };
 }
 
-export async function notifyFull(event: Notified): Promise<boolean> {
-    const [claimed] = await db
-        .update(events)
-        .set({ fullNoticeLimit: sql`${events.guestLimit}` })
-        .where(
-            and(
-                eq(events.id, event.id),
-                sql`${events.fullNoticeLimit} is distinct from ${events.guestLimit}`,
-            ),
-        )
-        .returning({ id: events.id });
-    if (!claimed) return false;
-    const tokens = await eventTokens(event, { guests: false });
-    await sendPush(
-        tokens.map((to) => ({
-            to,
-            body: fullLine(event.settings.title),
-            sound: "default",
-            data: { type: "full", url: `/e/${event.code}`, code: event.code },
-        })),
-    );
-    return true;
+/**
+ * Tells the host once per guest limit that `limit` places are taken. Room made since then means
+ * the event isn't full any more, so the claim only holds while the limit is the one that filled.
+ */
+export async function notifyFull(event: Notified, limit: number): Promise<boolean> {
+    try {
+        const [claimed] = await db
+            .update(events)
+            .set({ fullNoticeLimit: limit })
+            .where(
+                and(
+                    eq(events.id, event.id),
+                    eq(events.guestLimit, limit),
+                    sql`${events.fullNoticeLimit} is distinct from ${limit}`,
+                ),
+            )
+            .returning({ id: events.id });
+        if (!claimed) return false;
+        const tokens = await eventTokens(event, { guests: false });
+        await sendPush(
+            tokens.map((to) => ({
+                to,
+                body: fullLine(event.settings.title, limit),
+                sound: "default",
+                data: { type: "full", url: `/e/${event.code}`, code: event.code },
+            })),
+        );
+        return true;
+    } catch (error) {
+        log("warn", "full notice failed", { eventId: event.id, error: errorDetail(error) });
+        return false;
+    }
 }
 
 export const moderationEmail = () => process.env.MODERATION_EMAIL || "support@lingercam.app";

@@ -8,6 +8,7 @@ flows:
   - events-offline.yaml
   - notify.yaml
   - signin-limits.yaml
+  - create-included.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -21,4 +22,5 @@ executionOrder:
     - events-offline
     - notify
     - signin-limits
+    - create-included
     - manage

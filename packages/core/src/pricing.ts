@@ -55,6 +55,9 @@ export const UNLIMITED_SHOTS: AddOn = {
 
 export const CURRENCY = "USD";
 
+/** The host is offered more room once this share of the guest limit has joined. */
+export const MAKE_ROOM_AT = 0.8;
+
 export function isTierId(value: string): value is TierId {
     return (TIER_IDS as readonly string[]).includes(value);
 }

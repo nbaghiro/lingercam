@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-17. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-18. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
+| 5. Remaining fixes (F8 to F17, F47 to F54) | In progress: F8, F9, F13, F14, F47, F48, F52, F53 done |
 | 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
 | 7. Submission, launch and live users | Not started |
 
@@ -388,6 +388,39 @@ Grouped by area. Each one has a failure that a real event can hit.
       reports `mInputShown=false`); a longer focus delay (800 ms) didn't help. The name is prefilled
       and saves, so a tap on the field is all it costs. Found 2026-12-16 in the sign-in ticket's
       review.
+- [x] **F47.** A free event that filled up never told its host, because the "is full" push only
+      went out when someone was turned away, and the full sheet sends no join. Found 2026-12-18 in
+      the guest-limits QA run on iOS and Android.
+      Done 2026-12-18, API test and both simulators: the join that takes the last place sends it,
+      once per guest limit, without that guest waiting for it; a refused join still sends it if
+      that one didn't. Room made before it goes out cancels it, a failed push no longer turns the
+      refusal into a server error, and at 250 guests, with no bigger size to buy, it only says the
+      event is full.
+- [x] **F48.** A host's phone only linked its push token at a notification tap or an event's
+      reminder, so a host who just signed in heard nothing about their events. Found 2026-12-18.
+      Done 2026-12-18, iOS and Android simulators: the token is sent as soon as a host signs in,
+      and again after signing out and back in.
+- [ ] **F49.** Android phones get no push token: the app has no `google-services.json` and EAS has
+      no FCM V1 key, so hosts on Android never hear that an event is full or revealed. Found
+      2026-12-18. Needs a Firebase project for `app.lingercam`.
+- [ ] **F50.** Console warnings on every launch: expo-notifications says push token listeners don't
+      work on the web, and Expo Router says `navigation.isFocused()` was called while rendering
+      `__root`. Found 2026-12-18. Harmless today, but they hide real warnings.
+- [ ] **F51.** On iOS, Home's "Coming up" label scrolls under the status bar instead of stopping
+      below it. Found 2026-12-18.
+- [x] **F52.** On Android the join sheet sat under the keyboard, so a guest couldn't see the name
+      they typed or the Continue button, as the sign-in sheet did before F28. Found 2026-12-18 in
+      the guest-limits QA run on the Android 16 emulator.
+      Done 2026-12-18, the join steps on Android: the join sheet moves up with the keyboard on
+      every platform, as the other sheets do.
+- [x] **F53.** In the hour after the camera closes, a full event showed someone new "The camera
+      has closed" and Join now, then refused them after they typed a name, and never opened up when
+      the host made room. Found 2026-12-18 in review.
+      Done 2026-12-18, `guest.e2e.ts` (ended and full): that hour shows the full sheet and waits
+      for room, as it does while the camera is open.
+- [ ] **F54.** The "is full" push is marked as sent before it goes out, so if Expo is down at that
+      moment the host never hears for that guest limit. Found 2026-12-18 in review. Low: an Expo
+      outage at the moment an event fills.
 
 ## Later
 
@@ -412,6 +445,10 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
       frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
       needs a frame format it can fall back to.
+      2026-12-18: frames are now YUV, which the emulator can give, and the early zoom refusal
+      ("Camera is not active") is ignored, with other camera errors going to Sentry. Shots count
+      down, but the preview is still black on the Android 16 emulator (Skia logs "EGLConsumer is
+      not attached"). Still to check on an Android phone.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -592,3 +629,9 @@ quiet push that drops a deleted event's reminder.
   and fixed: the review login allows 20 wrong codes a day. F32 found: no keyboard on the
   first-sign-in name sheet on Android.
 - 2026-12-17: LCM-1 now tests concurrent verification, session expiry during refresh and sheet dismissal. F32 waits for the emulator check after changing focus to follow the native modal opening.
+- 2026-12-18: guest limits, full events and Make room checked on iOS and Android. F47, F48 and
+  F52 found and fixed, F49 to F51 added, and F38's camera now sends YUV frames, still black on the
+  emulator. The seed's Karaoke night and Jun's housewarming now have 8 of 10 guests, so Make room
+  shows at one and is hidden for being closed at the other. Review found F53 (fixed) and F54; the
+  browser test for late joins makes its own event, so it no longer uses up Karaoke night's two
+  free places.

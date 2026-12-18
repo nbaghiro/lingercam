@@ -65,6 +65,7 @@ export default tseslint.config(
         ignores: [
             "playwright-report/**",
             "test-results/**",
+            ".scratchpad/**",
             "**/node_modules/**",
             "**/dist/**",
             "**/.expo/**",
