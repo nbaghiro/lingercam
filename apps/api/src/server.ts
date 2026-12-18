@@ -3,6 +3,8 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import type { IncomingMessage } from "node:http";
+import { z } from "zod";
 import { accounts, startAccountWorkers } from "./accounts.ts";
 import { billing, startBillingWorkers } from "./billing.ts";
 import { migrate, role, runsJobs, sql, startQueue, stopQueue } from "./db.ts";
@@ -11,6 +13,8 @@ import { flushTracking } from "./monitoring.ts";
 import { eventRoutes } from "./events.ts";
 import {
     ApiError,
+    body,
+    devRoutes,
     errorDetail,
     isProduction,
     launchGaps,
@@ -26,6 +30,8 @@ const origins = (process.env.CORS_ORIGINS ?? "http://localhost:8173,http://local
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
+
+const Outage = z.object({ seconds: z.number().int().min(0).max(300), run: z.string().uuid() });
 
 function reachable(): Promise<boolean> {
     return sql`select 1`.then(
@@ -48,6 +54,24 @@ export function createApp(): Hono {
             ms: Math.round(performance.now() - started),
         });
     });
+
+    if (devRoutes) {
+        const outages = new Map<string, number>();
+        app.post("/v1/dev/outage", async (c) => {
+            const { seconds, run } = await body(c, Outage);
+            const now = Date.now();
+            for (const [id, until] of outages) if (until <= now) outages.delete(id);
+            if (seconds === 0) outages.delete(run);
+            else outages.set(run, now + seconds * 1000);
+            return c.body(null, 204);
+        });
+        app.use("/v1/*", async (c, next) => {
+            const run = c.req.header("X-Maestro");
+            if (!run || (outages.get(run) ?? 0) <= Date.now()) return next();
+            (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket.destroy();
+            return c.body(null, 503);
+        });
+    }
 
     app.use(
         "*",

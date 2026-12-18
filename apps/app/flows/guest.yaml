@@ -7,7 +7,7 @@ onFlowComplete:
 - runFlow: open.yaml
 - runFlow:
     when:
-      visible: "Your events|No events yet"
+      visible: "Your.events|No events.yet"
     commands:
       - tapOn: "Settings"
       - scrollUntilVisible:

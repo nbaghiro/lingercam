@@ -1,3 +1,4 @@
+import { createApp } from "./server.ts";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { startQueue, stopQueue } from "./db.ts";
 import { app, call, join, newEvent, newHost } from "./testing.ts";
@@ -13,6 +14,25 @@ describe("server", () => {
         const deep = await call("GET", "/health/deep");
         expect(deep.status).toBe(200);
         expect(deep.body).toEqual({ ok: true, database: true, storage: true });
+    });
+
+    test("a development outage only affects the requesting flow on this server", async () => {
+        const run = crypto.randomUUID();
+        const headers = { "X-Maestro": run };
+        const outage = (seconds: number) =>
+            call("POST", "/v1/dev/outage", { json: { seconds, run } });
+        expect((await outage(60)).status).toBe(204);
+        expect((await call("GET", "/v1/pricing", { headers })).status).toBe(503);
+        expect((await call("GET", "/health", { headers })).status).toBe(200);
+        expect((await call("GET", "/v1/pricing")).status).toBe(200);
+        expect(
+            (await call("GET", "/v1/pricing", { headers: { "X-Maestro": crypto.randomUUID() } }))
+                .status,
+        ).toBe(200);
+        expect((await createApp().request("/v1/pricing", { headers })).status).toBe(200);
+        expect((await outage(0)).status).toBe(204);
+        expect((await call("GET", "/v1/pricing", { headers })).status).toBe(200);
+        expect((await outage(3600)).status).toBe(400);
     });
 
     test("unknown routes answer in the error shape", async () => {

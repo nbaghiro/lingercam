@@ -98,7 +98,9 @@ RTRT5W and TRVA7M, with photos of their own at most of them.
 
 For App Store review and production checks. Set `REVIEW_EMAIL` and a six-digit `REVIEW_CODE` on
 the API; signing in with that email then takes the code and sends no email. The server won't
-start with an email and no valid code. `pnpm --filter api review-seed` gives it:
+start with an email and no valid code. Twenty wrong codes for it in a day stop it signing in
+until the next day or an API restart, so pick an address that is hard to guess.
+`pnpm --filter api review-seed` gives it:
 
 | Code | Event | State |
 | --- | --- | --- |

@@ -1,0 +1,83 @@
+appId: app.lingercam
+env:
+  METRO_PORT: ${METRO_PORT || "8173"}
+onFlowComplete:
+  - runScript:
+      file: outage.js
+      env: { SECONDS: "0" }
+---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
+- runFlow: open.yaml
+- openLink: linger://dev/power?run=${output.run}
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Live now"
+    timeout: 30000
+
+# Pull to refresh with the API down: the list stays, with the line under the header.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "180" }
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 28%
+    end: 50%, 88%
+    duration: 800
+- extendedWaitUntil:
+    visible: "Couldn't refresh. Showing what was loaded earlier."
+    timeout: 30000
+- assertVisible: "Live now"
+- assertVisible: "Your.events"
+
+# A launch with the API still down has nothing to show, so it says the list couldn't load. The
+# outage starts again at its longest, so a slow relaunch can't outlast it.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "300" }
+- launchApp:
+    stopApp: true
+- openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Your events couldn't be loaded."
+    timeout: 120000
+- assertNotVisible: "Live now"
+
+# Try again loads the list once the API is back.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "0" }
+- tapOn: "Try again"
+- extendedWaitUntil:
+    visible: "Live now"
+    timeout: 30000
+- assertNotVisible: "Your events couldn't be loaded."
+- assertNotVisible: "Couldn't refresh. Showing what was loaded earlier."
+
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- runScript:
+    file: outage.js
+    env: { SECONDS: "60" }
+- tapOn: "Continue with email"
+- waitForAnimationToEnd
+- tapOn: "you@example.com"
+- inputText: "offline@example.com"
+- tapOn: "Send code"
+- extendedWaitUntil:
+    visible: "LingerCam couldn't reach the server.*"
+    timeout: 30000
+- tapOn: { point: "50%,8%" }
+- tapOn: "Continue with email"
+- assertVisible: "offline@example.com"
+- tapOn: { point: "50%,8%" }

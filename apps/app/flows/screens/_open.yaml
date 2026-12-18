@@ -2,6 +2,11 @@
 appId: app.lingercam
 ---
 - openLink: ${LINK}
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
 - extendedWaitUntil:
     visible: ${WAIT}
     timeout: 30000

@@ -284,6 +284,8 @@ async function request<T extends z.ZodType>(
     { body, query, schema }: RequestOptions<T>,
 ): Promise<z.infer<T>> {
     const headers: Record<string, string> = { Accept: "application/json", "X-Device": deviceId() };
+    const run = __DEV__ && storage.getString("maestroRun");
+    if (run) headers["X-Maestro"] = run;
     if (current) headers.Authorization = `Bearer ${current.session}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const search = new URLSearchParams();
@@ -364,8 +366,9 @@ export const api = {
             request("POST", leave ? "/v1/auth/demo-guest?leave=1" : "/v1/auth/demo-guest", {
                 schema: z.object({ codes: z.array(z.string()) }),
             }),
+        endSession: () => request("POST", "/v1/auth/sign-out", { schema: Ok }),
         async signOut(): Promise<void> {
-            await request("POST", "/v1/auth/sign-out", { schema: Ok }).catch(() => null);
+            await api.auth.endSession().catch(() => null);
             storage.remove(PUSH_KEY);
             await saveSession(null);
         },

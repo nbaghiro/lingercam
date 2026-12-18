@@ -234,6 +234,7 @@ export const QUEUES = [
     "remove-files",
     "release-reservations",
     "expire-sessions",
+    "expire-codes",
     "push-receipts",
     "expire-purchases",
 ] as const;

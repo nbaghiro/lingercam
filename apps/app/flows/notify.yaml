@@ -12,7 +12,7 @@ appId: app.lingercam
     commands:
       - runFlow: signin.yaml
 - extendedWaitUntil:
-    visible: "Your events"
+    visible: "Your.events"
     timeout: 20000
 
 - openLink: linger://e/EMMADN
@@ -25,7 +25,7 @@ appId: app.lingercam
     commands:
       - tapOn: "See every moment"
 - tapOn: "Back|Back to your events"
-- assertVisible: "Your events"
+- assertVisible: "Your.events"
 
 - openLink: linger://e/MAYA3X
 - extendedWaitUntil:

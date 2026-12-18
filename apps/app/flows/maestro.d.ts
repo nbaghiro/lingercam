@@ -1,4 +1,4 @@
-declare const STEP: string, COUNT: string, API_URL: string, EMAIL: string;
+declare const STEP: string, COUNT: string, API_URL: string, EMAIL: string, SECONDS: string;
 declare const output: Record<string, string>;
 type MaestroRequest = (
     url: string,
