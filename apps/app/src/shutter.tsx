@@ -49,7 +49,15 @@ import {
     useReduceMotion,
 } from "@/ui";
 import { openPhotoSettings } from "@/save";
-import { enqueue, saveRefused, setShotsLeft, useShots, type ShotsState } from "@/uploads";
+import {
+    enqueue,
+    reservationUnanswered,
+    saveRefused,
+    setShotsLeft,
+    shotsLeftAt,
+    useShots,
+    type ShotsState,
+} from "@/uploads";
 
 export type FlashMode = "auto" | "on" | "off";
 
@@ -65,7 +73,7 @@ export interface Lens {
     zoom: { wide: boolean; available: boolean; set: (wide: boolean) => void };
     flip: { available: boolean; run: () => void };
     demo: boolean;
-    blocked: { message: string; action?: { label: string; run: () => void } } | null;
+    blocked: { message: string; link?: string; action?: { label: string; run: () => void } } | null;
 }
 
 export interface CameraEvent {
@@ -210,8 +218,10 @@ export function useCameraEvent(): CameraEvent {
     useForgetGone(code, gone);
 
     useEffect(() => {
-        if (me.data && !gone) setShotsLeft(code, me.data.shotsLeft);
-    }, [code, me.data, gone]);
+        if (!me.data || gone || reservationUnanswered(code)) return;
+        if (me.loadedAt <= shotsLeftAt(code)) return;
+        setShotsLeft(code, me.data.shotsLeft);
+    }, [code, me.data, me.loadedAt, gone]);
 
     useEffect(() => {
         if (me.error?.code === "not-joined")
@@ -447,6 +457,11 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 <Text variant="small" tone="soft" align="center">
                     {lens.blocked.message}
                 </Text>
+                {lens.blocked.link ? (
+                    <Text variant="small" tone="soft" align="center">
+                        {lens.blocked.link}
+                    </Text>
+                ) : null}
                 {lens.blocked.action ? (
                     <Button
                         label={lens.blocked.action.label}
@@ -543,8 +558,13 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     onPress={cycleFlash}
                     disabled={lens.flash === "none"}
                     accessibilityRole="button"
-                    accessibilityLabel={t("camera.flash")}
-                    accessibilityValue={{ text: flashLabel }}
+                    // A browser drops a button's value, so on the web the state goes in its name.
+                    accessibilityLabel={
+                        Platform.OS === "web" && lens.flash !== "none"
+                            ? t("camera.flashNamed", { mode: flashLabel })
+                            : t("camera.flash")
+                    }
+                    aria-valuetext={flashLabel}
                     accessibilityState={{ disabled: lens.flash === "none" }}
                     hitSlop={12}
                     style={[styles.flash, { opacity: lens.flash === "none" ? 0.35 : 1 }]}

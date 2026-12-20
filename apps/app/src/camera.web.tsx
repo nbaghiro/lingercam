@@ -3,10 +3,13 @@ import { Asset } from "expo-asset";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { joinLink } from "@/api";
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
+import { copyLink } from "@/invite";
 import { LookImage, LookVignette, lookFilter } from "@/look.web";
 import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
+import { showToast } from "@/ui";
 
 const MAX_EDGE = 1600;
 const THUMB_EDGE = 192;
@@ -18,15 +21,57 @@ const VIDEO: MediaTrackConstraints = {
 
 export function CameraScreen() {
     const event = useCameraEvent();
-    const lens = useWebLens(event.look);
+    const lens = useWebLens(event.look, event.code);
     return <CameraFrame event={event} lens={lens} />;
 }
+
+export type Browser = "safari" | "chrome" | "other";
 
 export interface CameraAccess {
     granted: boolean | undefined;
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;
+    // Set inside an app's own browser, where the camera rarely opens: the browser to open instead.
+    openIn: Browser | null;
+}
+
+// Apps that open links in their own web view. Their camera access fails or never asks.
+const IN_APP =
+    /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Messenger|Orca-Android|WhatsApp|Snapchat|musical_ly|BytedanceWebview|TikTok|LinkedInApp|Pinterest|MicroMessenger|Threads|Barcelona|\bLine\/|; wv\)/;
+
+export function inAppBrowser(agent: string, installed: boolean): Browser | null {
+    const apple = /iPhone|iPad|iPod/.test(agent);
+    // A plain iOS web view has no Safari token; Safari, Chrome and Firefox on iOS all do. So does
+    // a site added to the Home Screen, which runs on its own and can use the camera.
+    const webView = apple && !installed && !/Safari\//.test(agent);
+    if (!IN_APP.test(agent) && !webView) return null;
+    if (apple) return "safari";
+    return /Android/.test(agent) ? "chrome" : "other";
+}
+
+function installed(): boolean {
+    return (
+        ("standalone" in navigator && navigator.standalone === true) ||
+        window.matchMedia?.("(display-mode: standalone)").matches === true
+    );
+}
+
+const OPEN_IN =
+    typeof navigator === "undefined" ? null : inAppBrowser(navigator.userAgent, installed());
+
+function copyJoinLink(code: string): void {
+    copyLink(joinLink(code))
+        .then(() => showToast(t("common.copied")))
+        .catch(() => showToast(t("common.copyFailed")));
+}
+
+function blockedReason(error: unknown): "denied" | "busy" | "none" {
+    const name = error instanceof DOMException ? error.name : "";
+    if (name === "NotAllowedError" || name === "SecurityError") return "denied";
+    // A camera that's there but won't start, most often because another app is using it.
+    if (name === "NotReadableError" || name === "AbortError") return "busy";
+    return "none";
 }
 
 type PermissionValue = "granted" | "denied" | "prompt" | "unknown";
@@ -88,12 +133,15 @@ export function useCameraAccess(): CameraAccess {
                 setState("granted");
                 return true;
             } catch (error) {
-                if (error instanceof DOMException && error.name === "NotFoundError") return true;
+                // Only a refusal belongs on the join sheet. A missing or busy camera, or one an
+                // app's own browser won't give, is the camera screen's to explain.
+                if (blockedReason(error) !== "denied" || OPEN_IN) return true;
                 setState("denied");
                 return false;
             }
         },
         openSettings: () => undefined,
+        openIn: OPEN_IN,
     };
 }
 
@@ -185,7 +233,7 @@ async function firstFrame(
     }
 }
 
-type Status = "starting" | "live" | "denied" | "none";
+type Status = "starting" | "live" | "denied" | "busy" | "none";
 
 function setTorch(track: MediaStreamTrack, on: boolean): Promise<void> {
     const settings: MediaTrackConstraintSet & { torch: boolean } = { torch: on };
@@ -204,7 +252,7 @@ function usePageVisible(): boolean {
     return visible;
 }
 
-function useWebLens(look: LookId): Lens {
+function useWebLens(look: LookId, code: string): Lens {
     const video = useRef<HTMLVideoElement | null>(null);
     const visible = usePageVisible();
     const [facing, setFacing] = useState<"environment" | "user">("environment");
@@ -235,11 +283,7 @@ function useWebLens(look: LookId): Lens {
                 .getUserMedia({ audio: false, video: { ...VIDEO, facingMode: { ideal: facing } } })
                 .then(use)
                 .catch((error: unknown) => {
-                    if (!live) return;
-                    const name = error instanceof DOMException ? error.name : "";
-                    setStatus(
-                        name === "NotAllowedError" || name === "SecurityError" ? "denied" : "none",
-                    );
+                    if (live) setStatus(blockedReason(error));
                 });
         }
         return () => {
@@ -262,7 +306,7 @@ function useWebLens(look: LookId): Lens {
     const torch = !!capabilities && "torch" in capabilities && capabilities.torch === true;
     const front = facing === "user";
 
-    const demo = status === "none" && __DEV__;
+    const demo = status === "none" && __DEV__ && !OPEN_IN;
 
     if (demo) {
         const source = DEMO_PHOTOS[sample % DEMO_PHOTOS.length] ?? DEMO_PHOTOS[0] ?? 0;
@@ -328,14 +372,25 @@ function useWebLens(look: LookId): Lens {
         },
         demo: false,
         blocked:
-            status === "denied"
+            OPEN_IN !== null && status !== "starting" && status !== "live"
                 ? {
-                      message: t("camera.webDenied"),
-                      action: { label: t("common.retry"), run: () => setAttempt((n) => n + 1) },
+                      message: t("camera.inAppBody", { browser: OPEN_IN }),
+                      link: joinLink(code),
+                      action: { label: t("camera.copyLink"), run: () => copyJoinLink(code) },
                   }
-                : status === "none"
-                  ? { message: t("camera.none") }
-                  : null,
+                : status === "denied"
+                  ? {
+                        message: t("camera.webDenied"),
+                        action: { label: t("common.retry"), run: () => setAttempt((n) => n + 1) },
+                    }
+                  : status === "busy"
+                    ? {
+                          message: t("camera.busy"),
+                          action: { label: t("common.retry"), run: () => setAttempt((n) => n + 1) },
+                      }
+                    : status === "none"
+                      ? { message: t("camera.none") }
+                      : null,
     };
 }
 

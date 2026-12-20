@@ -63,6 +63,7 @@ const boundary = {
 export default tseslint.config(
     {
         ignores: [
+            ".scratchpad/**",
             "playwright-report/**",
             "test-results/**",
             "**/node_modules/**",

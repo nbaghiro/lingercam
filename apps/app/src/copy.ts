@@ -20,6 +20,7 @@ const en = {
     "common.turnOn": "Turn on",
     "common.stop": "Stop",
     "common.copied": "Link copied",
+    "common.copyFailed": "The link didn't copy. Press and hold it to copy it instead.",
 
     "welcome.title": "Every guest gets a camera. Everyone gets the night.",
     "welcome.body":
@@ -275,9 +276,16 @@ const en = {
     "camera.shutter": "Take photo",
     "camera.zoom": "Zoom {level}",
     "camera.webDenied":
-        "The browser blocked the camera. Allow it from the address bar, then try again.",
+        "The browser blocked the camera. Allow it in this site's settings, then try again.",
+    "camera.inAppTitle":
+        "Open this page in {browser, select, safari {Safari} chrome {Chrome} other {your browser}}",
+    "camera.inAppBody":
+        "The camera can't open in this app's browser. Copy the link, then paste it into {browser, select, safari {Safari} chrome {Chrome} other {your browser}} to take photos.",
+    "camera.copyLink": "Copy link",
     "camera.failed": "The photo didn't take. Please try again.",
     "camera.none": "LingerCam couldn't find a camera on this device.",
+    "camera.busy":
+        "LingerCam couldn't start the camera. Close any other app that's using it, then try again.",
     "camera.seeEvent": "See the event",
     "camera.closesIn": "Closes in {minutes, number} min",
     "camera.closed": "The camera has closed. Photos appear {when}.",
@@ -285,6 +293,7 @@ const en = {
     "camera.offline": "You're offline. Your photos will send when you're back online.",
     "camera.usingSamples": "Using sample photos",
     "camera.flash": "Flash",
+    "camera.flashNamed": "Flash, {mode}",
     "camera.flashAuto": "Auto",
     "camera.flashOnValue": "On",
     "camera.flashOffValue": "Off",

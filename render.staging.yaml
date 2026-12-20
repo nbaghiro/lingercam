@@ -121,3 +121,9 @@ services:
         value: https://linger-staging-join.onrender.com
       - key: EXPO_PUBLIC_SITE_URL
         value: https://linger-staging-site.onrender.com
+      # The store buttons on /new and /settings; until a listing exists they go to the site's
+      # /support/#get-the-app.
+      - key: EXPO_PUBLIC_APP_STORE_URL
+        sync: false
+      - key: EXPO_PUBLIC_PLAY_STORE_URL
+        sync: false

@@ -112,6 +112,10 @@ export function clientIp(c: Context): string {
 
 const hits = new Map<string, number[]>();
 
+export function forgetLimits(): void {
+    hits.clear();
+}
+
 function recent(key: string, windowMs: number, now: number): number[] {
     const kept = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
     if (hits.size > 50_000) {

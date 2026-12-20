@@ -19,6 +19,7 @@ const Upload = z.object({
     uploaded: z.boolean().optional(),
     resized: z.boolean().optional(),
     refused: z.boolean().optional(),
+    asked: z.boolean().optional(),
     attempts: z.number().int(),
     nextAt: z.number(),
 });
@@ -26,6 +27,7 @@ type Upload = z.infer<typeof Upload>;
 
 const QUEUE_KEY = "uploads";
 const leftKey = (code: string) => `shotsLeft:${code}`;
+const leftAtKey = (code: string) => `shotsLeftAt:${code}`;
 const failedKey = (code: string) => `uploadsFailed:${code}`;
 const keptKey = (code: string) => `uploadsKept:${code}`;
 const unreadableKey = (code: string) => `uploadsUnreadable:${code}`;
@@ -46,7 +48,8 @@ function read(): Upload[] {
     }
 }
 
-let queue: Upload[] = read();
+// A fresh start tries at once: the last try may only have failed because the page or app closed.
+let queue: Upload[] = read().map((u) => ({ ...u, nextAt: 0 }));
 let version = 0;
 const listeners = new Set<() => void>();
 let inFlight: Upload | undefined;
@@ -102,10 +105,14 @@ async function inPhotos<T>(
     });
 }
 
+const StoredPhoto = z.object({ type: z.string(), bytes: z.instanceof(ArrayBuffer) });
+
 async function storeBlob(id: string, blob: Blob): Promise<void> {
     held.set(id, blob);
     try {
-        await inPhotos("readwrite", (store) => store.put(blob, id));
+        // Bytes rather than the Blob itself: Safari's private browsing refuses Blobs here.
+        const photo = { type: blob.type, bytes: await blob.arrayBuffer() };
+        await inPhotos("readwrite", (store) => store.put(photo, id));
         held.delete(id);
     } catch {
         // Kept in memory instead, so the photo still sends during this visit.
@@ -116,8 +123,10 @@ async function storedBlob(id: string): Promise<Blob | undefined> {
     const kept = held.get(id);
     if (kept) return kept;
     try {
-        const blob = await inPhotos<unknown>("readonly", (store) => store.get(id));
-        return blob instanceof Blob ? blob : undefined;
+        const value = await inPhotos<unknown>("readonly", (store) => store.get(id));
+        if (value instanceof Blob) return value;
+        const photo = StoredPhoto.safeParse(value);
+        return photo.success ? new Blob([photo.data.bytes], { type: photo.data.type }) : undefined;
     } catch {
         return undefined;
     }
@@ -175,7 +184,14 @@ function remove(upload: Upload): void {
 
 export function setShotsLeft(code: string, left: number | null): void {
     storage.set(leftKey(code), left === null ? "unlimited" : String(left));
+    storage.set(leftAtKey(code), Date.now());
     notify();
+}
+
+// When this device last learned its shots left; a count from the server fetched before then is
+// older than the one it has.
+export function shotsLeftAt(code: string): number {
+    return storage.getNumber(leftAtKey(code)) ?? 0;
 }
 
 function count(key: string): void {
@@ -187,6 +203,12 @@ export function dismissFailed(code: string): void {
     storage.remove(keptKey(code));
     storage.remove(unreadableKey(code));
     notify();
+}
+
+// A photo whose reservation went unanswered may already count on the server, so a count from
+// the server can't say whether to take it off again until the retry answers.
+export function reservationUnanswered(code: string): boolean {
+    return queue.some((u) => u.code === code && sending(u) && u.asked && !u.shotId);
 }
 
 function knownLeft(code: string): number | null | undefined {
@@ -324,6 +346,7 @@ async function send(upload: Upload): Promise<void> {
     let { shotId, uploadUrl } = upload;
     try {
         if (!shotId || !uploadUrl) {
+            if (!upload.asked) update(upload.id, { asked: true });
             // The queue id goes along, so a retry after a lost reply gets the same reservation.
             const reserved = await api.guest.reserveShot(upload.code, upload.takenAt, upload.id);
             shotId = reserved.shotId;
@@ -424,7 +447,10 @@ function retryNow(): void {
 
 onForgetEvents((codes, keepPhotos) => {
     if (keepPhotos) {
-        for (const code of codes) storage.remove(leftKey(code));
+        for (const code of codes) {
+            storage.remove(leftKey(code));
+            storage.remove(leftAtKey(code));
+        }
         notify();
         return;
     }
@@ -432,6 +458,7 @@ onForgetEvents((codes, keepPhotos) => {
     for (const code of codes) {
         drainedAt.delete(code);
         storage.remove(leftKey(code));
+        storage.remove(leftAtKey(code));
         storage.remove(failedKey(code));
         storage.remove(keptKey(code));
         storage.remove(unreadableKey(code));

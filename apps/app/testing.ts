@@ -124,6 +124,9 @@ export async function stopWorker() {
 }
 
 export function eventsForFile() {
+    test.beforeAll(async () => {
+        await call("POST", "/v1/dev/limits/reset");
+    });
     test.beforeAll(() => startWorker());
     test.afterAll(async () => stopWorker());
     let host: Promise<string> | undefined;

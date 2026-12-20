@@ -70,6 +70,7 @@ export interface CameraAccess {
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;
+    openIn: "safari" | "chrome" | "other" | null;
 }
 
 export function useCameraAccess(): CameraAccess {
@@ -82,6 +83,7 @@ export function useCameraAccess(): CameraAccess {
         openSettings: () => {
             Linking.openSettings().catch(() => null);
         },
+        openIn: null,
     };
 }
 

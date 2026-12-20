@@ -57,6 +57,9 @@ Guests can remove their own photos once they can see them in the event.
 Check that your browser has permission to use the camera. On iPhone that's in Settings, under
 Safari, Camera. On Android it's in the browser's site settings. Then reload the page.
 
+If you opened the link from Instagram, Facebook, WhatsApp or another app, open it in Safari or
+Chrome instead. The camera doesn't work in those apps' own browsers.
+
 ### I ran out of shots
 
 The host sets the number of shots per guest. They can't be topped up by guests.

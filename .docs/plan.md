@@ -252,6 +252,17 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 - 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
 
+- 2026-12-20: in an app's own browser (Instagram, Facebook, Messenger, WhatsApp on Android,
+  TikTok, Snapchat and other web views), the join sheet doesn't ask for the camera. It says "Open
+  this page in Safari" on iPhone or "in Chrome" on Android, shows the link and a Copy link button,
+  and joining waits until the guest opens the link there. A guest who already joined in that
+  browser keeps it: the camera is tried, and only if it fails does the same line appear. A site
+  added to the iPhone Home Screen isn't taken for an app's browser. A browser that has no camera,
+  or can't start it, is no longer reported as having blocked it. F17.
+- 2026-12-20: a development-only route, `POST /v1/dev/limits/reset` (behind `DEV_ROUTES`),
+  clears the API's request limits, and each browser test file calls it first, so the suite's
+  joins from one address don't run into the per-address join limit. F55.
+
 Filled in as phases complete.
 
 - 2026-11-01, phase 1: MinIO no longer publishes Docker images (`minio/minio` pulls are denied), so
