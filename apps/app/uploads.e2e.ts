@@ -54,6 +54,24 @@ function storedPhotos(page: Page): Promise<number> {
     );
 }
 
+function clearStoredPhotos(page: Page): Promise<void> {
+    return page.evaluate(
+        () =>
+            new Promise<void>((resolve, reject) => {
+                const request = indexedDB.open("linger-uploads", 1);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    const transaction = request.result.transaction("photos", "readwrite");
+                    transaction.objectStore("photos").clear();
+                    transaction.oncomplete = () => {
+                        request.result.close();
+                        resolve();
+                    };
+                };
+            }),
+    );
+}
+
 async function holdReservations(context: BrowserContext, code: string): Promise<string> {
     const pattern = `${API}/v1/e/${code}/shots`;
     await context.route(pattern, (route: Route) =>
@@ -220,10 +238,11 @@ test("a photo the event refuses for good is kept until the guest downloads it", 
     const saved = await download;
     expect(saved.suggestedFilename()).toMatch(/\.jpg$/);
     expect((await saved.path()).length).toBeGreaterThan(0);
-    await expect(
-        page.getByText("1 photo couldn't be added to the event, so it was downloaded."),
-    ).toBeVisible();
+    const kept = page.getByText("1 photo couldn't be added to the event, so it was downloaded.");
+    await expect(kept).toBeVisible();
     await expect.poll(() => storedPhotos(page)).toBe(0);
+    await kept.click();
+    await expect(kept).toBeHidden();
     expect(await arrived(event)).toBe(0);
     await context.close();
 });
@@ -264,26 +283,130 @@ test("a queued photo whose file is gone is dropped and reported", async ({ brows
     const held = await holdReservations(context, event.code);
     await shoot(page, 1);
     await expect.poll(() => storedPhotos(page)).toBe(1);
-    await page.evaluate(
-        () =>
-            new Promise<void>((resolve, reject) => {
-                const request = indexedDB.open("linger-uploads", 1);
-                request.onerror = () => reject(request.error);
-                request.onsuccess = () => {
-                    const transaction = request.result.transaction("photos", "readwrite");
-                    transaction.objectStore("photos").clear();
-                    transaction.oncomplete = () => {
-                        request.result.close();
-                        resolve();
-                    };
-                };
-            }),
-    );
+    await clearStoredPhotos(page);
 
     await page.goto(`/e/${event.code}`);
     await context.unroute(held);
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(page.getByText("1 photo couldn't be read.")).toBeVisible();
+    expect(await arrived(event)).toBe(0);
+    await context.close();
+});
+
+test("photos waiting without signal are counted, then all in for 3 seconds", async ({
+    browser,
+}) => {
+    const event = await liveEvent("Lantern walk", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Fay");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 2);
+    await expect.poll(() => storedPhotos(page)).toBe(2);
+    await page.goto(`/e/${event.code}`);
+    await expect(page.getByText("2 photos waiting to upload")).toBeVisible();
+    await expect(page.getByText(/when you have signal/)).toHaveCount(0);
+
+    await context.unroute(held);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    const allIn = page.getByText("All 2 of your photos are in.");
+    await expect(allIn).toBeVisible({ timeout: 20_000 });
+    const shown = Date.now();
+    await expect(allIn).toBeHidden({ timeout: 6_000 });
+    expect(Date.now() - shown).toBeGreaterThan(2_000);
+    expect(await arrived(event)).toBe(2);
+    await context.close();
+});
+
+test("a reconnect whose first try fails still sends within seconds", async ({ browser }) => {
+    const event = await liveEvent("Harbour lights", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Gus");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() => {
+                    const queue = JSON.parse(localStorage.getItem("linger\\uploads") ?? "[]") as {
+                        nextAt: number;
+                    }[];
+                    return (queue[0]?.nextAt ?? 0) - Date.now();
+                }),
+            { timeout: 30_000 },
+        )
+        .toBeGreaterThan(12_000);
+    await context.unroute(held);
+    let settling = 1;
+    await context.route(`${API}/v1/e/${event.code}/shots`, (route) => {
+        if (route.request().method() !== "POST" || settling === 0) return route.continue();
+        settling -= 1;
+        return route.abort("internetdisconnected");
+    });
+
+    const back = Date.now();
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect.poll(() => arrived(event), { timeout: 10_000 }).toBe(1);
+    expect(settling).toBe(0);
+    expect(Date.now() - back).toBeLessThan(10_000);
+    await context.close();
+});
+
+test("a guest removed while a photo waits is told it wasn't added", async ({ browser }) => {
+    const event = await liveEvent("Night market", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Hana");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect.poll(() => storedPhotos(page)).toBe(1);
+    const device = await page.evaluate(() => localStorage.getItem("linger\\device") ?? "");
+    const me = await call("GET", `/v1/e/${event.code}/me`, { device });
+    const guestId = (me.guest as { id: string }).id;
+    await call("DELETE", `/v1/events/${event.id}/guests/${guestId}`, { token: event.token });
+
+    await page.goto(`/e/${event.code}`);
+    await context.unroute(held);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page).toHaveURL(new RegExp(`/j/${event.code}$`));
+    await expect(
+        page.getByText("1 photo couldn't be added to the event. Download it to keep it."),
+    ).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Join as Hana" }).click();
+    await expect(page.getByText("The host removed you from this event.")).toBeVisible();
+    expect(await arrived(event)).toBe(0);
+    await context.close();
+});
+
+test("a removed guest whose waiting photo can't be read is told on the invite", async ({
+    browser,
+}) => {
+    const event = await liveEvent("Rooftop", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Ivo");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect.poll(() => storedPhotos(page)).toBe(1);
+    await clearStoredPhotos(page);
+    const device = await page.evaluate(() => localStorage.getItem("linger\\device") ?? "");
+    const me = await call("GET", `/v1/e/${event.code}/me`, { device });
+    const guestId = (me.guest as { id: string }).id;
+    await call("DELETE", `/v1/events/${event.id}/guests/${guestId}`, { token: event.token });
+
+    await page.goto(`/e/${event.code}`);
+    await context.unroute(held);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page).toHaveURL(new RegExp(`/j/${event.code}$`));
+    const line = page.getByText("1 photo couldn't be read.");
+    await expect(line).toBeVisible();
+    await line.click();
+    await expect(line).toBeHidden();
     expect(await arrived(event)).toBe(0);
     await context.close();
 });

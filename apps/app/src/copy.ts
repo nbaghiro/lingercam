@@ -391,7 +391,6 @@ const en = {
 
     "uploads.pending":
         "{count, plural, one {# photo waiting to upload} other {# photos waiting to upload}}",
-    "uploads.retrying": "Photos will upload when you have signal again.",
     "uploads.failed":
         "{count, plural, one {# photo couldn't be sent} other {# photos couldn't be sent}} because the camera had closed or your shots had run out.",
     "uploads.kept":
@@ -572,6 +571,7 @@ const PROBLEMS: Record<string, MessageKey> = {
     "not-found": "problem.not-found",
     gone: "problem.gone",
     "not-joined": "problem.not-joined",
+    removed: "problem.removed",
     "event-full": "problem.event-full",
     "not-open": "problem.not-open",
     "no-shots-left": "problem.no-shots-left",

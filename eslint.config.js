@@ -73,6 +73,7 @@ export default tseslint.config(
             "**/android/**",
             "**/expo-env.d.ts",
             "**/drizzle/**",
+            ".scratchpad/**",
         ],
     },
     {
@@ -170,6 +171,7 @@ export default tseslint.config(
                 API_URL: "readonly",
                 EMAIL: "readonly",
                 SECONDS: "readonly",
+                NAME: "readonly",
             },
         },
     },

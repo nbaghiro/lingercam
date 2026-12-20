@@ -93,9 +93,7 @@ test("the reveal lands on the moment within seconds, with the server's three car
     await ben.page.goto(`/e/${code}`);
     await expect(ben.page.getByText("Left", { exact: true })).toBeVisible();
     await cara.page.goto(`/e/${code}`);
-    await expect(
-        cara.page.getByText(/photos? waiting to upload|upload when you have signal/),
-    ).toBeVisible();
+    await expect(cara.page.getByText(/photos? waiting to upload/)).toBeVisible();
 
     await expect(ana.page.getByText("It's all here.")).toBeVisible({ timeout: 45_000 });
     expect(Date.now() - revealsAt).toBeLessThan(5_000);

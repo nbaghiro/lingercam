@@ -25,6 +25,7 @@ import {
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
 import { LookImage } from "@/look";
+import { reportError } from "@/monitoring";
 import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
 
 const MAX_EDGE = 2048;
@@ -32,6 +33,12 @@ const THUMB_EDGE = 192;
 const MAX_PINCH_ZOOM = 8;
 
 const effect = Skia.RuntimeEffect.Make(FILM_SHADER);
+
+function cameraError(error: Error): void {
+    // CameraX cancels a request, such as the first zoom, sent before the camera is running.
+    if (error.message.includes("Camera is not active")) return;
+    reportError(error);
+}
 const paint = Skia.Paint();
 
 export function CameraScreen() {
@@ -243,6 +250,10 @@ function useNativeLens(look: LookId, active: boolean): Lens {
                             outputs={[photos]}
                             zoom={zoom}
                             onFrame={onFrame}
+                            // Android's default, its private format, isn't offered by every
+                            // camera for frame analysis; YUV is the one CameraX guarantees.
+                            pixelFormat="yuv"
+                            onError={cameraError}
                             enablePreviewSizedOutputBuffers
                         />
                     </View>

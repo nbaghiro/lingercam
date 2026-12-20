@@ -70,6 +70,18 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
     });
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
+} else if (STEP === "remove") {
+    var people = send("GET", "/v1/e/" + output.code + "/people").people;
+    var guest = people.find(function (p) {
+        return !p.host && p.name === NAME;
+    });
+    if (!guest) {
+        var names = people.map(function (p) {
+            return p.name;
+        });
+        throw new Error("No guest called " + NAME + " in " + output.code + ": " + names.join(", "));
+    }
+    send("DELETE", "/v1/events/" + output.id + "/guests/" + guest.id);
 } else if (STEP === "end") {
     send("POST", "/v1/events/" + output.id + "/end");
 } else if (STEP === "arrived") {

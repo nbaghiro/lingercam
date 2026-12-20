@@ -582,8 +582,8 @@ People ›), the camera button with QR and download, then the developing grid.
   never reads "0m To reveal"; it reads "Now" until the gallery arrives.
 - **[yes]** A line under the actions for the guest: "Your roll: 7 taken, 17 left", from the gallery
   page's `mine`.
-- **[yes]** Upload lines ("2 photos waiting to upload", "Photos will upload when you have signal
-  again.") sit in a fixed slot so the grid doesn't jump.
+- **[yes]** Upload lines ("2 photos waiting to upload", then "All 2 of your photos are in." for 3
+  seconds) sit in a fixed slot so the grid doesn't jump.
 - **[yes]** After the camera closes, the camera button becomes a labelled status, "Reveals tomorrow
   at 10:00".
 - **[yes]** The download button is hidden until there are photos.

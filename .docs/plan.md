@@ -671,3 +671,9 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-16: the review login allows 20 wrong codes a day for its address. It may ask for codes
   without limit, and each new code reset its five tries, so the fixed code could be worked through
   from enough addresses. F31 in `launch-review.md`.
+- 2026-12-20: a late photo counts only if it was taken no earlier than a minute before its guest
+  joined (F10). It is refused with the existing 409 `not-shooting`; the minute covers the app's
+  clock, which follows the server's whole-second Date header. While photos wait, the event screen
+  always shows the count ("2 photos waiting to upload"): the separate "Photos will upload when you
+  have signal again." line repeated the offline line and is gone. When the connection comes back,
+  the upload backoff starts over from 2 seconds instead of waiting out up to a minute (F48).

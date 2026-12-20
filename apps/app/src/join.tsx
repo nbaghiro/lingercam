@@ -522,6 +522,7 @@ function Invite({
             {rulesLine ? <Line>{rulesLine}</Line> : null}
             {restoring ? <Line>{t("join.restoring")}</Line> : null}
             {problemLine ? <Notice>{problemLine}</Notice> : null}
+            {member ? null : <RecoverPhotos code={event.code} />}
             {action}
             {below}
             {joining ? <LegalLine sentence={t("join.legal")} /> : null}
