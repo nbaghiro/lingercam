@@ -35,6 +35,15 @@ describe("server", () => {
         expect((await outage(3600)).status).toBe(400);
     });
 
+    test("a development reset clears the request limits", async () => {
+        const device = crypto.randomUUID();
+        const miss = () => call("GET", "/v1/e/ZZZZZZ", { device });
+        for (let i = 0; i < 20; i++) expect((await miss()).status).toBe(404);
+        expect((await miss()).status).toBe(429);
+        expect((await call("POST", "/v1/dev/limits/reset")).status).toBe(204);
+        expect((await miss()).status).toBe(404);
+    });
+
     test("unknown routes answer in the error shape", async () => {
         const res = await call("GET", "/v1/nothing-here");
         expect(res.status).toBe(404);
