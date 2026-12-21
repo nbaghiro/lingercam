@@ -1,0 +1,60 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: acceptCovers }
+  - runScript:
+      file: event.js
+      env: { STEP: cleanupHost }
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your events"
+    timeout: 20000
+- runScript:
+    file: event.js
+    env: { STEP: refuseCovers }
+
+- tapOn: "New event"
+- tapOn: "Party"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "What's it.called\\?"
+    timeout: 10000
+- waitForAnimationToEnd
+- evalScript: ${output.title = "Cover Check " + Date.now()}
+- inputText: ${output.title}
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Choose a cover photo"
+    centerElement: true
+- tapOn: "Choose a cover photo"
+- runFlow:
+    file: pick-photo.yaml
+    env: { INDEX: "0" }
+- extendedWaitUntil:
+    visible: "The cover couldn't be uploaded. Try another photo."
+    timeout: 30000
+- assertVisible: "Choose a cover photo"
+- assertNotVisible: "Remove photo"
+
+- runScript:
+    file: event.js
+    env: { STEP: acceptCovers }
+- tapOn: "Choose a cover photo"
+- runFlow:
+    file: pick-photo.yaml
+    env: { INDEX: "1" }
+- extendedWaitUntil:
+    visible: "Remove photo"
+    timeout: 15000
+- assertNotVisible: "The cover couldn't be uploaded. Try another photo."
+- runScript:
+    file: event.js
+    env: { STEP: coverSaved }
+- assertVisible: "Change cover photo"

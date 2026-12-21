@@ -16,6 +16,7 @@ import {
     body,
     devRoutes,
     errorDetail,
+    forgetLimits,
     isProduction,
     launchGaps,
     log,
@@ -63,6 +64,11 @@ export function createApp(): Hono {
             for (const [id, until] of outages) if (until <= now) outages.delete(id);
             if (seconds === 0) outages.delete(run);
             else outages.set(run, now + seconds * 1000);
+            return c.body(null, 204);
+        });
+        // Browser test files each start with fresh limits, as each would on its own server.
+        app.post("/v1/dev/limits/reset", (c) => {
+            forgetLimits();
             return c.body(null, 204);
         });
         app.use("/v1/*", async (c, next) => {
