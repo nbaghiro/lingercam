@@ -468,12 +468,15 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       email, and a joined guest can't change their name on the join sheet, so `support events`
       finds an event by name with its host's address and `support rename-guest` corrects a name;
       the commands' output is JSON only. API tests.
-- [ ] **F38.** The Android camera shows a blank viewfinder. Found 2026-12-17 on the emulator. Two
-      causes fixed 2026-12-17: the build's minimum was API 24, which leaves VisionCamera's
-      HardwareBuffer path out (now API 26, D6), and the camera handle kept the screen re-rendering
-      without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
-      frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
-      needs a frame format it can fall back to.
+- [x] **F38.** 2026-12-19, Android emulator. The Android camera shows a blank viewfinder. Found
+      2026-12-17 on the emulator. Two causes fixed 2026-12-17: the build's minimum was API 24,
+      which leaves VisionCamera's HardwareBuffer path out (now API 26, D6), and the camera handle
+      kept the screen re-rendering without end (now a ref). Still blank on the emulator, whose
+      camera can't give the PRIVATE frame format at 1280x720. 2026-12-19: asking for YUV frames
+      gave a picture, but black frames and native crashes in Skia's and Worklets' threads within a
+      minute, so Android now shows VisionCamera's own preview without the live look, and the look
+      is applied to each photo as before (D11). The viewfinder showed the camera, the screen stayed
+      awake for five minutes and nothing crashed. A phone check is part of F77.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -504,6 +507,56 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       ESLint linted that ignored folder. Found and done 2026-12-18 in the create-event review:
       `eslint.config.js` ignores `.scratchpad/`.
 
+### The camera
+
+- [x] **F76.** 2026-12-19, iOS simulator, Android emulator, Maestro, Playwright and API tests. The
+      camera taken through QA on both. Found and fixed: Friday office drinks (FFCE7D) was seeded to
+      reveal at its end, so it never showed the closed line (now the next morning, API test); the
+      camera hardware kept running behind the before-start, closed and empty-roll covers (stops
+      now; web test); Android offered Flip with no camera on the other side, and a zoom sent
+      before the camera started showed a red development error over the shutter; the zoom pill
+      moved when the flash label changed; a camera that failed to start said nothing (now "The
+      camera didn't start" with Try again, reported to Sentry); and the development seed's
+      leave-the-guest route failed for a device that had joined on its own (API test). Built:
+      LingerCam's own shutter sound (Q11), a native module that plays it as a system sound, so
+      the silent switch mutes it on iPhone, and on Android only with the ringer on (else the
+      system click, heard only where a region requires one); and the front screen flash hands
+      Android's brightness back to the system. New `camera.yaml` (a five-shot roll, the flash
+      remembered across a relaunch, before the start, and closing while open) passed twice in a
+      row on both. After the code review's fixes every step and both flows passed again on both,
+      the Android retake after a cold restart of the emulator, which had run out of memory.
+      2026-12-21, the ticket's code review: LingerCam's sound now plays only on iOS 18 and later,
+      because before that the camera's own click can't be turned off and both played (the system
+      click stands in there); Android no longer plays a fallback system click, which the camera
+      already plays where a region requires one; the camera stays off behind "This event couldn't
+      be loaded" (web test); and Flip clears a failed start. `pnpm check` and the web camera
+      tests passed; F79 and F80 added.
+- [ ] **F77.** The camera on a physical iPhone and an Android phone, which the simulators can't
+      show: the live film look, flash and the front screen flash at full brightness in a dark
+      room, pinch and tap to focus, 0.5x, the haptics, the shutter sound with the silent switch
+      off and on, and the screen staying awake. On Android also the plain preview (D11) and the
+      sound with the ringer off. Then a `pnpm device:prod` Release build joining RVW4PP.
+- [ ] **F78.** In regions that require a shutter sound (Japan, Korea) iOS plays its own click even
+      when an app turns it off, so guests there hear it and LingerCam's sound together. iOS gives
+      no way to tell. Found 2026-12-19 in review. Decide whether to keep both or play only the
+      system sound there, by the device's region. 2026-12-21: Android does the same with the
+      ringer on, since the camera plays the system click there whatever the app asks.
+- [x] **F79.** "The camera didn't start" covers only a camera that can't be set up. One that fails
+      after that (Android's critical camera errors, such as a camera disabled by a work profile,
+      or an iOS session error) shows a blank viewfinder with nothing to tap, and isn't reported,
+      because a zoom sent before the camera runs fails through the same callback and is let go.
+      Found 2026-12-21 in the camera's code review. Reproduce on phones in F77, then tell the two
+      apart.
+      2026-12-21. Active session failures now show Try again even after setup. Only the
+      known inactive zoom cancellation is ignored. Verify hardware interruptions on phones.
+- [x] **F80.** The web test "offline with nothing cached: Try again loads the camera" clears all
+      of the browser's storage, the guest's device included, so the camera sends it to the join
+      sheet and the test checks the join sheet's copy, never the camera's. Found 2026-12-21 in the
+      camera's code review. Clear only the cached event, as the new "an event that couldn't load
+      leaves the camera off behind its cover" test does.
+      2026-12-21. The combined test keeps the device, checks the route and camera state,
+      retries without swallowing failures and waits for a live track.
+
 ## Decisions for Naib
 
 - [ ] **D1.** Built as proposed, waiting for Naib to confirm. **The review account:** confirm a fixed review login is acceptable, and which events it shows.
@@ -532,6 +585,10 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       its values when the host changes the occasion.
 - [ ] **D6.** Built as proposed 2026-12-17, waiting for Naib to confirm. **Android 8 (API 26) as
       the minimum,** which the camera needs (F38). It leaves out Android 7 phones.
+- [ ] **D11.** Built as proposed 2026-12-19, waiting for Naib to confirm. **Android's viewfinder
+      without the live film look.** Drawing each frame through Skia gave black frames and crashes
+      on the emulator (F38), so Android shows the camera's own preview and the look is applied to
+      the photo. iPhone keeps the live look. Revisit once it can be tried on Android phones.
 - [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
       **Answering privacy requests within 30 days,** checked by writing to the address on file.
 
@@ -593,6 +650,12 @@ unchecked.
 
 - 2026-12-16: events list QA on both simulators. F34 done; F33 and F35 added. A development-only
   outage route (`POST /v1/dev/outage`) isolates network failures to one Maestro run.
+- 2026-12-19: the camera taken through QA on the iOS simulator and the Android emulator, fixed and
+  reviewed. F38 and F76 done; F35 moved on; F77, F78 and D11 added.
+- 2026-12-21: code review of the camera. The doubled shutter sound before iOS 18 and on Android,
+  the camera left on behind the couldn't-load cover, `guest.yaml`'s name step and Flip after a
+  failed start fixed; F78 widened; F79 and F80 added.
+- 2026-12-21. LCM-9 handles runtime camera failures and tests recovery on the camera screen.
 - 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
   icon fixed, the Android flow run still to do.
 

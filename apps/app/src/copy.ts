@@ -273,6 +273,7 @@ const en = {
     "camera.out": "That's your roll",
     "camera.outBody": "You've used every shot. The photos appear {when}.",
     "camera.flip": "Switch camera",
+    "camera.didntStart": "The camera didn't start. Please try again.",
     "camera.shutter": "Take photo",
     "camera.zoom": "Zoom {level}",
     "camera.webDenied":

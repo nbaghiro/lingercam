@@ -181,12 +181,12 @@ export default tseslint.config(
         rules: { "workspace/boundary": "error" },
     },
     {
-        // React Native bundles images and fonts through require().
+        // React Native bundles images, fonts and sounds through require().
         files: ["apps/app/**"],
         rules: {
             "@typescript-eslint/no-require-imports": [
                 "error",
-                { allow: ["\\.(png|jpe?g|otf|ttf|woff2)$"] },
+                { allow: ["\\.(png|jpe?g|otf|ttf|woff2|wav)$"] },
             ],
         },
     },

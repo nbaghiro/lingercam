@@ -4,6 +4,7 @@ flows:
   - host.yaml
   - create-included.yaml
   - guest.yaml
+  - camera.yaml
   - uploads.yaml
   - gallery.yaml
   - events-offline.yaml
@@ -20,6 +21,7 @@ executionOrder:
     - host
     - create-included
     - guest
+    - camera
     - uploads
     - gallery
     - events-offline

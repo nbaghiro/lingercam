@@ -57,7 +57,7 @@ Open any of them with `linger://e/<code>`, or as someone new with `linger://j/<c
 | SPPR6C | Supper club | Free and full, 10 of 10, while the camera is open |
 | BRNCH5 | Sunday brunch | Right away: photos show while shooting |
 | TRVA7M | Market morning | Right away, after it ended ("That's the night") |
-| FFCE7D | Friday office drinks | Closes 9 minutes after the seed runs |
+| FFCE7D | Friday office drinks | Closes 9 minutes after the seed runs; photos the next morning |
 | RTRT5W | Team retreat | Unlimited shots, Only me, a reveal at a picked time |
 | DRNKS4 | Ines's leaving drinks | The guest has used all 10 shots |
 | BKCB27 | Book club | Revealed, one reported photo and one hidden by three reports |
