@@ -91,6 +91,34 @@ function problem(route: Route, status: number, code: string): Promise<void> {
     });
 }
 
+if (process.env.E2E_EXPORT) {
+    test("offline camera reload preserves five shots and uploads them once on reconnect", async ({
+        browser,
+    }) => {
+        const event = await liveEvent("Lake day", 10);
+        const context = await browser.newContext({ permissions: ["camera"] });
+        const page = await context.newPage();
+        await openCamera(page, event.code, "June");
+        await expect
+            .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+            .toBe(true);
+        await context.setOffline(true);
+        await shoot(page, 5);
+        await expect(page.getByLabel("5 shots left", { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(page.getByLabel("5 shots left", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+        expect(await storedPhotos(page)).toBe(5);
+        await context.setOffline(false);
+        await expect.poll(() => arrived(event), { timeout: 60_000 }).toBe(5);
+        await expect.poll(() => storedPhotos(page)).toBe(0);
+        await expect(
+            page.getByRole("button", { name: "Most recent photo. See the event" }),
+        ).toBeVisible();
+        await context.close();
+    });
+}
+
 test("thirty photos taken without signal survive a reload and all upload", async ({ browser }) => {
     const event = await liveEvent("Long table dinner", 30);
     const context = await browser.newContext();
@@ -509,31 +537,3 @@ test("a queued photo whose file is gone is dropped and reported", async ({ brows
     expect(await arrived(event)).toBe(0);
     await context.close();
 });
-
-if (process.env.E2E_EXPORT) {
-    test("offline camera reload preserves five shots and uploads them once on reconnect", async ({
-        browser,
-    }) => {
-        const event = await liveEvent("Lake day", 10);
-        const context = await browser.newContext({ permissions: ["camera"] });
-        const page = await context.newPage();
-        await openCamera(page, event.code, "June");
-        await expect
-            .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
-            .toBe(true);
-        await context.setOffline(true);
-        await shoot(page, 5);
-        await expect(page.getByLabel("5 shots left", { exact: true })).toBeVisible();
-        await page.reload();
-        await expect(page.getByLabel("5 shots left", { exact: true })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
-        expect(await storedPhotos(page)).toBe(5);
-        await context.setOffline(false);
-        await expect.poll(() => arrived(event), { timeout: 60_000 }).toBe(5);
-        await expect.poll(() => storedPhotos(page)).toBe(0);
-        await expect(
-            page.getByRole("button", { name: "Most recent photo. See the event" }),
-        ).toBeVisible();
-        await context.close();
-    });
-}

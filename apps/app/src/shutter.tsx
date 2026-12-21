@@ -262,6 +262,13 @@ function after(ms: number, run: () => void): void {
     setTimeout(run, ms);
 }
 
+export function needsCamera(event: CameraEvent): boolean {
+    if (!event.summary && event.error) return false;
+    if (isGone(event.summary, event.error)) return false;
+    if (event.summary && shootingPhase(event.summary, event.now) !== "open") return false;
+    return event.shots.left !== 0;
+}
+
 export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens }) {
     const router = useRouter();
     const insets = useSafeAreaInsets();

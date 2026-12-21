@@ -1,4 +1,3 @@
-import type { LookId } from "@linger/core/film";
 import { Asset } from "expo-asset";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
@@ -7,9 +6,16 @@ import { joinLink } from "@/api";
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
 import { copyLink } from "@/invite";
-import { LookImage, LookVignette, lookFilter } from "@/look.web";
-import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
 import { showToast } from "@/ui";
+import { LookImage, LookVignette, lookFilter } from "@/look.web";
+import {
+    CameraFrame,
+    needsCamera,
+    useCameraEvent,
+    type Capture,
+    type FlashMode,
+    type Lens,
+} from "@/shutter";
 
 const MAX_EDGE = 1600;
 const THUMB_EDGE = 192;
@@ -28,7 +34,7 @@ export function CameraScreen() {
         }
     }, []);
     const event = useCameraEvent();
-    const lens = useWebLens(event.look, event.code);
+    const lens = useWebLens(event);
     return <CameraFrame event={event} lens={lens} />;
 }
 
@@ -263,7 +269,9 @@ function usePageVisible(): boolean {
     return visible;
 }
 
-function useWebLens(look: LookId, code: string): Lens {
+function useWebLens(event: ReturnType<typeof useCameraEvent>): Lens {
+    const { look } = event;
+    const active = needsCamera(event);
     const video = useRef<HTMLVideoElement | null>(null);
     const visible = usePageVisible();
     const [facing, setFacing] = useState<"environment" | "user">("environment");
@@ -276,11 +284,15 @@ function useWebLens(look: LookId, code: string): Lens {
 
     useEffect(() => {
         let live = true;
-        let opened: MediaStream | null = null;
-        if (!visible || !("mediaDevices" in navigator)) return;
         const ended = () => {
             if (live) setStatus("busy");
         };
+        let opened: MediaStream | null = null;
+        if (!active) {
+            const unused = takeHanded();
+            if (unused) stopStream(unused);
+        }
+        if (!visible || !active || !("mediaDevices" in navigator)) return;
         const use = (s: MediaStream) => {
             opened = s;
             if (!live) {
@@ -310,7 +322,7 @@ function useWebLens(look: LookId, code: string): Lens {
             }
             setStream(null);
         };
-    }, [facing, attempt, visible]);
+    }, [facing, attempt, visible, active]);
 
     useEffect(() => {
         const element = video.current;
@@ -394,8 +406,8 @@ function useWebLens(look: LookId, code: string): Lens {
             OPEN_IN !== null && status !== "starting" && status !== "live"
                 ? {
                       message: t("camera.inAppBody", { browser: OPEN_IN }),
-                      link: joinLink(code),
-                      action: { label: t("camera.copyLink"), run: () => copyJoinLink(code) },
+                      link: joinLink(event.code),
+                      action: { label: t("camera.copyLink"), run: () => copyJoinLink(event.code) },
                   }
                 : status === "denied"
                   ? {
