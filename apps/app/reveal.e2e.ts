@@ -50,7 +50,7 @@ test("the reveal lands on the moment within seconds, with the server's three car
     const event = await makeEvent({
         title: "Rooftop farewell",
         revealMode: "at-end",
-        endsIn: 3_600_000,
+        endsIn: 70_000,
         shots: SHOTS,
         look: "natural@1",
     });
@@ -75,11 +75,8 @@ test("the reveal lands on the moment within seconds, with the server's three car
     await cara.page.route("**/v1/e/*/shots", (route) => route.abort("internetdisconnected"));
     await shoot(cara.page, code, 2);
 
-    const revealsAt = Date.now() + 20_000;
-    await call("PATCH", `/v1/events/${event.id}`, {
-        token,
-        body: { endsAt: new Date(revealsAt).toISOString() },
-    });
+    const current = await call("GET", `/v1/events/${event.id}`, { token });
+    const revealsAt = Date.parse((current.event as { revealsAt: string }).revealsAt);
     await ana.page.reload();
 
     let release: () => void = () => undefined;
@@ -97,7 +94,7 @@ test("the reveal lands on the moment within seconds, with the server's three car
         cara.page.getByText(/photos? waiting to upload|upload when you have signal/),
     ).toBeVisible();
 
-    await expect(ana.page.getByText("It's all here.")).toBeVisible({ timeout: 45_000 });
+    await expect(ana.page.getByText("It's all here.")).toBeVisible({ timeout: 85_000 });
     expect(Date.now() - revealsAt).toBeLessThan(5_000);
     await expect(ana.page.getByText("5 moments, 2 photographers.")).toBeVisible();
     await expect(ana.page.getByText("3 of these are yours.")).toBeVisible();

@@ -470,6 +470,7 @@ const en = {
     "problem.bad-cursor": "This event couldn't be loaded.",
     "problem.wrong-state": "The event has changed. Pull to refresh and try again.",
     "problem.locked": "That can't be changed at this stage of the event.",
+    "problem.too-soon": "Pick a later end time, or end the event now.",
     "problem.already-over": "The end time has passed. Pick a new end time.",
     "problem.already-covered": "This event already has that.",
     "problem.joins-closed": "No one new can join now, so there's no need for more room.",
@@ -598,6 +599,7 @@ const PROBLEMS: Record<string, MessageKey> = {
     "wrong-state": "problem.wrong-state",
     locked: "problem.locked",
     "already-over": "problem.already-over",
+    "too-soon": "problem.too-soon",
     "already-covered": "problem.already-covered",
     "joins-closed": "problem.joins-closed",
     "needs-unlimited": "problem.needs-unlimited",
@@ -716,8 +718,7 @@ export function zoneName(timeZone: string): string {
     return (timeZone.split("/").pop() ?? timeZone).replace(/_/g, " ");
 }
 
-export function formatWhen(now: Date, at: Date): string {
-    const timeZone = deviceZone();
+export function formatWhen(now: Date, at: Date, timeZone = deviceZone()): string {
     const when = revealCountdown(now, at, timeZone);
     let phrase: string;
     switch (when.kind) {

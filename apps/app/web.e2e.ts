@@ -98,12 +98,7 @@ test("guests join, shoot, and see each other's photos only after the reveal", as
         expect(sources.filter((src) => src.includes("/shots/"))).toEqual([]);
     }
 
-    await call("PATCH", `/v1/events/${event.id}`, {
-        token,
-        body: {
-            endsAt: new Date(Date.now() + 4_000).toISOString(),
-        },
-    });
+    await call("POST", `/v1/events/${event.id}/end`, { token });
     await until(
         () => call("GET", `/v1/events/${event.id}`, { token }),
         (r) => (r.event as { state: string }).state === "revealed",

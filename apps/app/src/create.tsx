@@ -64,7 +64,7 @@ import {
 import { HostAppNote } from "@/home";
 import { Invite } from "@/invite";
 import { LookImage } from "@/look";
-import { fromPicker, pickOnAndroid, toPicker } from "@/picker";
+import { pickOnAndroid } from "@/picker";
 import {
     claimPending,
     PaymentsUnavailable,
@@ -712,17 +712,17 @@ function usePicker(zone: string) {
             return;
         }
         const common = {
-            ...(minimum ? { minimumDate: toPicker(minimum, zone) } : {}),
+            ...(minimum ? { minimumDate: minimum } : {}),
             is24Hour: uses24HourClock(),
         };
-        const local = toPicker(value, zone);
         if (which === "start") {
             DateTimePickerAndroid.open({
                 ...common,
-                value: local,
+                value,
+                timeZoneName: zone,
                 mode: "time",
                 minuteInterval: 5,
-                onValueChange: (_, time) => onPick(fromPicker(time, zone)),
+                onValueChange: (_, time) => onPick(time),
             });
             return;
         }
@@ -732,9 +732,10 @@ function usePicker(zone: string) {
         }
         DateTimePickerAndroid.open({
             ...common,
-            value: local,
+            value,
+            timeZoneName: zone,
             mode: "date",
-            onValueChange: (_, day) => onPick(fromPicker(day, zone)),
+            onValueChange: (_, day) => onPick(day),
         });
     };
 
@@ -915,6 +916,7 @@ function NameStep({ draft, onChange, coverState, onCover }: NameStepProps) {
             {coverState === "failed" ? <Notice>{t("create.name.coverFailed")}</Notice> : null}
 
             <DateSheet
+                zone={zone}
                 visible={picker.picking !== null && picker.picking !== "reveal"}
                 mode={
                     picker.picking === "day"
@@ -923,14 +925,13 @@ function NameStep({ draft, onChange, coverState, onCover }: NameStepProps) {
                           ? "time"
                           : "datetime"
                 }
-                value={toPicker(picker.picking === "end" ? draft.endsAt : draft.startsAt, zone)}
+                value={picker.picking === "end" ? draft.endsAt : draft.startsAt}
                 {...(picker.picking === "day"
-                    ? { minimumDate: toPicker(now, zone) }
+                    ? { minimumDate: now }
                     : picker.picking === "end"
-                      ? { minimumDate: toPicker(minimumEnd, zone) }
+                      ? { minimumDate: minimumEnd }
                       : {})}
-                onChange={(local) => {
-                    const at = fromPicker(local, zone);
+                onChange={(at) => {
                     if (picker.picking === "day") setDay(at);
                     else if (picker.picking === "start") setStartTime(at);
                     else onChange({ endsAt: at });
@@ -948,6 +949,7 @@ function NameStep({ draft, onChange, coverState, onCover }: NameStepProps) {
 }
 
 interface DateSheetProps {
+    zone: string;
     visible: boolean;
     mode: "date" | "time" | "datetime";
     value: Date;
@@ -956,11 +958,12 @@ interface DateSheetProps {
     onClose: () => void;
 }
 
-function DateSheet({ visible, mode, value, minimumDate, onChange, onClose }: DateSheetProps) {
+function DateSheet({ zone, visible, mode, value, minimumDate, onChange, onClose }: DateSheetProps) {
     return (
         <Sheet visible={visible} onClose={onClose}>
             <View style={{ alignItems: "center" }}>
                 <DateTimePicker
+                    timeZoneName={zone}
                     value={value}
                     mode={mode}
                     display={mode === "date" ? "inline" : "spinner"}
@@ -1169,13 +1172,12 @@ function RulesStep({ draft, onChange, event, prices }: StepProps & PricedProps) 
                 </Text>
             ) : null}
             <DateSheet
+                zone={zone}
                 visible={picker.picking === "reveal"}
                 mode="datetime"
-                value={toPicker(revealValue, zone)}
-                minimumDate={toPicker(draft.endsAt, zone)}
-                onChange={(local) =>
-                    onChange({ revealMode: "custom", revealAt: fromPicker(local, zone) })
-                }
+                value={revealValue}
+                minimumDate={draft.endsAt}
+                onChange={(at) => onChange({ revealMode: "custom", revealAt: at })}
                 onClose={picker.close}
             />
         </>

@@ -85,6 +85,12 @@ describe("creating and editing", () => {
         });
         expect(past.status).toBe(409);
         expect(past.body.code).toBe("already-over");
+        const tooSoon = await call("PATCH", `/v1/events/${event.id}`, {
+            token,
+            json: { endsAt: new Date(Date.now() + 60_000).toISOString() },
+        });
+        expect(tooSoon.status).toBe(409);
+        expect(tooSoon.body.code).toBe("too-soon");
         const soon = new Date(Date.now() + 30 * 60_000).toISOString();
         const earlier = await call("PATCH", `/v1/events/${event.id}`, {
             token,

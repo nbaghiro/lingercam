@@ -27,6 +27,7 @@ import {
     asApiError,
     invalidateHostEvents,
     joinLink,
+    serverNow,
     useHostEvent,
     useSession,
     type EventSummary,
@@ -36,13 +37,13 @@ import {
     formatPrice,
     problem,
     revealModeLabel,
-    revealWhen,
+    formatWhen,
     t,
     visibilityLabel,
 } from "@/copy";
 import { refreshGallery } from "@/gallery";
 import { InviteCard, PrintQr, canPrint, copyLink, factsOfSummary, useTableCards } from "@/invite";
-import { fromPicker, pickOnAndroid, toPicker } from "@/picker";
+import { pickOnAndroid } from "@/picker";
 import { sendCover } from "@/cover";
 import { purchase } from "@/purchase";
 import {
@@ -249,7 +250,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     const [saved, showSaved] = useBriefly();
     const [copied, showCopied] = useBriefly();
     const [name, setName] = useState("");
-    const [ends, setEnds] = useState(new Date());
+    const [ends, setEnds] = useState(serverNow());
     const [endsFloor, setEndsFloor] = useState(0);
     const [customAt, setCustomAt] = useState<Date | null>(null);
     const cards = useTableCards(factsOfSummary(summary));
@@ -332,9 +333,13 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
 
     const endNow = () => {
         if (!event) return;
-        const now = new Date();
+        const now = serverNow();
         const at = revealTime({ ...event.settings, endsAt: now.toISOString() });
-        const when = revealWhen(now, at.getTime() > now.getTime() ? at : now);
+        const when = formatWhen(
+            now,
+            at.getTime() > now.getTime() ? at : now,
+            event.settings.timeZone,
+        );
         confirm(t("manage.endTitle"), t("manage.endBody", { when }), t("manage.endNow"), () => {
             run(
                 () => api.events.end(event.id),
@@ -372,13 +377,13 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     const past = state === "archived";
 
     const revealFirst = (latest: Date) =>
-        setError(t("manage.endsAfterReveal", { when: revealWhen(new Date(), latest) }));
+        setError(t("manage.endsAfterReveal", { when: formatWhen(serverNow(), latest, zone) }));
 
     const saveEnds = (at: Date) => {
         if (!settings) return;
-        const { earliest, latest } = endLimits(settings, new Date());
+        const { earliest, latest } = endLimits(settings, serverNow());
         if (at.getTime() < earliest.getTime()) {
-            setError(t("manage.endsTooSoon", { when: revealWhen(new Date(), earliest) }));
+            setError(t("manage.endsTooSoon", { when: formatWhen(serverNow(), earliest, zone) }));
         } else if (latest && at.getTime() > latest.getTime()) revealFirst(latest);
         else save({ endsAt: at.toISOString() });
     };
@@ -429,14 +434,19 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                             disabled={!event || busy}
                             onPress={() => {
                                 if (!settings) return;
-                                const { earliest, latest } = endLimits(settings, new Date());
+                                const { earliest, latest } = endLimits(settings, serverNow());
                                 if (latest && earliest.getTime() > latest.getTime()) {
                                     revealFirst(latest);
                                     return;
                                 }
                                 if (Platform.OS === "android") {
                                     pickOnAndroid({
-                                        value: new Date(summary.endsAt),
+                                        value: new Date(
+                                            Math.max(
+                                                earliest.getTime(),
+                                                Date.parse(summary.endsAt),
+                                            ),
+                                        ),
                                         zone,
                                         minimum: earliest,
                                         ...(latest ? { maximum: latest } : {}),
@@ -444,7 +454,11 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                     });
                                     return;
                                 }
-                                setEnds(toPicker(new Date(summary.endsAt), zone));
+                                setEnds(
+                                    new Date(
+                                        Math.max(earliest.getTime(), Date.parse(summary.endsAt)),
+                                    ),
+                                );
                                 setEndsFloor(earliest.getTime());
                                 go("ends");
                             }}
@@ -550,16 +564,17 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
             </>
         );
     } else if (page === "ends") {
-        const { latest } = endLimits(settings, new Date());
+        const { latest } = endLimits(settings, serverNow());
         body = (
             <>
                 <View style={{ alignItems: "center" }}>
                     <DateTimePicker
+                        timeZoneName={zone}
                         value={ends}
                         mode="datetime"
                         display="spinner"
-                        minimumDate={toPicker(new Date(endsFloor), zone)}
-                        {...(latest ? { maximumDate: toPicker(latest, zone) } : {})}
+                        minimumDate={new Date(endsFloor)}
+                        {...(latest ? { maximumDate: latest } : {})}
                         themeVariant="dark"
                         accentColor={color.candle}
                         textColor={color.paper}
@@ -567,11 +582,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                         onValueChange={(_, date) => setEnds(date)}
                     />
                 </View>
-                <Button
-                    label={t("manage.save")}
-                    loading={busy}
-                    onPress={() => saveEnds(fromPicker(ends, zone))}
-                />
+                <Button label={t("manage.save")} loading={busy} onPress={() => saveEnds(ends)} />
             </>
         );
     } else if (page === "reveal") {
@@ -580,7 +591,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
             Math.max(Date.parse(event.revealsAt), Date.parse(settings.endsAt)),
         );
         const minimum = state === "draft" ? new Date(settings.endsAt) : earliest;
-        const custom = customAt ?? toPicker(earliest, zone);
+        const custom = customAt ?? earliest;
         const saveCustom = (at: Date) => save({ revealMode: "custom", revealAt: at.toISOString() });
         body = (
             <>
@@ -619,10 +630,11 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                     <>
                         <View style={{ alignItems: "center" }}>
                             <DateTimePicker
+                                timeZoneName={zone}
                                 value={custom}
                                 mode="datetime"
                                 display="spinner"
-                                minimumDate={toPicker(minimum, zone)}
+                                minimumDate={minimum}
                                 themeVariant="dark"
                                 accentColor={color.candle}
                                 textColor={color.paper}
@@ -631,12 +643,12 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                             />
                         </View>
                         <Text variant="small" tone="ash" align="center">
-                            {revealWhen(new Date(), fromPicker(custom, zone))}
+                            {formatWhen(serverNow(), custom, zone)}
                         </Text>
                         <Button
                             label={t("manage.save")}
                             loading={busy}
-                            onPress={() => saveCustom(fromPicker(custom, zone))}
+                            onPress={() => saveCustom(custom)}
                         />
                     </>
                 ) : null}
