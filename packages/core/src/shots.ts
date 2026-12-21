@@ -163,6 +163,7 @@ export function canReserve(
     return (
         (event.state === "live" || event.state === "ended" || event.state === "revealed") &&
         taken >= Date.parse(event.startsAt) &&
+        joinedAt.getTime() < Date.parse(event.endsAt) &&
         taken >= joinedAt.getTime() - JOIN_CLOCK_SLACK_MS &&
         taken <= Date.parse(event.endsAt) &&
         now.getTime() <= lateUploadsUntil(event).getTime()

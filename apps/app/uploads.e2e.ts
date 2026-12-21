@@ -308,8 +308,10 @@ test("photos waiting without signal are counted, then all in for 3 seconds", asy
     await expect(page.getByText("2 photos waiting to upload")).toBeVisible();
     await expect(page.getByText(/when you have signal/)).toHaveCount(0);
 
+    const retry = page.getByRole("button", { name: "Try again", exact: true });
+    await expect(retry).toBeVisible();
     await context.unroute(held);
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await retry.click();
     const allIn = page.getByText("All 2 of your photos are in.");
     await expect(allIn).toBeVisible({ timeout: 20_000 });
     const shown = Date.now();

@@ -79,7 +79,7 @@ import {
     type Stat,
 } from "@/ui";
 import { RecoverPhotos, useForgetGone } from "@/shutter";
-import { dismissLine, saveRefused, useShots } from "@/uploads";
+import { saveRefused, useShots } from "@/uploads";
 
 const WEB = Platform.OS === "web";
 const POLL_MS = 30_000;
@@ -418,17 +418,17 @@ export function EventScreen() {
     } else if (shots.keptInPhotos > 0) {
         status = {
             text: t(WEB ? "uploads.keptWeb" : "uploads.kept", { count: shots.keptInPhotos }),
-            onPress: () => dismissLine(code, "kept"),
+            onPress: () => shots.dismiss("kept"),
         };
     } else if (shots.failed > 0) {
         status = {
             text: t("uploads.failed", { count: shots.failed }),
-            onPress: () => dismissLine(code, "failed"),
+            onPress: () => shots.dismiss("failed"),
         };
     } else if (shots.unreadable > 0) {
         status = {
             text: t("uploads.unreadable", { count: shots.unreadable }),
-            onPress: () => dismissLine(code, "unreadable"),
+            onPress: () => shots.dismiss("unreadable"),
         };
     } else if (returned > returnedSeen) {
         status = {
@@ -440,6 +440,7 @@ export function EventScreen() {
             text: revealed
                 ? t("uploads.stillSending", { count: shots.pending })
                 : t("uploads.pending", { count: shots.pending }),
+            ...(shots.retrying ? { action: { label: t("common.retry"), run: shots.retry } } : {}),
         };
     } else if (revealed && catchingUp) {
         status = { text: t("uploads.stillSending", { count: lateMine }) };

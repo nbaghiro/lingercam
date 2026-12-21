@@ -585,11 +585,11 @@ describe("late photos", () => {
         const ended = await endedLongAgo(1, event);
         await db
             .update(guests)
-            .set({ joinedAt: new Date(ended.endsAt.getTime() + 30 * 60_000) })
+            .set({ joinedAt: new Date(ended.endsAt.getTime() + 1) })
             .where(eq(guests.id, latecomer.guestId));
         const refused = await call("POST", `/v1/e/${ended.event.code}/shots`, {
             device: latecomer.device,
-            json: { takenAt: ended.takenAt },
+            json: { takenAt: new Date(ended.endsAt.getTime() - 1).toISOString() },
         });
         expect(refused.status).toBe(409);
         expect(refused.body.code).toBe("not-shooting");

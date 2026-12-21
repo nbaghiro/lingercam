@@ -1,27 +1,37 @@
-import { inArray } from "drizzle-orm";
-import { afterAll, describe, expect, test } from "vitest";
-import { db, events, stopQueue } from "./db.ts";
+import { randomBytes } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
+import { db, events, shots, stopQueue } from "./db.ts";
 import { seedReview } from "./review.ts";
 
 afterAll(stopQueue);
+afterEach(() => vi.unstubAllEnvs());
 
-function restore(name: string, value: string | undefined): void {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
-}
-
-describe("the App Review account", () => {
-    test("seeds its events from photos that exist", { timeout: 120_000 }, async () => {
-        const before = { email: process.env.REVIEW_EMAIL, code: process.env.REVIEW_CODE };
-        process.env.REVIEW_EMAIL = "review-test@lingercam.app";
-        process.env.REVIEW_CODE = "271828";
-        try {
+describe("review seed", () => {
+    test(
+        "gives the review account its live, revealed and draft events with every photo",
+        { timeout: 120_000 },
+        async () => {
+            vi.stubEnv("REVIEW_EMAIL", `review-${randomBytes(4).toString("hex")}@example.com`);
+            vi.stubEnv("REVIEW_CODE", "246810");
             const codes = await seedReview();
+            expect(codes).toEqual(["RVW4PP", "RVW8TF", "RVW2DR"]);
+
             const rows = await db.select().from(events).where(inArray(events.code, codes));
-            expect(rows.map((e) => e.code).sort()).toEqual([...codes].sort());
-        } finally {
-            restore("REVIEW_EMAIL", before.email);
-            restore("REVIEW_CODE", before.code);
-        }
-    });
+            const seeded: Record<string, { state: string; developed: number }> = {};
+            for (const event of rows) {
+                const developed = await db
+                    .select()
+                    .from(shots)
+                    .where(eq(shots.eventId, event.id))
+                    .then((all) => all.filter((s) => s.state === "developed").length);
+                seeded[event.code] = { state: event.state, developed };
+            }
+            expect(seeded).toEqual({
+                RVW4PP: { state: "live", developed: 4 },
+                RVW8TF: { state: "revealed", developed: 8 },
+                RVW2DR: { state: "draft", developed: 0 },
+            });
+        },
+    );
 });

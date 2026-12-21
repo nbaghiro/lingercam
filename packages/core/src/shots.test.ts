@@ -232,12 +232,16 @@ describe("canReserve", () => {
             expect(canReserve({ state, ...window }, takenBefore, late, joinedLate)).toBe(false);
             expect(canReserve({ state, ...window }, takenJustAfter, late, takenBefore)).toBe(false);
             expect(canReserve({ state, ...window }, takenBefore, late, takenBefore)).toBe(true);
+            expect(canReserve({ state, ...window }, new Date(end - 1), late, new Date(end))).toBe(
+                false,
+            );
             const joinedJustAfter = new Date(takenBefore.getTime() + 5_000);
             expect(canReserve({ state, ...window }, takenBefore, late, joinedJustAfter)).toBe(true);
-            const aMinuteAfter = new Date(takenBefore.getTime() + JOIN_CLOCK_SLACK_MS);
-            expect(canReserve({ state, ...window }, takenBefore, late, aMinuteAfter)).toBe(true);
+            const earlier = new Date(end - 120_000);
+            const aMinuteAfter = new Date(earlier.getTime() + JOIN_CLOCK_SLACK_MS);
+            expect(canReserve({ state, ...window }, earlier, late, aMinuteAfter)).toBe(true);
             const pastTheMinute = new Date(aMinuteAfter.getTime() + 1);
-            expect(canReserve({ state, ...window }, takenBefore, late, pastTheMinute)).toBe(false);
+            expect(canReserve({ state, ...window }, earlier, late, pastTheMinute)).toBe(false);
         }
     });
 });

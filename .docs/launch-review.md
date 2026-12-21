@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-20. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-21. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F10, F13, F14 done |
-| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), uploads checked on both (F48), F33, F35, F36, F47, F49 and F50 open |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area. |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below. |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -222,19 +222,25 @@ These stop submission or break a promise the product makes.
       at the largest size on both platforms. Left: run both flows on the Android emulator, which
       Maestro couldn't reach that day.
 
-### Uploads
+### Remaining launch review
 
-- [ ] **F47.** Android: the app crashes 35 to 51 seconds after the camera opens on the emulator
+Grouped by area. Each one has a failure that a real event can hit.
+
+**Uploads**
+
+- [ ] **F55.** Android: the app crashes 35 to 51 seconds after the camera opens on the emulator
       (SIGSEGV on the UI thread, in the worklets runtime or Hermes). Found 2026-12-20. Taking
       photos without drawing each frame kept it alive for 183 seconds, and drawing the frame
       without Linger's look still crashed, so the fault is in VisionCamera-Skia's preview path,
       not in our shader. Photos already taken are kept and sent when the app opens again. Check
       on an Android phone; if it crashes there, upgrade VisionCamera-Skia or report it upstream.
       Code review, 2026-12-20: every run above used `pixelFormat="yuv"`, which `camera.tsx` now
-      sets on every Android device to get the emulator a picture. The library's Android default
+      used at the time to get the emulator a picture. The library's Android default
       is the GPU-only PRIVATE format, which no Android device has tried yet. On the phone, first
-      try the camera for two minutes without that line; keep `yuv` only if PRIVATE frames fail.
-- [x] **F48.** The app never heard that the connection was back. `_layout.tsx` configured NetInfo
+      try the camera for two minutes without that line.
+      2026-12-21. SDK emulators now use a native preview. Physical phones use the default
+      frame format. The physical phone check is still open.
+- [x] **F56.** The app never heard that the connection was back. `_layout.tsx` configured NetInfo
       after `uploads.ts` had added its listener, and configuring NetInfo drops the listeners it
       has, so a waiting photo waited out its backoff (up to a minute) and the event screen kept
       saying "You're offline". Found and fixed 2026-12-20: `network.ts` configures NetInfo before
@@ -242,17 +248,15 @@ These stop submission or break a promise the product makes.
       reloads. Checked on the Android emulator with airplane mode (sent within 2 to 3 seconds of
       the network returning); `uploads.yaml` has an Android segment that fails without the fix.
       On iOS the simulator can't lose its network, so the reconnect is still to check on a phone.
-- [ ] **F49.** A photo whose upload failed because storage was down waits out its backoff after
+- [x] **F57.** A photo whose upload failed because storage was down waits out its backoff after
       storage is back, up to a minute (60 seconds measured on the emulator). Found 2026-12-20.
       Storage coming back isn't a network change the app can see. Fine for a short outage; revisit
       if R2 outages turn out to be more than rare.
-- [ ] **F50.** Local only: the RustFS container (`linger-s3`) was killed for memory once during
+      2026-12-21. Foregrounding or pressing Try again on the event retries immediately.
+      Background retries still back off to avoid hammering storage.
+- [ ] **F58.** Local only: the RustFS container (`linger-s3`) was killed for memory once during
       the uploads QA on 2026-12-20 (exit 137). `docker compose start storage` brings it back. Give
       it a memory limit with headroom in `docker-compose.yml` if it happens again.
-
-### Remaining launch review
-
-Grouped by area. Each one has a failure that a real event can hit.
 
 **Developing and storage**
 
@@ -308,7 +312,7 @@ Grouped by area. Each one has a failure that a real event can hit.
       409 `not-shooting`, like any photo outside the window. The minute covers the app's clock,
       which follows the server's whole-second Date header and drifts after that. API test
       (`shots.test.ts` › late photos), core test (`canReserve`) and a request with an hour-old time
-      against KRK2NT. The in-app check with the phone's clock set back is still to do on a phone.
+      against KRK2NT. On 2026-12-21, also reject guests who joined at or after closing, even within clock slack. The in-app check with the phone's clock set back is still to do on a phone.
 - [ ] **F11.** The rate limiter lives in memory per instance, so it doesn't hold with two or more instances,
       and it slows down past 50,000 keys. Move it to Postgres.
 
@@ -446,9 +450,10 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       HardwareBuffer path out (now API 26, D6), and the camera handle kept the screen re-rendering
       without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
       frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
-      needs a frame format it can fall back to. 2026-12-20: the camera now asks for YUV frames
-      and reports camera errors to Sentry, so the PRIVATE format error and its red boxes are gone;
-      the viewfinder is still black on the emulator, and the app crashes there (F47).
+      needs a frame format it can fall back to.
+      2026-12-21. YUV still produced a black preview and a worklet crash on the Android
+      SDK emulator. It now uses the native viewfinder without a live filter. Physical phones
+      keep Skia and the platform default frame format. Verify the live look on a phone.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -548,6 +553,14 @@ quiet push that drops a deleted event's reminder.
 
 ## Change log
 
+- 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
+  F38 updated; F55 to F58 added, F56 done. The event screen shows the waiting count while
+  offline, the "all in" line for 3 seconds, and the saved-to-Photos line on the invite of a
+  removed guest; the review seed's missing photo fixed.
+- 2026-12-20: uploads code review. The invite and gone screens now also say when a waiting photo
+  couldn't be read; the reconnect's fresh backoff is saved; F10's one-minute edge has a test; F55
+  now says to try Android's default frame format on a phone before keeping `yuv`.
+- 2026-12-21. LCM-10 checks recovery after an interrupted upload.
 - 2026-12-16: events list QA on both simulators. F34 done; F33 and F35 added. A development-only
   outage route (`POST /v1/dev/outage`) isolates network failures to one Maestro run.
 - 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
@@ -629,10 +642,3 @@ quiet push that drops a deleted event's reminder.
   and fixed: the review login allows 20 wrong codes a day. F32 found: no keyboard on the
   first-sign-in name sheet on Android.
 - 2026-12-17: LCM-1 now tests concurrent verification, session expiry during refresh and sheet dismissal. F32 waits for the emulator check after changing focus to follow the native modal opening.
-- 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
-  F38 updated; F47 to F50 added, F48 done. The event screen shows the waiting count while
-  offline, the "all in" line for 3 seconds, and the saved-to-Photos line on the invite of a
-  removed guest; the review seed's missing photo fixed.
-- 2026-12-20: uploads code review. The invite and gone screens now also say when a waiting photo
-  couldn't be read; the reconnect's fresh backoff is saved; F10's one-minute edge has a test; F47
-  now says to try Android's default frame format on a phone before keeping `yuv`.

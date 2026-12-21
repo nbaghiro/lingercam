@@ -242,6 +242,13 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
   Maestro can test the app without its API. Screens and sheets lift above the keyboard with
   padding on both platforms, because edge to edge Android never shrinks the window for it.
 
+- 2026-12-20: a late photo counts only if it was taken no earlier than a minute before its guest
+  joined (F10). It is refused with the existing 409 `not-shooting`; the minute covers the app's
+  clock, which follows the server's whole-second Date header. While photos wait, the event screen
+  always shows the count ("2 photos waiting to upload"): the separate "Photos will upload when you
+  have signal again." line repeated the offline line and is gone. When the connection comes back,
+  the upload backoff starts over from 2 seconds instead of waiting out up to a minute (F56).
+
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
@@ -671,9 +678,3 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-16: the review login allows 20 wrong codes a day for its address. It may ask for codes
   without limit, and each new code reset its five tries, so the fixed code could be worked through
   from enough addresses. F31 in `launch-review.md`.
-- 2026-12-20: a late photo counts only if it was taken no earlier than a minute before its guest
-  joined (F10). It is refused with the existing 409 `not-shooting`; the minute covers the app's
-  clock, which follows the server's whole-second Date header. While photos wait, the event screen
-  always shows the count ("2 photos waiting to upload"): the separate "Photos will upload when you
-  have signal again." line repeated the offline line and is gone. When the connection comes back,
-  the upload backoff starts over from 2 seconds instead of waiting out up to a minute (F48).

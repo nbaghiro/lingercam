@@ -182,7 +182,7 @@ function count(key: string): void {
     storage.set(key, (storage.getNumber(key) ?? 0) + 1);
 }
 
-export type UploadLine = "failed" | "kept" | "unreadable";
+type UploadLine = "failed" | "kept" | "unreadable";
 
 const LINE_KEYS: Record<UploadLine, (code: string) => string> = {
     failed: failedKey,
@@ -191,7 +191,7 @@ const LINE_KEYS: Record<UploadLine, (code: string) => string> = {
 };
 
 // Each line clears only its own count, so a line still waiting behind it is seen next.
-export function dismissLine(code: string, line: UploadLine): void {
+function dismissLine(code: string, line: UploadLine): void {
     storage.remove(LINE_KEYS[line](code));
     notify();
 }
@@ -433,12 +433,6 @@ export function resumeUploads(): void {
     pump().catch(() => null);
 }
 
-function sendNow(): void {
-    if (!queue.some(sending)) return;
-    queue = queue.map((u) => ({ ...u, nextAt: 0 }));
-    resumeUploads();
-}
-
 // The first try after a reconnect often fails while the network settles, so the backoff
 // starts again from its shortest wait rather than the minute it had grown to.
 function retryNow(): void {
@@ -466,7 +460,7 @@ onForgetEvents((codes, keepPhotos) => {
 });
 
 AppState.addEventListener("change", (state) => {
-    if (state === "active") sendNow();
+    if (state === "active") retryNow();
 });
 
 onReconnect(retryNow);
@@ -475,6 +469,8 @@ export interface ShotsState {
     left: number | null | undefined;
     pending: number;
     retrying: boolean;
+    retry: () => void;
+    dismiss: (line: UploadLine) => void;
     failed: number;
     keptInPhotos: number;
     refused: number;
@@ -491,6 +487,8 @@ function measure(code: string): ShotsState {
     return {
         left: known === undefined || known === null ? known : Math.max(0, known - unreserved),
         pending: mine.length,
+        retry: retryNow,
+        dismiss: (line) => dismissLine(code, line),
         retrying: mine.some((u) => u.attempts > 0),
         failed: storage.getNumber(failedKey(code)) ?? 0,
         keptInPhotos: storage.getNumber(keptKey(code)) ?? 0,

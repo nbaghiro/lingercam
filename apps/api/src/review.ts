@@ -27,7 +27,7 @@ function plan(now: Date): SeedEvent[] {
                 look: "warm-98@1",
             },
             guests: ["Lena W.", "Tom B.", "Ade O."],
-            photos: ["p-cheer.jpg", "p-hug.jpg", "p-dance.jpg", "p-hero.jpg"],
+            photos: ["p-cheer.jpg", "p-hug.jpg", "p-dance.jpg", "p-couch.jpg"],
         },
         {
             code: "RVW8TF",

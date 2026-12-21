@@ -229,7 +229,7 @@ expires after five minutes even if the flow is interrupted.
 On Android, `uploads.yaml` also turns on airplane mode for about a minute with a photo waiting,
 then expects it sent within 15 seconds of the network coming back, before the next retry would
 have sent it. It turns airplane mode off first thing when it ends, even after a failure. Leave
-the Android camera within about 30 seconds of opening it (F47).
+the Android camera within about 30 seconds of opening it (F55).
 
 ### What the pass fixed
 

@@ -49,14 +49,7 @@ import {
     useReduceMotion,
 } from "@/ui";
 import { openPhotoSettings } from "@/save";
-import {
-    dismissLine,
-    enqueue,
-    saveRefused,
-    setShotsLeft,
-    useShots,
-    type ShotsState,
-} from "@/uploads";
+import { enqueue, saveRefused, setShotsLeft, useShots, type ShotsState } from "@/uploads";
 
 export type FlashMode = "auto" | "on" | "off";
 
@@ -150,7 +143,7 @@ export function RecoverPhotos({ code }: { code: string }) {
                     text={t(web ? "uploads.keptWeb" : "uploads.kept", {
                         count: shots.keptInPhotos,
                     })}
-                    onSeen={() => dismissLine(code, "kept")}
+                    onSeen={() => shots.dismiss("kept")}
                 />
             );
         }
@@ -158,7 +151,7 @@ export function RecoverPhotos({ code }: { code: string }) {
             return (
                 <SeenLine
                     text={t("uploads.failed", { count: shots.failed })}
-                    onSeen={() => dismissLine(code, "failed")}
+                    onSeen={() => shots.dismiss("failed")}
                 />
             );
         }
@@ -166,7 +159,7 @@ export function RecoverPhotos({ code }: { code: string }) {
             return (
                 <SeenLine
                     text={t("uploads.unreadable", { count: shots.unreadable })}
-                    onSeen={() => dismissLine(code, "unreadable")}
+                    onSeen={() => shots.dismiss("unreadable")}
                 />
             );
         }
