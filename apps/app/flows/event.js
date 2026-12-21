@@ -70,13 +70,13 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
     });
 } else if (STEP === "paidDraft") {
     output.token = send("POST", "/v1/auth/demo").session;
-    var later = Date.now() + 86400000;
+    var draftStart = Date.now() + 86400000;
     output.title = "Paid draft " + (Date.now() % 100000);
     var draft = send("POST", "/v1/events", {
         occasion: "party",
         title: output.title,
-        startsAt: new Date(later).toISOString(),
-        endsAt: new Date(later + 3600000).toISOString(),
+        startsAt: new Date(draftStart).toISOString(),
+        endsAt: new Date(draftStart + 3600000).toISOString(),
         timeZone: "America/Vancouver",
         revealMode: "at-end",
         shotsPerGuest: 10,

@@ -451,9 +451,6 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
       frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
       needs a frame format it can fall back to.
-      2026-12-21. YUV still produced a black preview and a worklet crash on the Android
-      SDK emulator. It now uses the native viewfinder without a live filter. Physical phones
-      keep Skia and the platform default frame format. Verify the live look on a phone.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -635,7 +632,7 @@ quiet push that drops a deleted event's reminder.
   first-sign-in name sheet on Android.
 - 2026-12-17: LCM-1 now tests concurrent verification, session expiry during refresh and sheet dismissal. F32 waits for the emulator check after changing focus to follow the native modal opening.
 - 2026-12-18: guest limits, full events and Make room checked on iOS and Android. F47, F48 and
-  F52 found and fixed, F49 to F51 added, and F38's camera now sends YUV frames, still black on the
+  F52 found and fixed, F49 to F51 added, and F38's YUV trial still showed black on the
   emulator. The seed's Karaoke night and Jun's housewarming now have 8 of 10 guests, so Make room
   shows at one and is hidden for being closed at the other. Review found F53 (fixed) and F54; the
   browser test for late joins makes its own event, so it no longer uses up Karaoke night's two
