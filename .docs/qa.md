@@ -223,6 +223,9 @@ and `screens/signin.yaml` pass with `adb reverse` for 8171, 8173, 8174 and 8176 
 client opened from `exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A8173&__expo_disable_fab=1`.
 Android reports a title's last two words joined by a no-break space, so the flows match titles
 with a dot ("Your.events"). The other flows still match plain spaces and haven't run there.
+`manage.yaml` runs there too (2026-12-21, Android 16). On Android it reads the system's preview
+of the copied link instead of "Link copied", which is gone before Maestro looks; that preview
+needs Android 13 or later.
 The link's `__expo_disable_fab=1` didn't hide the dev client's Tools button there: it sat on top of
 Settings, so a tap meant for Settings opened the dev menu. Turn it off once per emulator (Tools,
 then the "Tools button" switch in the menu) before running flows that open Settings.

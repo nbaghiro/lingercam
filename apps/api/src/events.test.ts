@@ -79,6 +79,53 @@ describe("creating and editing", () => {
         expect(title.body.event?.settings?.title).toBe("Again");
     });
 
+    test("a live event's end can move earlier, but not into the past", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const past = await call("PATCH", `/v1/events/${event.id}`, {
+            token,
+            json: { endsAt: new Date(Date.now() - 60_000).toISOString() },
+        });
+        expect(past.status).toBe(409);
+        expect(past.body.code).toBe("already-over");
+        const tooSoon = await call("PATCH", `/v1/events/${event.id}`, {
+            token,
+            json: { endsAt: new Date(Date.now() + 60_000).toISOString() },
+        });
+        expect(tooSoon.status).toBe(409);
+        expect(tooSoon.body.code).toBe("too-soon");
+        const soon = new Date(Date.now() + 30 * 60_000).toISOString();
+        const earlier = await call("PATCH", `/v1/events/${event.id}`, {
+            token,
+            json: { endsAt: soon },
+        });
+        expect(earlier.status).toBe(200);
+        expect(earlier.body.event?.settings?.endsAt).toBe(soon);
+        expect(earlier.body.event?.state).toBe("live");
+    });
+
+    test("an end that has passed stays put before the reveal job catches up", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const [row] = await db.select().from(events).where(eq(events.id, event.id));
+        if (!row) throw new Error("The event wasn't stored.");
+        const startsAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+        const endsAt = new Date(Date.now() - 30_000).toISOString();
+        await db
+            .update(events)
+            .set({ settings: { ...row.settings, startsAt, endsAt, revealMode: "next-morning" } })
+            .where(eq(events.id, event.id));
+        const later = new Date(Date.now() + 3_600_000).toISOString();
+        const res = await call("PATCH", `/v1/events/${event.id}`, {
+            token,
+            json: { endsAt: later },
+        });
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe("locked");
+        const [after] = await db.select().from(events).where(eq(events.id, event.id));
+        expect(after?.settings.endsAt).toBe(endsAt);
+    });
+
     test("switching a custom reveal back to a preset clears its time", async () => {
         const { token } = await newHost();
         const revealAt = new Date(Date.now() + 2 * 86_400_000).toISOString();

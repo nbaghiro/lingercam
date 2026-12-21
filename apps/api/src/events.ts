@@ -1,6 +1,7 @@
 import {
     canTransition,
     dueState,
+    endLimits,
     joinsOpen,
     EventSettings,
     EventSettingsPatch,
@@ -478,13 +479,30 @@ eventRoutes.patch("/v1/events/:id", async (c) => {
             .where(eq(events.id, before.id))
             .for("update");
         if (!event) throw notFound();
-        const locked = lockedSettings(event, patch);
+        // The stored state moves on only when the reveal job runs, a little after the end.
+        const now = new Date();
+        const state = dueState(event.state, event.settings, event.revealedAt, now);
+        const locked = lockedSettings({ state, settings: event.settings }, patch);
         if (locked.length > 0) {
             throw new ApiError(
                 409,
                 "locked",
-                `These can't change once the event is ${event.state}: ${locked.join(", ")}.`,
+                `These can't change once the event is ${state}: ${locked.join(", ")}.`,
             );
+        }
+        if (state === "live" && patch.endsAt && Date.parse(patch.endsAt) <= now.getTime()) {
+            throw new ApiError(
+                409,
+                "already-over",
+                "That end time has passed. Pick a later one, or end the event now.",
+            );
+        }
+        if (
+            state === "live" &&
+            patch.endsAt &&
+            Date.parse(patch.endsAt) < endLimits(event.settings, now).earliest.getTime()
+        ) {
+            throw new ApiError(409, "too-soon", "Pick a later end time, or end the event now.");
         }
         const next = { ...event.settings, ...patch };
         if (patch.revealMode !== undefined && patch.revealMode !== "custom") delete next.revealAt;
@@ -683,21 +701,29 @@ eventRoutes.delete("/v1/events/:id/guests/:guestId", async (c) => {
 });
 
 eventRoutes.post("/v1/events/:id/end", async (c) => {
-    const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    if (event.state !== "live")
-        throw new ApiError(409, "wrong-state", "Only a live event can end.");
-    const now = new Date();
-    let settings = event.settings;
-    if (Date.parse(settings.endsAt) > now.getTime()) {
-        settings = { ...settings, endsAt: now.toISOString() };
-        if (Date.parse(settings.startsAt) >= now.getTime()) {
-            settings = { ...settings, startsAt: new Date(now.getTime() - 60_000).toISOString() };
+    const owned = await ownedEvent(await requireHost(c), c.req.param("id"));
+    const { event, now } = await db.transaction(async (tx) => {
+        const [event] = await tx.select().from(events).where(eq(events.id, owned.id)).for("update");
+        if (!event) throw notFound();
+        if (event.state !== "live")
+            throw new ApiError(409, "wrong-state", "Only a live event can end.");
+        const now = new Date();
+        let settings = event.settings;
+        if (Date.parse(settings.endsAt) > now.getTime()) {
+            settings = { ...settings, endsAt: now.toISOString() };
+            if (Date.parse(settings.startsAt) >= now.getTime()) {
+                settings = {
+                    ...settings,
+                    startsAt: new Date(now.getTime() - 60_000).toISOString(),
+                };
+            }
+            if (settings.revealAt !== undefined && Date.parse(settings.revealAt) < now.getTime()) {
+                settings = { ...settings, revealAt: settings.endsAt };
+            }
         }
-        if (settings.revealAt !== undefined && Date.parse(settings.revealAt) < now.getTime()) {
-            settings = { ...settings, revealAt: settings.endsAt };
-        }
-    }
-    await db.update(events).set({ settings }).where(eq(events.id, event.id));
+        await tx.update(events).set({ settings }).where(eq(events.id, event.id));
+        return { event, now };
+    });
     const updated = await advance(event.id, now);
     if (updated) {
         await scheduleReveal(updated);

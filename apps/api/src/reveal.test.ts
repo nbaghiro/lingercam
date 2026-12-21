@@ -66,7 +66,7 @@ async function stateOf(id: string) {
 const SECRET = /X-Amz|\/shots\/|thumb|developed\.jpg|original\.jpg/;
 
 describe("the full lifecycle", () => {
-    test("photos stay hidden from everyone until the reveal job runs, then come back signed", async () => {
+    test("photos stay hidden from everyone until the event ends, then come back signed", async () => {
         const { token } = await newHost("Maya");
         const event = await newEvent(token);
 
@@ -124,13 +124,14 @@ describe("the full lifecycle", () => {
         const like = await call("POST", `/v1/shots/${shots[0]}/like`, { device: theo.device });
         expect(like.status).toBe(404);
 
-        const soon = new Date(Date.now() + 2000).toISOString();
+        const soon = new Date(Date.now() + 30 * 60_000).toISOString();
         const patched = await call("PATCH", `/v1/events/${event.id}`, {
             token,
             json: { endsAt: soon },
         });
         expect(patched.status).toBe(200);
         expect(patched.body.event?.state).toBe("live");
+        expect((await call("POST", `/v1/events/${event.id}/end`, { token })).status).toBe(200);
         const revealed = await waitFor(async () => {
             const row = await stateOf(event.id);
             return row?.state === "revealed" ? row : null;

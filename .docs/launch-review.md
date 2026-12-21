@@ -222,6 +222,39 @@ These stop submission or break a promise the product makes.
       at the largest size on both platforms. Left: run both flows on the Android emulator, which
       Maestro couldn't reach that day.
 
+### Manage: edit, end early and delete
+
+- [x] **F69.** The Manage sheet, checked on the iOS simulator and the Android emulator. Found and
+      fixed 2026-12-21: the Ends and "Pick a time" pickers used the phone's clock while the Ends row
+      used the event's ("Tonight, 18:12" opened at 02:10), and a saved end kept its old seconds; on
+      Android, Ends opened a date-only dialog that came back after every tap, so no time could be
+      set; a revealed event hid Name, Ends and Reveal instead of showing why they're locked; the
+      sheet cut "Delete event" in half on an iPhone; the last row of every group drew a line along
+      the card's edge (Settings too); Android's Back on a sheet page closed the whole sheet; and
+      `manage.yaml` failed on Android, where "Link copied" is gone before Maestro looks. Checked by
+      `manage.yaml` (now also Back on Android, the locked Ends row after End now and EMMADN's
+      locked rows), passing twice from a fresh seed on both platforms, `host.yaml` for setup's
+      pickers, and every QA step by hand on both. The host's shot at GAMENT is checked on iOS only,
+      as the emulator's camera can't shoot (F38). Code review 2026-12-21: on Android a pick before
+      the earliest end was moved to it without a word and saved, so a time after midnight picked on
+      today's date closed the camera in five minutes (and revealed an at-end event); iOS's Save kept
+      the earliest end from when the page opened. Fixed: `pickOnAndroid` returns the pick as made,
+      and Manage checks it against `endLimits` (core) at Save on both platforms, saying "That's too
+      soon" or "Move the reveal later first". Core tests; iOS checked again (F72 for Android).
+- [x] **F70.** The API moved a live event's end into the past when asked, which closed the camera
+      as End now would, though the sheet says the end can't go into the past. Found and done
+      2026-12-21: the edit is refused with `already-over`. API test. Its code review found the same
+      edit still reopened the camera between the end and the reveal job, because the locks read the
+      stored state; they now read the state the event is due to be in. API test.
+- [ ] **F71.** On a phone: Manage against production with the `pnpm device:prod` build (move the
+      reveal later, Only me, End now with a guest's camera open, delete an event and check its
+      link), and the silent push that moves a guest phone's reminder without opening the app when
+      the reveal moves or the event is deleted. Pushes don't run locally. Found 2026-12-21.
+- [ ] **F72.** After F69's review fix, run `manage.yaml` and the Ends steps on the Android emulator
+      again: a pick before the earliest end shows "That's too soon" and saves nothing, and a valid
+      pick saves. On 2026-12-21 the emulator couldn't start the app under the machine's load (ANR at
+      start, Maestro's driver failing); the fix passed `manage.yaml` and the Ends steps on iOS.
+
 ### Remaining launch review
 
 Grouped by area. Each one has a failure that a real event can hit.
@@ -687,6 +720,13 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       the photo. iPhone keeps the live look. Revisit once it can be tried on Android phones.
 - [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
       **Answering privacy requests within 30 days,** checked by writing to the address on file.
+- [ ] **D9.** Built as it is today, waiting for Naib to confirm. **Moving Ends earlier on an
+      at-end event** moves the reveal earlier with it, which `lockedSettings` allows though the
+      reveal can otherwise only move later once guests are shooting. Asked 2026-11-02 (`plan.md`).
+- [ ] **D10.** Built as the rules allow 2026-12-21, waiting for Naib to confirm. **Renaming after
+      the reveal:** the host can still change the name of a revealed event (`lockedSettings` and its
+      tests allow the title), though the product notes said "editable until revealed". Past events
+      lock it.
 
 ## Order of work
 
@@ -779,6 +819,13 @@ unchecked.
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
 
+- 2026-12-21: Manage (edit, end early and delete) taken through QA on the iOS simulator and the
+  Android emulator against the local stack and reviewed. F69 and F70 found and done, F71 added for
+  the phone, D9 and D10 added, F35 moved on: `manage.yaml` runs on Android.
+- 2026-12-21: Manage's code review: Android's silent move of an early end pick and iOS's stale
+  earliest end fixed (F69), an ended event's end locked before its reveal job runs (F70), F72 added
+  for the Android re-check.
+- 2026-12-21. LCM-12 checks edits across clock changes.
 - 2026-12-17: LCM-3 adds guest recovery, separate host confirmation for guest data and
   retryable per-product refunds. F21 purchase handling is implemented pending D5.
   API tests cover F37, F43 and F44. D5 to D7 still need confirmation.

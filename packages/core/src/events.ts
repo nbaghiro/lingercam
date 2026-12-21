@@ -152,6 +152,29 @@ const EDITABLE: Record<EventState, readonly SettingKey[]> = {
     archived: [],
 };
 
+const MINUTE_MS = 60_000;
+
+/**
+ * Where a live event's end can move: five minutes from now at the earliest (End now is for sooner),
+ * never under 15 minutes after the start, and no later than a custom reveal.
+ */
+export function endLimits(
+    settings: Pick<EventSettings, "startsAt" | "revealMode" | "revealAt">,
+    now: Date,
+): { earliest: Date; latest: Date | null } {
+    const soonest = Math.max(
+        now.getTime() + 5 * MINUTE_MS,
+        Date.parse(settings.startsAt) + 15 * MINUTE_MS,
+    );
+    return {
+        earliest: new Date(Math.ceil(soonest / MINUTE_MS) * MINUTE_MS),
+        latest:
+            settings.revealMode === "custom" && settings.revealAt
+                ? new Date(settings.revealAt)
+                : null,
+    };
+}
+
 export function lockedSettings(
     event: { state: EventState; settings: EventSettings },
     patch: EventSettingsPatch,

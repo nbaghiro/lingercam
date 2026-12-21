@@ -18,7 +18,7 @@ onFlowComplete:
     env: { STEP: manage }
 - openLink: linger://e/${output.code}
 - extendedWaitUntil:
-    visible: "Game check"
+    visible: "Game.check"
     timeout: 20000
 
 - assertVisible: "9 of 10 guests"
@@ -38,8 +38,19 @@ onFlowComplete:
 - assertVisible: "Copy link"
 - assertVisible: "Share link"
 - assertVisible: "Print table cards"
+# "Link copied" shows for 2 seconds, less than a tap's wait for the screen to settle on Android,
+# so there the flow reads the system's own preview of the copied link instead (Android 13 on).
 - tapOn: "Copy link"
-- assertVisible: "Link copied"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Link copied"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: ".*/j/${output.code}"
 - tapOn:
     point: 50%, 8%
 
@@ -62,13 +73,29 @@ onFlowComplete:
     timeout: 10000
 - tapOn: "Who sees the photos, Only me"
 - assertVisible: "Every guest, Photos can't go back to every guest once the event is live."
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+      - assertVisible: "Who sees the photos, Only me"
+      - tapOn: "Who sees the photos, Only me"
 - tapOn: "Back"
 
 - tapOn: "Show code"
 - assertVisible: ".*Code ${output.spaced}.*"
 - tapOn: "Back"
 - tapOn: "Copy link"
-- assertVisible: "Link copied"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Link copied"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: ".*/j/${output.code}"
 
 - tapOn: "End now"
 - assertVisible: "End the event now?"
@@ -80,7 +107,7 @@ onFlowComplete:
     timeout: 10000
 - tapOn: "Manage"
 - assertNotVisible: "End now"
-- assertNotVisible: "Ends.*"
+- assertVisible: "Ends, .*The camera has closed, so the end stays where it is."
 
 - tapOn: "Delete event"
 - assertVisible: "Delete Game check?"
@@ -91,4 +118,19 @@ onFlowComplete:
     visible: "Your.events"
     timeout: 15000
 - evalScript: ${output.id = null}
-- assertNotVisible: "Game check.*"
+- assertNotVisible: "Game.check.*"
+
+- openLink: linger://e/EMMADN
+- extendedWaitUntil:
+    visible: "See every moment|Manage"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "See every moment"
+    commands:
+      - tapOn: "See every moment"
+- tapOn: "Manage"
+- assertVisible: "Name, Emma.*"
+- assertVisible: "Ends, .*The camera has closed, so the end stays where it is."
+- assertVisible: "Reveal, .*The photos are already out."
+- assertVisible: "Who sees the photos, Every guest"

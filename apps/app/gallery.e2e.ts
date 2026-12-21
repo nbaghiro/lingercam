@@ -36,10 +36,7 @@ test.beforeAll(async ({ browser }) => {
         () => call("GET", `/v1/e/${code}/gallery`, { token }),
         (g) => g.total === TOTAL,
     );
-    await call("PATCH", `/v1/events/${event.id}`, {
-        token,
-        body: { endsAt: new Date(Date.now() + 3_000).toISOString() },
-    });
+    await call("POST", `/v1/events/${event.id}/end`, { token });
     await until(
         () => call("GET", `/v1/e/${code}/gallery`, { token }),
         (g) => g.kind === "photos" && g.total === TOTAL,

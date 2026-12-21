@@ -11,6 +11,7 @@ import {
     ARCHIVE_AFTER_DAYS,
     canTransition,
     dueState,
+    endLimits,
     firstName,
     joinsOpen,
     LATE_JOIN_MS,
@@ -211,6 +212,23 @@ describe("editable settings", () => {
 
     test("archived is read only", () => {
         expect(lockedSettings(at("archived"), { title: "x" })).toEqual(["title"]);
+    });
+
+    test("a live end moves no sooner than five minutes away, on a whole minute", () => {
+        const now = new Date("2026-06-20T20:00:30-07:00");
+        expect(endLimits(valid, now)).toEqual({
+            earliest: new Date("2026-06-20T20:06:00-07:00"),
+            latest: null,
+        });
+    });
+
+    test("a live end stays 15 minutes after the start and no later than a custom reveal", () => {
+        const now = new Date("2026-06-20T15:02:00-07:00");
+        const revealAt = "2026-06-21T09:00:00-07:00";
+        expect(endLimits({ ...valid, revealMode: "custom", revealAt }, now)).toEqual({
+            earliest: new Date("2026-06-20T15:15:00-07:00"),
+            latest: new Date(revealAt),
+        });
     });
 
     test("keys set to undefined are ignored", () => {
