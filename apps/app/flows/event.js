@@ -95,6 +95,26 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
         if ([output.title, output.draft, output.other].includes(event.settings.title))
             send("DELETE", "/v1/events/" + event.id);
     });
+} else if (STEP === "paidDraft") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var draftStart = Date.now() + 86400000;
+    output.title = "Paid draft " + (Date.now() % 100000);
+    var draft = send("POST", "/v1/events", {
+        occasion: "party",
+        title: output.title,
+        startsAt: new Date(draftStart).toISOString(),
+        endsAt: new Date(draftStart + 3600000).toISOString(),
+        timeZone: "America/Vancouver",
+        revealMode: "at-end",
+        shotsPerGuest: 10,
+        visibility: "everyone",
+        look: "warm-98@1",
+    }).event;
+    send("POST", "/v1/billing/dev-claim", {
+        eventId: draft.id,
+        productId: "linger.addon.unlimited",
+    });
+    output.id = draft.id;
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
 } else if (STEP === "end") {

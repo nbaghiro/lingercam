@@ -50,8 +50,8 @@ Open any of them with `linger://e/<code>`, or as someone new with `linger://j/<c
 | --- | --- | --- |
 | EMMADN | Emma & Daniel's Wedding day | Revealed, 24 photos with likes, 8 of 150 guests |
 | MAYA3X | Maya turns thirty | Live, camera open, photos developing |
-| JNHSWM | Jun's housewarming | Ended two hours ago, waiting for the reveal; closed to new guests |
-| KRK2NT | Karaoke night | Ended 20 minutes ago; someone new can still join for the hour |
+| JNHSWM | Jun's housewarming | Ended two hours ago, waiting for the reveal; 8 of 10 guests, closed to new guests, so no Make room |
+| KRK2NT | Karaoke night | Ended 20 minutes ago; 8 of 10 guests, someone new can still join for the hour, Make room |
 | SATWED | Sam & Ria's wedding | Live but opens in three days |
 | GAMENT | Game night | Free, 9 of 10 guests, Make room |
 | SPPR6C | Supper club | Free and full, 10 of 10, while the camera is open |

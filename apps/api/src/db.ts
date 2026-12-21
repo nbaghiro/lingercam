@@ -236,6 +236,7 @@ export const QUEUES = [
     "expire-sessions",
     "expire-codes",
     "push-receipts",
+    "event-full",
     "expire-purchases",
 ] as const;
 
@@ -261,7 +262,9 @@ let bossStarted: Promise<void> | null = null;
 export function startQueue(): Promise<void> {
     bossStarted ??= (async () => {
         await boss.start();
-        for (const name of QUEUES) await boss.createQueue(name);
+        for (const name of QUEUES) {
+            await boss.createQueue(name, name === "event-full" ? { policy: "exclusive" } : {});
+        }
     })();
     return bossStarted;
 }

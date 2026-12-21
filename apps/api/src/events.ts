@@ -58,7 +58,7 @@ import {
     emailReveal,
     emailRestore,
     hashToken,
-    notifyFull,
+    queueFull,
     notifyQuietly,
     RESTORE_DAYS,
     revealLine,
@@ -784,6 +784,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     const input = await body(c, JoinRequest);
     const ip = clientIp(c);
     let result: { guest: GuestRow; added: boolean };
+    let fullAt: number | null = null;
     try {
         result = await db.transaction(async (tx) => {
             const [locked] = await tx
@@ -835,7 +836,9 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .select({ n: count() })
                 .from(guests)
                 .where(and(eq(guests.eventId, event.id), eq(guests.isHost, false)));
-            if ((row?.n ?? 0) >= locked.guestLimit) {
+            const taken = row?.n ?? 0;
+            if (taken >= locked.guestLimit) {
+                if (locked.fullNoticeLimit !== locked.guestLimit) fullAt = locked.guestLimit;
                 throw new ApiError(
                     409,
                     "event-full",
@@ -847,10 +850,13 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .values({ eventId: event.id, device: input.device, name: input.name })
                 .returning();
             if (!created) throw new Error("Guest insert returned nothing");
+            if (taken + 1 >= locked.guestLimit) fullAt = locked.guestLimit;
             return { guest: created, added: true };
         });
     } catch (error) {
-        if (error instanceof ApiError && error.code === "event-full") await notifyFull(event);
+        if (error instanceof ApiError && error.code === "event-full" && fullAt !== null) {
+            await queueFull(event.id, fullAt);
+        }
         throw error;
     }
     const { added, guest } = result;
@@ -858,6 +864,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
         placesPerAddressEvent.hit(`${ip}:${event.id}`);
         placesPerAddress.hit(ip);
     }
+    if (fullAt !== null) await queueFull(event.id, fullAt);
     return c.json({ guest: guestJson(guest), shotsLeft: shotsLeft(event, guest) });
 });
 

@@ -268,6 +268,8 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 - 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
 
+- 2026-12-18. A host hears "<title> is full. Make room for more guests." when a join takes the last place, not only when someone is turned away, still once per guest limit; at the largest size it reads "<title> is full." because there's no room to buy. The share that offers Make room (80%) lives in core as `MAKE_ROOM_AT`. Android needs 8.0 (minSdk 26) because the camera draws frames from hardware buffers, and LCM-9 owns preview compatibility. A host's push token is linked as soon as they sign in. In the hour after the camera closes, when someone new can still join, a full event shows the full sheet and waits for room, as it does while the camera is open.
+
 Filled in as phases complete.
 
 - 2026-11-01, phase 1: MinIO no longer publishes Docker images (`minio/minio` pulls are denied), so

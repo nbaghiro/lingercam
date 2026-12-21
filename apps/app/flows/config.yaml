@@ -2,6 +2,7 @@ flows:
   - account.yaml
   - delete-account.yaml
   - host.yaml
+  - create-included.yaml
   - guest.yaml
   - uploads.yaml
   - gallery.yaml
@@ -17,6 +18,7 @@ executionOrder:
     - account
     - delete-account
     - host
+    - create-included
     - guest
     - uploads
     - gallery

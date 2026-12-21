@@ -427,13 +427,22 @@ Beyond the lists in the native pass above:
   on the next foreground (G12); the restore email link opened on a second iPhone.
 - Android (Q9): nothing new; the list above still holds.
 
+### Android, 2026-12-18
+
+The app now runs on an Android 16 emulator (AVD `linger_pixel`) with `adb reverse` for 8171, 8173
+and 8174. A cold start opens the development launcher, so the flows start with `open.yaml`. The
+guest limits, full events and Make room steps pass there, and the camera opens and takes photos,
+but the emulator's preview stays black (F38). Android gets no push token until the app has FCM
+(F49).
+
 ## Known gaps
 
 These are expected and don't need a bug report:
 
 - The native camera's live film look is built but has only run on the simulator, which uses
   sample photos.
-- Reveal pushes are skipped locally; the local notification stands in.
+- Pushes are skipped locally. The API logs "push skipped" with each push's type and text, and for
+  a reveal the local notification stands in.
 - No App Clip; guests without the app use the browser.
 - The development client's gear button can overlap controls at the screen edges; the `defaults
   write` command above hides it.

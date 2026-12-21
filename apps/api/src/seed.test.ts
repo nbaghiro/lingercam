@@ -1,3 +1,4 @@
+import { MAKE_ROOM_AT } from "@linger/core/pricing";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { db, events, guests, shots, stopQueue } from "./db.ts";
@@ -51,7 +52,7 @@ describe("seed", () => {
                 },
                 "Jun's housewarming": {
                     state: "ended",
-                    guests: 4,
+                    guests: 8,
                     hosts: 1,
                     developed: 6,
                     objects: 13,
@@ -103,7 +104,7 @@ describe("seed", () => {
                     developed: 6,
                     objects: 13,
                 },
-                "Karaoke night": { state: "ended", guests: 3, hosts: 1, developed: 4, objects: 9 },
+                "Karaoke night": { state: "ended", guests: 8, hosts: 1, developed: 4, objects: 9 },
                 "Priya & Sam's wedding": {
                     state: "live",
                     guests: 150,
@@ -139,6 +140,22 @@ describe("seed", () => {
             const left = await db.select().from(events).where(eq(events.hostId, first.hostId));
             expect(left.map((e) => e.code).sort()).toEqual([...second.codes].sort());
             expect(await snapshot(second.codes)).toEqual(before);
+        },
+    );
+
+    test(
+        "Make room shows at the events that offer it, so a closed one hides it for that reason",
+        { timeout: 120_000 },
+        async () => {
+            await seed(undefined, { crowds: false });
+            const codes = ["GAMENT", "SPPR6C", "KRK2NT", "JNHSWM"];
+            const rows = await db.select().from(events).where(inArray(events.code, codes));
+            for (const e of rows) {
+                const people = await db.select().from(guests).where(eq(guests.eventId, e.id));
+                const joined = people.filter((g) => !g.isHost).length;
+                expect(joined / e.guestLimit, e.code).toBeGreaterThanOrEqual(MAKE_ROOM_AT);
+            }
+            expect(rows).toHaveLength(codes.length);
         },
     );
 
