@@ -66,6 +66,7 @@ export default tseslint.config(
             ".scratchpad/**",
             "playwright-report/**",
             "test-results/**",
+            ".scratchpad/**",
             "**/node_modules/**",
             "**/dist/**",
             "**/.expo/**",
@@ -74,6 +75,7 @@ export default tseslint.config(
             "**/android/**",
             "**/expo-env.d.ts",
             "**/drizzle/**",
+            ".scratchpad/**",
         ],
     },
     {
@@ -171,6 +173,7 @@ export default tseslint.config(
                 API_URL: "readonly",
                 EMAIL: "readonly",
                 SECONDS: "readonly",
+                NAME: "readonly",
             },
         },
     },
@@ -180,12 +183,12 @@ export default tseslint.config(
         rules: { "workspace/boundary": "error" },
     },
     {
-        // React Native bundles images and fonts through require().
+        // React Native bundles images, fonts and sounds through require().
         files: ["apps/app/**"],
         rules: {
             "@typescript-eslint/no-require-imports": [
                 "error",
-                { allow: ["\\.(png|jpe?g|otf|ttf|woff2)$"] },
+                { allow: ["\\.(png|jpe?g|otf|ttf|woff2|wav)$"] },
             ],
         },
     },

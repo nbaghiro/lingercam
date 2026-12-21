@@ -1,4 +1,3 @@
-import NetInfo from "@react-native-community/netinfo";
 import { useFonts } from "expo-font";
 import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -10,15 +9,12 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { endPastActivities } from "@/activity";
 import { loadSession } from "@/api";
 import { withTracking } from "@/monitoring";
-import { resyncReminders, useNotificationTaps } from "@/notify";
+import { resyncReminders, useNotificationTaps, usePushOwner } from "@/notify";
 import { claimPending } from "@/purchase";
 import { ConfirmHost, FONTS, ToastHost, color } from "@/ui";
 import { resumeUploads } from "@/uploads";
 
 SplashScreen.preventAutoHideAsync().catch(() => null);
-
-// The app only reads whether there's a connection, so NetInfo needn't ping an outside server.
-NetInfo.configure({ reachabilityShouldRun: () => false });
 
 // A deep link to an event opens with the events list under it, so Back has somewhere to go.
 export const unstable_settings = { anchor: "index" };
@@ -56,6 +52,7 @@ function RootLayout() {
     }, [ready]);
 
     useNotificationTaps(ready);
+    usePushOwner();
 
     if (!ready) return null;
     return (

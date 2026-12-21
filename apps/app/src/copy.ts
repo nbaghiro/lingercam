@@ -182,6 +182,7 @@ const en = {
     "create.deleteDraftBody": "The draft and its cover photo are deleted. This can't be undone.",
     "create.name.zoneChange": "Change time zone",
     "create.name.zoneSearch": "Search by city",
+    "create.name.zoneNone": "No time zone matches that. Try the nearest big city.",
     "create.rules.revealBefore": "The reveal needs to be at or after the end.",
 
     "reveal.right-away": "Right away",
@@ -273,6 +274,7 @@ const en = {
     "camera.out": "That's your roll",
     "camera.outBody": "You've used every shot. The photos appear {when}.",
     "camera.flip": "Switch camera",
+    "camera.didntStart": "The camera didn't start. Please try again.",
     "camera.shutter": "Take photo",
     "camera.zoom": "Zoom {level}",
     "camera.webDenied":
@@ -400,7 +402,6 @@ const en = {
 
     "uploads.pending":
         "{count, plural, one {# photo waiting to upload} other {# photos waiting to upload}}",
-    "uploads.retrying": "Photos will upload when you have signal again.",
     "uploads.failed":
         "{count, plural, one {# photo couldn't be sent} other {# photos couldn't be sent}} because the camera had closed or your shots had run out.",
     "uploads.kept":
@@ -581,6 +582,7 @@ const PROBLEMS: Record<string, MessageKey> = {
     "not-found": "problem.not-found",
     gone: "problem.gone",
     "not-joined": "problem.not-joined",
+    removed: "problem.removed",
     "event-full": "problem.event-full",
     "not-open": "problem.not-open",
     "no-shots-left": "problem.no-shots-left",

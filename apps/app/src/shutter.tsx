@@ -4,7 +4,7 @@ import { shootingPhase, type ShootingPhase } from "@linger/core/shots";
 import { useNetInfo } from "@react-native-community/netinfo";
 import { File } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -48,6 +48,7 @@ import {
     icons,
     useReduceMotion,
 } from "@/ui";
+import { playShutter, prepareShutter } from "@/sound";
 import { openPhotoSettings } from "@/save";
 import {
     enqueue,
@@ -143,8 +144,36 @@ export function RecoverPhotos({ code }: { code: string }) {
     const shots = useShots(code);
     const [busy, setBusy] = useState(false);
     const [denied, setDenied] = useState(false);
-    if (!shots.refused) return null;
     const web = Platform.OS === "web";
+    if (!shots.refused) {
+        if (shots.keptInPhotos > 0) {
+            return (
+                <SeenLine
+                    text={t(web ? "uploads.keptWeb" : "uploads.kept", {
+                        count: shots.keptInPhotos,
+                    })}
+                    onSeen={() => shots.dismiss("kept")}
+                />
+            );
+        }
+        if (shots.failed > 0) {
+            return (
+                <SeenLine
+                    text={t("uploads.failed", { count: shots.failed })}
+                    onSeen={() => shots.dismiss("failed")}
+                />
+            );
+        }
+        if (shots.unreadable > 0) {
+            return (
+                <SeenLine
+                    text={t("uploads.unreadable", { count: shots.unreadable })}
+                    onSeen={() => shots.dismiss("unreadable")}
+                />
+            );
+        }
+        return null;
+    }
     const save = () => {
         setBusy(true);
         saveRefused(code)
@@ -172,6 +201,16 @@ export function RecoverPhotos({ code }: { code: string }) {
                 />
             ) : null}
         </>
+    );
+}
+
+function SeenLine({ text, onSeen }: { text: string; onSeen: () => void }) {
+    return (
+        <Pressable onPress={onSeen} accessibilityRole="button">
+            <Text variant="small" align="center">
+                {text}
+            </Text>
+        </Pressable>
     );
 }
 
@@ -223,10 +262,13 @@ export function useCameraEvent(): CameraEvent {
         setShotsLeft(code, me.data.shotsLeft);
     }, [code, me.data, me.loadedAt, gone]);
 
+    // Only the screen on top moves on: one further down the stack would replace the join
+    // screen each time it polls, and close the name step under the guest's fingers.
+    const focused = useIsFocused();
     useEffect(() => {
-        if (me.error?.code === "not-joined")
+        if (focused && me.error?.code === "not-joined")
             router.replace({ pathname: "/j/[code]", params: { code } });
-    }, [code, me.error, router]);
+    }, [code, me.error, focused, router]);
 
     const refused = shots.failed + shots.keptInPhotos + shots.refused;
     const lastRefused = useRef(refused);
@@ -284,6 +326,9 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     const blink = useSharedValue(0);
     const blinkStyle = useAnimatedStyle(() => ({ opacity: blink.value }));
     useStayAwake();
+    useEffect(() => {
+        prepareShutter().catch(() => null);
+    }, []);
 
     const gone = isGone(summary, event.error);
     const thumb = gone ? null : last;
@@ -347,6 +392,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
             await new Promise((resolve) => setTimeout(resolve, 150));
         }
         const takenAt = serverNow();
+        playShutter();
         try {
             const shot = await lens.capture(lens.flash === "flash" ? flash : "off");
             await enqueue(code, shot.uri, takenAt);
@@ -595,7 +641,11 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     accessibilityRole="button"
                     accessibilityLabel={t("camera.flip")}
                     hitSlop={12}
-                    style={{ opacity: lens.flip.available ? 1 : 0.35 }}
+                    style={{
+                        width: 64,
+                        alignItems: "flex-end",
+                        opacity: lens.flip.available ? 1 : 0.35,
+                    }}
                 >
                     <Icon icon={icons.flip} size={23} color={TOOL} />
                 </Pressable>
@@ -835,14 +885,14 @@ const styles = StyleSheet.create({
         backgroundColor: "rgba(13, 13, 13, 0.72)",
     },
     tools: {
-        flexDirection: "row",
         justifyContent: "space-between",
+        flexDirection: "row",
         alignItems: "center",
         paddingTop: 18,
         paddingHorizontal: 30,
         paddingBottom: 8,
     },
-    flash: { flexDirection: "row", alignItems: "center", gap: 3, minWidth: 23 },
+    flash: { flexDirection: "row", alignItems: "center", gap: 3, width: 64 },
     flashAuto: { fontSize: 11, lineHeight: 13, color: TOOL },
     zoom: {
         flexDirection: "row",

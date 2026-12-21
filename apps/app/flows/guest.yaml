@@ -14,7 +14,7 @@ onFlowComplete:
           element: "Sign out"
       - tapOn: "Sign out"
 - extendedWaitUntil:
-    visible: "Continue with email"
+    visible: "Continue with email|Events you.joined"
     timeout: 20000
 
 - runFlow:
@@ -29,12 +29,12 @@ onFlowComplete:
       - tapOn: "Join code"
       - inputText: "maya3x"
       - extendedWaitUntil:
-          visible: "You're invited to shoot Maya turns thirty"
+          visible: "You're invited to shoot Maya turns.thirty"
           timeout: 20000
 
 - openLink: linger://j/MAYA3X
 - extendedWaitUntil:
-    visible: "You're invited to shoot Maya turns thirty"
+    visible: "You're invited to shoot Maya turns.thirty"
     timeout: 20000
 - assertVisible: "Alex invited you"
 - assertVisible: "Photos come from this camera only."
@@ -42,7 +42,7 @@ onFlowComplete:
 - tapOn: "Open camera|Join as .*"
 - runFlow:
     when:
-      visible: "What should we call you?"
+      visible: "What should we call.you\\?"
     commands:
       - tapOn: "Your name"
       - inputText: "Robin"
@@ -54,10 +54,11 @@ onFlowComplete:
 - copyTextFrom: "\\d+ shots? left"
 - evalScript: ${output.before = parseInt(maestro.copiedText, 10)}
 
+# Android reads the flash button with its value, as "Flash, Auto".
 - assertVisible:
-    text: "Flash"
-- tapOn: "Flash"
-- tapOn: "Flash"
+    text: "Flash.*"
+- tapOn: "Flash.*"
+- tapOn: "Flash.*"
 
 - tapOn: "Take photo"
 - waitForAnimationToEnd
@@ -75,7 +76,7 @@ onFlowComplete:
     visible: "\\d+ shots? left"
     timeout: 20000
 - assertVisible: "That was your last photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
-- assertVisible: "Flash"
+- assertVisible: "Flash.*"
 
 - openLink: linger://j/SATWED
 - extendedWaitUntil:
@@ -84,11 +85,11 @@ onFlowComplete:
 - assertVisible: "Join now|Join as .*|See the event"
 - openLink: linger://j/BRNCH5
 - extendedWaitUntil:
-    visible: "You're invited to shoot Sunday brunch"
+    visible: "You're invited to shoot Sunday.brunch"
     timeout: 20000
 - openLink: linger://j/TFNWKD
 - extendedWaitUntil:
-    visible: ".* isn't open yet"
+    visible: ".* isn't open.yet"
     timeout: 20000
 - assertVisible: "Try again"
 - runScript:
@@ -96,10 +97,10 @@ onFlowComplete:
     env: { STEP: closed }
 - openLink: linger://j/${output.code}
 - extendedWaitUntil:
-    visible: "The camera has closed"
+    visible: "The camera has.closed.*"
     timeout: 20000
 - assertVisible: "Join now|Join as .*|See the event"
 - openLink: linger://j/EMMADN
 - extendedWaitUntil:
-    visible: "The photos are ready|These photos are for the people who were there"
+    visible: "The photos are.ready|These photos are for the people who were.there"
     timeout: 20000

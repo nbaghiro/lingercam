@@ -206,6 +206,13 @@ export async function upload(url: string, data: Buffer): Promise<number> {
     return res.status;
 }
 
+export async function servedCover(code: string): Promise<Buffer> {
+    const res = await app.request(`/v1/e/${code}/cover`);
+    const location = res.headers.get("location");
+    if (res.status !== 302 || !location) throw new Error(`HTTP ${res.status} for the cover`);
+    return Buffer.from(await (await fetch(location)).arrayBuffer());
+}
+
 export async function addCover(token: string, eventId: string): Promise<void> {
     const started = await call("POST", `/v1/events/${eventId}/cover`, { token });
     const status = await upload(field(started, "uploadUrl"), await samplePhoto());

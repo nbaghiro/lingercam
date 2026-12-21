@@ -1,4 +1,3 @@
-import NetInfo from "@react-native-community/netinfo";
 import { randomUUID } from "expo-crypto";
 import { File } from "expo-file-system";
 import { useSyncExternalStore } from "react";
@@ -6,6 +5,7 @@ import { AppState, Platform } from "react-native";
 import { z } from "zod";
 
 import { api, ApiError, asApiError, onForgetEvents, storage, uploadFile } from "@/api";
+import { onReconnect } from "@/network";
 import { keepInPhotos } from "@/save";
 import { shrinkPhoto } from "@/shrink";
 
@@ -196,10 +196,17 @@ function count(key: string): void {
     storage.set(key, (storage.getNumber(key) ?? 0) + 1);
 }
 
-export function dismissFailed(code: string): void {
-    storage.remove(failedKey(code));
-    storage.remove(keptKey(code));
-    storage.remove(unreadableKey(code));
+type UploadLine = "failed" | "kept" | "unreadable";
+
+const LINE_KEYS: Record<UploadLine, (code: string) => string> = {
+    failed: failedKey,
+    kept: keptKey,
+    unreadable: unreadableKey,
+};
+
+// Each line clears only its own count, so a line still waiting behind it is seen next.
+function dismissLine(code: string, line: UploadLine): void {
+    storage.remove(LINE_KEYS[line](code));
     notify();
 }
 
@@ -398,7 +405,13 @@ async function send(upload: Upload): Promise<void> {
 }
 
 let running = false;
+let kicked = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
+
+function startOver(): void {
+    queue = queue.map((u) => (sending(u) ? { ...u, attempts: 0, nextAt: 0 } : u));
+    changed();
+}
 
 async function pump(): Promise<void> {
     if (running) return;
@@ -416,6 +429,10 @@ async function pump(): Promise<void> {
                 inFlight = undefined;
                 notify();
             }
+            if (kicked) {
+                kicked = false;
+                startOver();
+            }
         }
     } finally {
         running = false;
@@ -432,9 +449,12 @@ export function resumeUploads(): void {
     pump().catch(() => null);
 }
 
+// The first try after a reconnect often fails while the network settles, so the backoff
+// starts again from its shortest wait rather than the minute it had grown to.
 function retryNow(): void {
     if (!queue.some(sending)) return;
-    queue = queue.map((u) => ({ ...u, nextAt: 0 }));
+    startOver();
+    if (running) kicked = true;
     resumeUploads();
 }
 
@@ -463,20 +483,14 @@ AppState.addEventListener("change", (state) => {
     if (state === "active") retryNow();
 });
 
-if (WEB) {
-    if (typeof window !== "undefined") window.addEventListener("online", retryNow);
-} else {
-    let connected: boolean | null = null;
-    NetInfo.addEventListener((state) => {
-        if (state.isConnected && connected === false) retryNow();
-        connected = state.isConnected;
-    });
-}
+onReconnect(retryNow);
 
 export interface ShotsState {
     left: number | null | undefined;
     pending: number;
     retrying: boolean;
+    retry: () => void;
+    dismiss: (line: UploadLine) => void;
     failed: number;
     keptInPhotos: number;
     refused: number;
@@ -493,6 +507,8 @@ function measure(code: string): ShotsState {
     return {
         left: known === undefined || known === null ? known : Math.max(0, known - unreserved),
         pending: mine.length,
+        retry: retryNow,
+        dismiss: (line) => dismissLine(code, line),
         retrying: mine.some((u) => u.attempts > 0),
         failed: storage.getNumber(failedKey(code)) ?? 0,
         keptInPhotos: storage.getNumber(keptKey(code)) ?? 0,

@@ -71,9 +71,19 @@ function rules(event: EventSummary, now: Date): string {
     return t("join.rules", { shots: event.shotsPerGuest, when });
 }
 
-function isWaiting(event: EventSummary, now: Date): boolean {
+function takesNewGuests(event: EventSummary, now: Date): boolean {
     const phase = shootingPhase(event, now);
-    return phase === "before" || (phase === "open" && event.full && event.viewer.role === "none");
+    if (phase === "open" || phase === "before") return true;
+    return (
+        phase === "closed" &&
+        !isRevealed(event, now) &&
+        now.getTime() < Date.parse(event.endsAt) + LATE_JOIN_MS
+    );
+}
+
+function isWaiting(event: EventSummary, now: Date): boolean {
+    if (shootingPhase(event, now) === "before") return true;
+    return event.full && event.viewer.role === "none" && takesNewGuests(event, now);
 }
 
 function restoreProblem(code: string | undefined): string {
@@ -121,7 +131,7 @@ export function JoinScreen() {
     const member = event !== undefined && event.viewer.role !== "none";
     const phase = event ? shootingPhase(event, now) : null;
     const revealed = event !== undefined && isRevealed(event, now) && phase === "closed";
-    const full = event !== undefined && event.full && !member && phase === "open";
+    const full = event !== undefined && event.full && !member && takesNewGuests(event, now);
 
     const go = (camera: boolean) => {
         router.replace({ pathname: "/e/[code]", params: { code } });
@@ -453,7 +463,7 @@ function Invite({
         title = t("join.notMemberTitle");
         line = t("join.notMemberBody");
         action = <Button label={t("join.otherDevice")} variant="dark" onPress={onOtherDevice} />;
-    } else if (phase === "closed") {
+    } else if (phase === "closed" && !full) {
         title = t("join.endedTitle");
         line = t("join.endedBody", { when: reveal });
         action = member ? (
@@ -532,6 +542,7 @@ function Invite({
             {rulesLine ? <Line>{rulesLine}</Line> : null}
             {restoring ? <Line>{t("join.restoring")}</Line> : null}
             {problemLine ? <Notice>{problemLine}</Notice> : null}
+            {member ? null : <RecoverPhotos code={event.code} />}
             {action}
             {below}
             {joining ? <LegalLine sentence={t("join.legal")} /> : null}

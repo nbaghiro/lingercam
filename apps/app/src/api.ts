@@ -10,6 +10,7 @@ import {
 import type { TierId } from "@linger/core/pricing";
 import { GalleryPage, Highlights, Shot, type HighlightsFor } from "@linger/core/shots";
 import { randomUUID } from "expo-crypto";
+import { File } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -71,7 +72,11 @@ export type Reservation = z.infer<typeof Reservation>;
 
 const LikeResponse = z.object({ liked: z.boolean(), likes: z.number().int() });
 
-const CoverUpload = z.object({ uploadUrl: z.string(), coverUrl: z.string().nullable() });
+const CoverUpload = z.object({
+    version: z.int().nonnegative(),
+    uploadUrl: z.string(),
+    coverUrl: z.string().nullable(),
+});
 
 const Checkout = z.object({ url: z.string() });
 
@@ -398,13 +403,16 @@ export const api = {
             request("POST", "/v1/events", { body: settings, schema: EventEnvelope }),
         update: (id: string, patch: EventSettingsPatch) =>
             request("PATCH", `/v1/events/${id}`, { body: patch, schema: EventEnvelope }),
-        cover: (id: string) =>
+        cover: (id: string, uploadId: string) =>
             request("POST", `/v1/events/${id}/cover`, {
-                body: { contentType: "image/jpeg" },
+                body: { contentType: "image/jpeg", uploadId },
                 schema: CoverUpload,
             }),
-        coverDone: (id: string) =>
-            request("POST", `/v1/events/${id}/cover/done`, { schema: EventEnvelope }),
+        coverDone: (id: string, uploadId: string, version: number) =>
+            request("POST", `/v1/events/${id}/cover/done`, {
+                body: { uploadId, version },
+                schema: EventEnvelope,
+            }),
         removeCover: (id: string) =>
             request("DELETE", `/v1/events/${id}/cover`, { schema: EventEnvelope }),
         live: (id: string) => request("POST", `/v1/events/${id}/live`, { schema: EventEnvelope }),
@@ -491,14 +499,50 @@ export async function uploadFile(
     uri: string,
     contentType: string,
 ): Promise<void> {
-    const blob = await (await fetch(uri)).blob();
-    const response = await fetchWithin(
-        uploadUrl,
-        { method: "PUT", headers: { "Content-Type": contentType }, body: blob },
-        UPLOAD_TIMEOUT_MS,
-    );
-    if (!response.ok) {
-        throw new ApiError(response.status, "upload-failed", "The photo didn't upload.");
+    const fromDisk =
+        Platform.OS !== "web" && uri.startsWith("file:")
+            ? await uploadFromDisk(uploadUrl, uri, contentType).catch((error: unknown) => {
+                  if (asApiError(error).code === "timeout") throw error;
+                  return null;
+              })
+            : null;
+    let status = fromDisk;
+    if (status === null) {
+        const blob = await (await fetch(uri)).blob();
+        const response = await fetchWithin(
+            uploadUrl,
+            { method: "PUT", headers: { "Content-Type": contentType }, body: blob },
+            UPLOAD_TIMEOUT_MS,
+        );
+        status = response.status;
+    }
+    if (status < 200 || status >= 300) {
+        throw new ApiError(status, "upload-failed", "The photo didn't upload.");
+    }
+}
+
+// Streams the file natively: fetch().blob() copies it through base64 first, so it's only the
+// fallback when the native upload itself fails.
+async function uploadFromDisk(uploadUrl: string, uri: string, contentType: string) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+    try {
+        const result = await new File(uri).upload(uploadUrl, {
+            httpMethod: "PUT",
+            headers: { "Content-Type": contentType },
+            mimeType: contentType,
+            // iOS's default background session waits for a connection instead of failing.
+            sessionType: "foreground",
+            signal: controller.signal,
+        });
+        return result.status;
+    } catch (error) {
+        if (controller.signal.aborted) {
+            throw new ApiError(0, "timeout", `No response within ${UPLOAD_TIMEOUT_MS / 1000} s.`);
+        }
+        throw asApiError(error);
+    } finally {
+        clearTimeout(timer);
     }
 }
 

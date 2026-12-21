@@ -242,6 +242,13 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
   Maestro can test the app without its API. Screens and sheets lift above the keyboard with
   padding on both platforms, because edge to edge Android never shrinks the window for it.
 
+- 2026-12-20: a late photo counts only if it was taken no earlier than a minute before its guest
+  joined (F10). It is refused with the existing 409 `not-shooting`; the minute covers the app's
+  clock, which follows the server's whole-second Date header. While photos wait, the event screen
+  always shows the count ("2 photos waiting to upload"): the separate "Photos will upload when you
+  have signal again." line repeated the offline line and is gone. When the connection comes back,
+  the upload backoff starts over from 2 seconds instead of waiting out up to a minute (F56).
+
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
@@ -259,9 +266,44 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 - 2026-12-17. The iOS management flow reproduced a missing event when a host opened a new link before the list refreshed. The app now checks the host role and reloads a missing event. The optional iOS invitation test uses the simulator QR, two Chromium guests and the original link after deletion. Both browsers check keyboard focus and submission at 320 px.
 
+- 2026-12-19: LingerCam's own shutter sound replaces the system one (Q11). A local native module,
+  `modules/shutter-sound`, plays `assets/shutter.wav` as an iOS system sound, which the silent
+  switch mutes, and on Android only with the ringer on; otherwise Android's system click stands
+  in, heard only where a region requires a shutter sound. F76 and F78 in `launch-review.md`.
+- 2026-12-19: Android's viewfinder shows VisionCamera's own preview without the live film look,
+  because Skia frames gave black frames and crashes there; photos still get the look, and the
+  iPhone keeps it live. The camera now stops behind the before-start, closed and empty-roll
+  covers. F38 and D11 in `launch-review.md`.
+- 2026-12-19: Friday office drinks (FFCE7D) in the demo seed reveals the next morning instead of
+  at its end, so it shows the camera closing and then the closed line. `demo-accounts.md` says
+  so.
+- 2026-12-21: from the camera's code review, LingerCam's shutter sound plays only on iOS 18 and
+  later, where the camera's own click can be turned off; before that the system click stands in,
+  as it did before, rather than both playing. Android drops its fallback system click, which was
+  silent with the ringer off and doubled the camera's own click where a region requires one.
+  F78 and F79 in `launch-review.md`.
+
 - 2026-12-17. Desktop Save all groups JPEGs in bounded ZIP files because Chromium discarded downloads during a real gallery run. Device albums still use the native library. First email sign-in uses the registration result instead of a clock heuristic. Browser coverage includes worker downtime, transfer by email, hidden photos, removal, denied camera access, queued uploads and a real closed-event refusal. The iOS account flow resumes a draft and deletes the temporary account.
 
+- 2026-12-17, creating an event: each occasion also suggests a look (Wedding Mono, Trip Natural,
+  the rest Warm '98), and a look picked by hand stays when the occasion changes. A cover that fails
+  to upload puts the tile back to the last cover the server confirmed, so the event never goes live
+  with a different photo from the one the host sees, and Start goes back to the cover step when that
+  failure came after the host had moved on. `core/zones.ts` lists every IANA zone, because
+  Hermes can't list them; the zone sheet leads with the event's and the phone's zones. Scrolling
+  screens start below the status bar. With `DEV_ROUTES` on, `POST /v1/dev/refuse-covers` makes
+  storage refuse that host's cover uploads, for the Maestro flow that checks the failure. All
+  waiting for Naib (D8 in `launch-review.md`).
+- 2026-12-21. Each new cover gets an upload ID. Confirmation checks the version from the
+  signing response and publishes only that upload. A removal invalidates outstanding uploads.
+  A cleanup job expires unused copies. Older clients keep the single pending path below.
+- 2026-12-18, cover uploads: a cover uploads to `events/<id>/cover-upload.jpg` and `/cover/done`
+  copies it over `cover.jpg`, so only a confirmed cover is ever served, and a refused one (too
+  large) leaves the previous cover in place rather than removing it.
+
 - 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
+
+- 2026-12-18. A host hears "<title> is full. Make room for more guests." when a join takes the last place, not only when someone is turned away, still once per guest limit; at the largest size it reads "<title> is full." because there's no room to buy. The share that offers Make room (80%) lives in core as `MAKE_ROOM_AT`. Android needs 8.0 (minSdk 26) because the camera draws frames from hardware buffers, and LCM-9 owns preview compatibility. A host's push token is linked as soon as they sign in. In the hour after the camera closes, when someone new can still join, a full event shows the full sheet and waits for room, as it does while the camera is open.
 
 Filled in as phases complete.
 
