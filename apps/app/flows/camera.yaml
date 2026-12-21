@@ -1,0 +1,131 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- runFlow: open.yaml
+
+# A guest on a five-shot roll. The flash choice survives a relaunch.
+- runScript:
+    file: event.js
+    env: { STEP: create }
+- openLink: linger://j/${output.code}
+- extendedWaitUntil:
+    visible: "You're invited to shoot Upload.check"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Open camera|Join now|Join as .*"
+- extendedWaitUntil:
+    visible: "What should we call.you\\?|\\d+ shots? left"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "What should we call.you\\?"
+    commands:
+      - tapOn: "Your name"
+      - inputText: "Robin"
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "5 shots left"
+    timeout: 20000
+- assertVisible:
+    text: "Take photo"
+    enabled: true
+
+# Android reads the flash button as "Flash, Auto"; iOS gives the value on its own, as "Auto".
+- repeat:
+    times: 3
+    while:
+      notVisible: "(Flash, )?Auto"
+    commands:
+      - tapOn: "Flash.*"
+- tapOn: "Flash.*"
+- assertVisible: "(Flash, )?On"
+- runFlow: open.yaml
+- openLink: linger://e/${output.code}/camera
+- extendedWaitUntil:
+    visible: "5 shots left"
+    timeout: 20000
+- assertVisible: "(Flash, )?On"
+- repeat:
+    times: 3
+    while:
+      notVisible: "(Flash, )?Auto"
+    commands:
+      - tapOn: "Flash.*"
+- assertVisible: "(Flash, )?Auto"
+
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "4 shots left"
+    timeout: 10000
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "3 shots left"
+    timeout: 10000
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "2 shots left"
+    timeout: 10000
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "1 shot left"
+    timeout: 10000
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "That's your.roll"
+    timeout: 10000
+- assertVisible: "You've used every shot. The photos appear .*"
+- assertVisible:
+    text: "Take photo"
+    enabled: false
+- runScript:
+    file: event.js
+    env: { STEP: cleanup }
+
+# Before the start: when the camera opens, a countdown, and no shutter.
+- openLink: linger://j/SATWED
+- extendedWaitUntil:
+    visible: "The camera opens .*"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Join now|Join as .*|See the event"
+- runFlow:
+    when:
+      visible: "What should we call.you\\?"
+    commands:
+      - tapOn: "Your name"
+      - inputText: "Robin"
+      - tapOn: "Continue"
+- openLink: linger://e/SATWED/camera
+- extendedWaitUntil:
+    visible: "Opens in .*"
+    timeout: 20000
+- assertVisible: "The camera opens .*"
+- assertVisible:
+    text: "Take photo"
+    enabled: false
+
+# Closing with the camera open: a countdown, then closed, with when the photos appear.
+- runScript:
+    file: event.js
+    env: { STEP: closing }
+- openLink: linger://j/${output.code}
+- extendedWaitUntil:
+    visible: "You're invited to shoot Closing camera.check"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Open camera|Join now|Join as .*"
+- extendedWaitUntil:
+    visible: "Closes in \\d min"
+    timeout: 20000
+- assertVisible:
+    text: "Take photo"
+    enabled: true
+- extendedWaitUntil:
+    visible: "The camera has closed. Photos appear .*"
+    timeout: 150000
+- assertVisible:
+    text: "Take photo"
+    enabled: false

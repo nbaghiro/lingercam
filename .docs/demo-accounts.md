@@ -50,14 +50,14 @@ Open any of them with `linger://e/<code>`, or as someone new with `linger://j/<c
 | --- | --- | --- |
 | EMMADN | Emma & Daniel's Wedding day | Revealed, 24 photos with likes, 8 of 150 guests |
 | MAYA3X | Maya turns thirty | Live, camera open, photos developing |
-| JNHSWM | Jun's housewarming | Ended two hours ago, waiting for the reveal; closed to new guests |
-| KRK2NT | Karaoke night | Ended 20 minutes ago; someone new can still join for the hour |
+| JNHSWM | Jun's housewarming | Ended two hours ago, waiting for the reveal; 8 of 10 guests, closed to new guests, so no Make room |
+| KRK2NT | Karaoke night | Ended 20 minutes ago; 8 of 10 guests, someone new can still join for the hour, Make room |
 | SATWED | Sam & Ria's wedding | Live but opens in three days |
 | GAMENT | Game night | Free, 9 of 10 guests, Make room |
 | SPPR6C | Supper club | Free and full, 10 of 10, while the camera is open |
 | BRNCH5 | Sunday brunch | Right away: photos show while shooting |
 | TRVA7M | Market morning | Right away, after it ended ("That's the night") |
-| FFCE7D | Friday office drinks | Closes 9 minutes after the seed runs |
+| FFCE7D | Friday office drinks | Closes 9 minutes after the seed runs; photos the next morning |
 | RTRT5W | Team retreat | Unlimited shots, Only me, a reveal at a picked time |
 | DRNKS4 | Ines's leaving drinks | The guest has used all 10 shots |
 | BKCB27 | Book club | Revealed, one reported photo and one hidden by three reports |

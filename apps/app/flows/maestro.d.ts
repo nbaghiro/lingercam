@@ -7,7 +7,12 @@ type MaestroRequest = (
     options?: { headers: Record<string, string>; body?: string },
 ) => { ok: boolean; status: number; body: string };
 declare const http: { get: MaestroRequest; post: MaestroRequest; delete: MaestroRequest };
-type MaestroEvent = { code: string; id: string; settings: { title: string } };
+type MaestroEvent = {
+    code: string;
+    id: string;
+    coverUrl: string | null;
+    settings: { title: string };
+};
 declare function json(text: string): {
     session: string;
     event: MaestroEvent;

@@ -1,0 +1,35 @@
+appId: app.lingercam
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Photo, .*"
+          timeout: 15000
+      - tapOn:
+          text: "Photo, .*"
+          index: ${INDEX}
+      - extendedWaitUntil:
+          visible: "Choose"
+          timeout: 15000
+      - tapOn: "Choose"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "Photo taken on .*"
+          timeout: 15000
+      - tapOn:
+          text: "Photo taken on .*"
+          index: ${INDEX}
+      - runFlow:
+          when:
+            visible: "Done"
+          commands:
+            - tapOn: "Done"
+      - extendedWaitUntil:
+          visible: "CROP|Crop"
+          timeout: 15000
+      - tapOn: "CROP|Crop"

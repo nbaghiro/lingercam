@@ -48,6 +48,7 @@ import {
     icons,
     useReduceMotion,
 } from "@/ui";
+import { playShutter, prepareShutter } from "@/sound";
 import { openPhotoSettings } from "@/save";
 import { enqueue, saveRefused, setShotsLeft, useShots, type ShotsState } from "@/uploads";
 
@@ -293,6 +294,13 @@ function after(ms: number, run: () => void): void {
     setTimeout(run, ms);
 }
 
+export function needsCamera(event: CameraEvent): boolean {
+    if (!event.summary && event.error) return false;
+    if (isGone(event.summary, event.error)) return false;
+    if (event.summary && shootingPhase(event.summary, event.now) !== "open") return false;
+    return event.shots.left !== 0;
+}
+
 export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens }) {
     const router = useRouter();
     const insets = useSafeAreaInsets();
@@ -308,6 +316,9 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     const blink = useSharedValue(0);
     const blinkStyle = useAnimatedStyle(() => ({ opacity: blink.value }));
     useStayAwake();
+    useEffect(() => {
+        prepareShutter().catch(() => null);
+    }, []);
 
     const gone = isGone(summary, event.error);
     const thumb = gone ? null : last;
@@ -371,6 +382,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
             await new Promise((resolve) => setTimeout(resolve, 150));
         }
         const takenAt = serverNow();
+        playShutter();
         try {
             const shot = await lens.capture(lens.flash === "flash" ? flash : "off");
             enqueue(code, shot.uri, takenAt);
@@ -609,7 +621,11 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     accessibilityRole="button"
                     accessibilityLabel={t("camera.flip")}
                     hitSlop={12}
-                    style={{ opacity: lens.flip.available ? 1 : 0.35 }}
+                    style={{
+                        width: 64,
+                        alignItems: "flex-end",
+                        opacity: lens.flip.available ? 1 : 0.35,
+                    }}
                 >
                     <Icon icon={icons.flip} size={23} color={TOOL} />
                 </Pressable>
@@ -849,14 +865,14 @@ const styles = StyleSheet.create({
         backgroundColor: "rgba(13, 13, 13, 0.72)",
     },
     tools: {
-        flexDirection: "row",
         justifyContent: "space-between",
+        flexDirection: "row",
         alignItems: "center",
         paddingTop: 18,
         paddingHorizontal: 30,
         paddingBottom: 8,
     },
-    flash: { flexDirection: "row", alignItems: "center", gap: 3, minWidth: 23 },
+    flash: { flexDirection: "row", alignItems: "center", gap: 3, width: 64 },
     flashAuto: { fontSize: 11, lineHeight: 13, color: TOOL },
     zoom: {
         flexDirection: "row",

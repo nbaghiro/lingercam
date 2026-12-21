@@ -6,9 +6,11 @@ import {
     type ExpoPushReceipt,
     type ExpoPushTicket,
 } from "expo-server-sdk";
+import { joinsOpen } from "@linger/core/events";
+import { TIERS } from "@linger/core/pricing";
 import nodemailer from "nodemailer";
 import { boss, db, events, guests, pushTokens } from "./db.ts";
-import { errorDetail, log, maskEmail } from "./http.ts";
+import { devRoutes, errorDetail, log, maskEmail } from "./http.ts";
 
 const accessToken = process.env.EXPO_ACCESS_TOKEN || undefined;
 const mailFrom = process.env.MAIL_FROM ?? "LingerCam <hello@lingercam.app>";
@@ -25,7 +27,15 @@ export const RECEIPT_MINUTES = 15;
 
 async function sendWithExpo(messages: ExpoPushMessage[]): Promise<ExpoPushTicket[]> {
     if (!accessToken) {
-        log("info", "push skipped, EXPO_ACCESS_TOKEN is not set", { count: messages.length });
+        const pushes = [
+            ...new Set(messages.map((m) => `${String(m.data?.type)}: ${m.body ?? ""}`)),
+        ];
+        log("info", "push skipped, EXPO_ACCESS_TOKEN is not set", {
+            count: messages.length,
+            types: [...new Set(messages.map((m) => String(m.data?.type)))],
+            // The text carries event titles, so it's only logged where the data is made up.
+            ...(devRoutes ? { pushes } : {}),
+        });
         return [];
     }
     const expo = new Expo({ accessToken });
@@ -69,9 +79,10 @@ async function prune(tokens: string[]): Promise<void> {
     log("info", "push tokens pruned", { count: tokens.length });
 }
 
-export async function sendPush(messages: ExpoPushMessage[]): Promise<number> {
+export async function sendPush(messages: ExpoPushMessage[], retry = false): Promise<number> {
     const valid = messages.filter((m) => typeof m.to === "string" && Expo.isExpoPushToken(m.to));
     if (valid.length === 0) return 0;
+    let accepted = 0;
     try {
         const tickets = await push.send(valid);
         const dead: string[] = [];
@@ -83,15 +94,19 @@ export async function sendPush(messages: ExpoPushMessage[]): Promise<number> {
             else if (isDead(ticket)) dead.push(token);
             else log("warn", "push ticket error", { detail: ticket.message });
         });
+        accepted = sent.length;
         await prune(dead);
+        if (retry && tickets.length > dead.length && !accepted)
+            throw new Error("Expo refused the push");
         if (sent.length > 0) {
             const at = new Date(Date.now() + RECEIPT_MINUTES * 60_000);
             await boss.sendAfter("push-receipts", { tickets: sent }, null, at);
         }
     } catch (error) {
+        if (retry && !accepted) throw error;
         log("warn", "push failed", { error: errorDetail(error) });
     }
-    return valid.length;
+    return retry ? accepted : valid.length;
 }
 
 export async function checkReceipts(tickets: SentTicket[]): Promise<number> {
@@ -105,6 +120,9 @@ export async function checkReceipts(tickets: SentTicket[]): Promise<number> {
 }
 
 export async function startNotifyWorkers(): Promise<void> {
+    await boss.work<{ id: string; limit: number }>("event-full", async (jobs) => {
+        for (const { data } of jobs) await notifyFull(data.id, data.limit);
+    });
     await boss.work<{ tickets: SentTicket[] }>("push-receipts", async (jobs) => {
         for (const job of jobs) await checkReceipts(job.data.tickets);
     });
@@ -159,8 +177,9 @@ export function revealLine(title: string, photos: number, people: number): strin
     return `${ready} ${plural(photos, "moment", "moments")} from ${plural(people, "person", "people")}.`;
 }
 
-export function fullLine(title: string): string {
-    return `${title} is full. Make room for more guests.`;
+export function fullLine(title: string, limit: number): string {
+    const full = `${title} is full.`;
+    return TIERS.some((tier) => tier.guests > limit) ? `${full} Make room for more guests.` : full;
 }
 
 export function hiddenLine(title: string): string {
@@ -174,27 +193,44 @@ interface Notified {
     settings: { title: string };
 }
 
-export async function notifyFull(event: Notified): Promise<boolean> {
-    const [claimed] = await db
-        .update(events)
-        .set({ fullNoticeLimit: sql`${events.guestLimit}` })
-        .where(
-            and(
-                eq(events.id, event.id),
-                sql`${events.fullNoticeLimit} is distinct from ${events.guestLimit}`,
-            ),
-        )
-        .returning({ id: events.id });
-    if (!claimed) return false;
+export async function queueFull(id: string, limit: number): Promise<void> {
+    try {
+        await boss.send(
+            "event-full",
+            { id, limit },
+            {
+                singletonKey: `${id}:${limit}`,
+                retryLimit: 5,
+                retryDelay: 2,
+                retryBackoff: true,
+            },
+        );
+    } catch (error) {
+        log("warn", "full notice queue failed", { eventId: id, error: errorDetail(error) });
+    }
+}
+
+export async function notifyFull(id: string, limit: number): Promise<boolean> {
+    const pending = and(
+        eq(events.id, id),
+        eq(events.guestLimit, limit),
+        sql`${events.fullNoticeLimit} is distinct from ${limit}`,
+    );
+    const [event] = await db.select().from(events).where(pending);
+    if (!event || !joinsOpen(event.state, event.settings, event.revealedAt, new Date()))
+        return false;
     const tokens = await eventTokens(event, { guests: false });
-    await sendPush(
+    const accepted = await sendPush(
         tokens.map((to) => ({
             to,
-            body: fullLine(event.settings.title),
+            body: fullLine(event.settings.title, limit),
             sound: "default",
             data: { type: "full", url: `/e/${event.code}`, code: event.code },
         })),
+        true,
     );
+    if (!accepted) return false;
+    await db.update(events).set({ fullNoticeLimit: limit }).where(pending);
     return true;
 }
 

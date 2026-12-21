@@ -206,7 +206,16 @@ function plan(now: Date): SeedEvent[] {
                 visibility: "everyone",
                 look: "mono@1",
             },
-            guests: ["Jun K.", "Lena W.", "Tom B.", "Ade O."],
+            guests: [
+                "Jun K.",
+                "Lena W.",
+                "Tom B.",
+                "Ade O.",
+                "Mira P.",
+                "Sol R.",
+                "Ines D.",
+                "Kofi A.",
+            ],
             photos: [
                 "p-couch.jpg",
                 "p-group.jpg",
@@ -410,7 +419,7 @@ function plan(now: Date): SeedEvent[] {
                 startsAt: iso(new Date(now.getTime() - 2 * HOUR)),
                 endsAt: iso(new Date(now.getTime() + 9 * 60_000)),
                 timeZone: ZONE,
-                revealMode: "at-end",
+                revealMode: "next-morning",
                 shotsPerGuest: 12,
                 visibility: "everyone",
                 look: "natural@1",
@@ -535,7 +544,16 @@ function plan(now: Date): SeedEvent[] {
                 visibility: "everyone",
                 look: "natural@1",
             },
-            guests: ["Hana S.", "Ben A.", "Lena W."],
+            guests: [
+                "Hana S.",
+                "Ben A.",
+                "Lena W.",
+                "Raf T.",
+                "Noor H.",
+                "Eli V.",
+                "Dana C.",
+                "Yuki M.",
+            ],
             photos: ["p-dance.jpg", "p-cheer.jpg", "p-hero.jpg", "p-hug.jpg"],
         },
         {
@@ -946,9 +964,15 @@ export async function leaveSeedGuests(device: string): Promise<void> {
     for (const spec of mine) {
         const event = rows.find((row) => row.code === spec.code);
         if (!event) continue;
+        const seat = `seed-${spec.code.toLowerCase()}-guest-${spec.you}`;
+        const [free] = await db
+            .select({ id: guests.id })
+            .from(guests)
+            .where(and(eq(guests.eventId, event.id), eq(guests.device, seat)));
+        if (free) continue;
         await db
             .update(guests)
-            .set({ device: `seed-${spec.code.toLowerCase()}-guest-${spec.you}` })
+            .set({ device: seat })
             .where(and(eq(guests.eventId, event.id), eq(guests.device, device)));
     }
     await db.delete(guests).where(and(eq(guests.device, device), eq(guests.isHost, false)));

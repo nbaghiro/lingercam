@@ -9,7 +9,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { endPastActivities } from "@/activity";
 import { loadSession } from "@/api";
 import { withTracking } from "@/monitoring";
-import { resyncReminders, useNotificationTaps } from "@/notify";
+import { resyncReminders, useNotificationTaps, usePushOwner } from "@/notify";
 import { claimPending } from "@/purchase";
 import { ConfirmHost, FONTS, ToastHost, color } from "@/ui";
 import { resumeUploads } from "@/uploads";
@@ -52,6 +52,7 @@ function RootLayout() {
     }, [ready]);
 
     useNotificationTaps(ready);
+    usePushOwner();
 
     if (!ready) return null;
     return (
