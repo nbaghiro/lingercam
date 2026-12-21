@@ -16,7 +16,7 @@
         "test": "pnpm --filter @linger/core --filter api test",
         "check": "pnpm static && pnpm test",
         "test:ios": "node scripts/check.ts ios",
-        "test:export": "node scripts/check.ts links && E2E_EXPORT=1 playwright test site.e2e.ts home.e2e.ts --forbid-only",
+        "test:export": "node scripts/check.ts links && E2E_EXPORT=1 playwright test site.e2e.ts home.e2e.ts uploads.e2e.ts --grep 'site.e2e|home.e2e|offline camera reload' --forbid-only",
         "test:e2e": "playwright test --forbid-only",
         "device:on": "node scripts/device.mjs on",
         "device:staging": "node scripts/device.mjs staging",

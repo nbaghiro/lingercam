@@ -75,7 +75,6 @@ function update(id: string, patch: Partial<Upload>): void {
 }
 
 const held = new Map<string, Blob>();
-const writes = new Map<string, Promise<unknown>>();
 let database: Promise<IDBDatabase> | undefined;
 
 function photos(): Promise<IDBDatabase> {
@@ -139,7 +138,6 @@ interface Local {
 
 async function open(upload: Upload): Promise<Local | null> {
     if (upload.uri.startsWith(STORED)) {
-        await writes.get(upload.id);
         const blob = await storedBlob(upload.id);
         if (!blob) return null;
         const uri = URL.createObjectURL(blob);
@@ -217,19 +215,14 @@ function knownLeft(code: string): number | null | undefined {
     return raw === "unlimited" ? null : Number(raw);
 }
 
-export function enqueue(code: string, uri: string, takenAt: Date): void {
+export async function enqueue(code: string, uri: string, takenAt: Date): Promise<void> {
     const id = randomUUID();
     let kept = uri;
     if (WEB && !uri.startsWith("file:")) {
         kept = STORED;
-        writes.set(
-            id,
-            fetch(uri)
-                .then((res) => res.blob())
-                .then((blob) => storeBlob(id, blob))
-                .catch(() => null)
-                .finally(() => writes.delete(id)),
-        );
+        const response = await fetch(uri);
+        if (!response.ok) throw new Error("Unreadable capture");
+        await storeBlob(id, await response.blob());
     }
     queue = [
         ...queue,

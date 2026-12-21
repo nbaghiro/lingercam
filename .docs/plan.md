@@ -246,12 +246,6 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
 
-- 2026-12-17. The iOS management flow reproduced a missing event when a host opened a new link before the list refreshed. The app now checks the host role and reloads a missing event. The optional iOS invitation test uses the simulator QR, two Chromium guests and the original link after deletion. Both browsers check keyboard focus and submission at 320 px.
-
-- 2026-12-17. Desktop Save all groups JPEGs in bounded ZIP files because Chromium discarded downloads during a real gallery run. Device albums still use the native library. First email sign-in uses the registration result instead of a clock heuristic. Browser coverage includes worker downtime, transfer by email, hidden photos, removal, denied camera access, queued uploads and a real closed-event refusal. The iOS account flow resumes a draft and deletes the temporary account.
-
-- 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
-
 - 2026-12-20: in an app's own browser (Instagram, Facebook, Messenger, WhatsApp on Android,
   TikTok, Snapchat and other web views), the join sheet doesn't ask for the camera. It says "Open
   this page in Safari" on iPhone or "in Chrome" on Android, shows the link and a Copy link button,
@@ -261,7 +255,13 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
   or can't start it, is no longer reported as having blocked it. F17.
 - 2026-12-20: a development-only route, `POST /v1/dev/limits/reset` (behind `DEV_ROUTES`),
   clears the API's request limits, and each browser test file calls it first, so the suite's
-  joins from one address don't run into the per-address join limit. F55.
+  joins from one address don't run into the per-address join limit. F67.
+
+- 2026-12-17. The iOS management flow reproduced a missing event when a host opened a new link before the list refreshed. The app now checks the host role and reloads a missing event. The optional iOS invitation test uses the simulator QR, two Chromium guests and the original link after deletion. Both browsers check keyboard focus and submission at 320 px.
+
+- 2026-12-17. Desktop Save all groups JPEGs in bounded ZIP files because Chromium discarded downloads during a real gallery run. Device albums still use the native library. First email sign-in uses the registration result instead of a clock heuristic. Browser coverage includes worker downtime, transfer by email, hidden photos, removal, denied camera access, queued uploads and a real closed-event refusal. The iOS account flow resumes a draft and deletes the temporary account.
+
+- 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
 
 Filled in as phases complete.
 

@@ -20,6 +20,13 @@ const VIDEO: MediaTrackConstraints = {
 };
 
 export function CameraScreen() {
+    useEffect(() => {
+        if (!__DEV__ && "serviceWorker" in navigator) {
+            navigator.serviceWorker
+                .register("/offline.js", { type: "module", scope: "/" })
+                .catch(() => null);
+        }
+    }, []);
     const event = useCameraEvent();
     const lens = useWebLens(event.look, event.code);
     return <CameraFrame event={event} lens={lens} />;
@@ -58,7 +65,7 @@ function installed(): boolean {
 }
 
 const OPEN_IN =
-    typeof navigator === "undefined" ? null : inAppBrowser(navigator.userAgent, installed());
+    typeof window === "undefined" ? null : inAppBrowser(navigator.userAgent, installed());
 
 function copyJoinLink(code: string): void {
     copyLink(joinLink(code))
@@ -105,10 +112,13 @@ export function useCameraAccess(): CameraAccess {
 
     useEffect(() => {
         let live = true;
+        let current: PermissionStatus | undefined;
         navigator.permissions
             ?.query({ name: "camera" })
             .then((status) => {
-                if (live) setState(status.state);
+                if (!live) return;
+                current = status;
+                setState(status.state);
                 status.onchange = () => {
                     if (live) setState(status.state);
                 };
@@ -116,6 +126,7 @@ export function useCameraAccess(): CameraAccess {
             .catch(() => null);
         return () => {
             live = false;
+            if (current) current.onchange = null;
         };
     }, []);
 
@@ -267,12 +278,16 @@ function useWebLens(look: LookId, code: string): Lens {
         let live = true;
         let opened: MediaStream | null = null;
         if (!visible || !("mediaDevices" in navigator)) return;
+        const ended = () => {
+            if (live) setStatus("busy");
+        };
         const use = (s: MediaStream) => {
             opened = s;
             if (!live) {
                 stopStream(s);
                 return;
             }
+            for (const track of s.getVideoTracks()) track.addEventListener("ended", ended);
             setStream(s);
             setStatus("live");
         };
@@ -288,7 +303,11 @@ function useWebLens(look: LookId, code: string): Lens {
         }
         return () => {
             live = false;
-            if (opened) stopStream(opened);
+            if (opened) {
+                for (const track of opened.getVideoTracks())
+                    track.removeEventListener("ended", ended);
+                stopStream(opened);
+            }
             setStream(null);
         };
     }, [facing, attempt, visible]);

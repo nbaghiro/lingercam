@@ -513,7 +513,7 @@ test.describe("the camera", () => {
         await page.goto(`/e/${event.code}/camera`);
         await expect(
             page.getByRole("button", {
-                name: /^(That was your last photo\. See the event|See the event\. 1)/,
+                name: /^(Most recent photo\. See the event|See the event\. 1)/,
             }),
         ).toBeVisible();
     });

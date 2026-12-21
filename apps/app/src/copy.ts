@@ -298,7 +298,7 @@ const en = {
     "camera.flashOnValue": "On",
     "camera.flashOffValue": "Off",
     "camera.opensIn": "Opens in {time}",
-    "camera.lastShot": "That was your last photo. See the event",
+    "camera.lastShot": "Most recent photo. See the event",
     "camera.lastSending":
         "{count, plural, one {See the event. # photo is still sending} other {See the event. # photos are still sending}}",
     "camera.noLastShot": "See the event",

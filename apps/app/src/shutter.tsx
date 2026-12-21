@@ -342,7 +342,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
         const takenAt = serverNow();
         try {
             const shot = await lens.capture(lens.flash === "flash" ? flash : "off");
-            enqueue(code, shot.uri, takenAt);
+            await enqueue(code, shot.uri, takenAt);
             if (last) forgetThumb(last);
             setLast(shot.thumb);
             storage.set(lastKey(code), shot.thumb);

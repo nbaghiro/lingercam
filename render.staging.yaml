@@ -90,7 +90,7 @@ services:
     runtime: static
     buildCommand: >-
       pnpm install --frozen-lockfile --prod=false &&
-      pnpm --filter app exec expo export --platform web
+      pnpm --filter app export:web
     staticPublishPath: apps/app/dist
     # Files in the build are served as they are; these rules cover every other path, in order.
     # A shared /<code> link goes to the API, which returns index.html with the event's preview
