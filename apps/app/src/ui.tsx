@@ -814,22 +814,31 @@ export interface ScreenProps {
     scroll?: boolean;
     footer?: ReactNode;
     padded?: boolean;
+    sheet?: boolean;
     style?: StyleProp<ViewStyle>;
 }
 
-export function Screen({ children, scroll = false, footer, padded = true, style }: ScreenProps) {
+export function Screen({
+    children,
+    scroll = false,
+    footer,
+    padded = true,
+    sheet = false,
+    style,
+}: ScreenProps) {
     const insets = useSafeAreaInsets();
-    const pad: ViewStyle = padded
-        ? { paddingTop: insets.top + 12, paddingHorizontal: gutter }
-        : { paddingTop: 0 };
+    // A scrolling screen starts below the status bar, so nothing scrolls under it.
+    const top = !padded ? 0 : sheet ? 12 : insets.top;
     const bottom = Math.max(insets.bottom, 12) + 10;
+    const sides: ViewStyle = padded ? { paddingHorizontal: gutter } : {};
     return (
         <KeyboardAvoidingView style={styles.screen} behavior="padding">
             {scroll ? (
                 <ScrollView
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, marginTop: top }}
                     contentContainerStyle={[
-                        pad,
+                        sides,
+                        { paddingTop: padded ? 12 : 0 },
                         { paddingBottom: footer ? 24 : bottom, flexGrow: 1 },
                         style,
                     ]}
@@ -840,7 +849,14 @@ export function Screen({ children, scroll = false, footer, padded = true, style 
                     {children}
                 </ScrollView>
             ) : (
-                <View style={[{ flex: 1 }, pad, footer ? null : { paddingBottom: bottom }, style]}>
+                <View
+                    style={[
+                        { flex: 1, paddingTop: padded ? top + 12 : 0 },
+                        sides,
+                        footer ? null : { paddingBottom: bottom },
+                        style,
+                    ]}
+                >
                     {children}
                 </View>
             )}
@@ -1051,15 +1067,17 @@ function ModalSheet({ visible, onClose, onBack, onShow, children }: SheetProps) 
 export function Scrim({
     stops,
     tint = color.night,
+    across = false,
 }: {
     stops: readonly (readonly [number, number])[];
     tint?: string;
+    across?: boolean;
 }) {
     const id = useId().replace(/:/g, "");
     return (
         <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
             <Defs>
-                <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                <LinearGradient id={id} x1="0" y1="0" x2={across ? 1 : 0} y2={across ? 0 : 1}>
                     {stops.map(([offset, opacity]) => (
                         <Stop key={offset} offset={offset} stopColor={tint} stopOpacity={opacity} />
                     ))}
@@ -1570,6 +1588,7 @@ const styles = StyleSheet.create({
         color: color.paper,
         paddingTop: 8,
         paddingBottom: 14,
+        paddingHorizontal: 0,
         borderBottomWidth: 1,
         borderBottomColor: color.rule,
     },

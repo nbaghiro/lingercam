@@ -148,16 +148,23 @@ export function lateUploadsUntil(event: { endsAt: string; revealsAt: string }): 
     return new Date(from + LATE_UPLOAD_DAYS * 86_400_000);
 }
 
+// The app learns the server's time from the Date header, which counts whole seconds, and a
+// phone's clock drifts after that. A minute covers both and still refuses a photo from before.
+export const JOIN_CLOCK_SLACK_MS = 60_000;
+
 export function canReserve(
     event: ShootingWindow & { revealsAt: string },
     takenAt: Date,
     now: Date,
+    joinedAt: Date,
 ): boolean {
     if (canShoot(event, now)) return true;
     const taken = takenAt.getTime();
     return (
         (event.state === "live" || event.state === "ended" || event.state === "revealed") &&
         taken >= Date.parse(event.startsAt) &&
+        joinedAt.getTime() < Date.parse(event.endsAt) &&
+        taken >= joinedAt.getTime() - JOIN_CLOCK_SLACK_MS &&
         taken <= Date.parse(event.endsAt) &&
         now.getTime() <= lateUploadsUntil(event).getTime()
     );

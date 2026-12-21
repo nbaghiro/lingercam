@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { stripTypeScriptTypes } from "node:module";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dir = new URL("./dist/.well-known/", import.meta.url);
 const appleFile = new URL("apple-app-site-association", dir);
@@ -47,4 +49,28 @@ if (
 if (!release) {
     if (team) writeFileSync(appleFile, JSON.stringify(apple, null, 4) + "\n");
     if (certs) writeFileSync(androidFile, JSON.stringify(android, null, 4) + "\n");
+}
+
+const dist = new URL("./dist/", import.meta.url);
+if (!release && existsSync(new URL("index.html", dist))) {
+    const files = readdirSync(dist, { recursive: true, encoding: "utf8" })
+        .filter(
+            (file) =>
+                file === "index.html" ||
+                /^(?:_expo|assets)\/.*\.(js|css|woff2?|ttf|otf)$/.test(file),
+        )
+        .map((file) => "/" + file)
+        .sort();
+    const worker = stripTypeScriptTypes(
+        readFileSync(new URL("./offline.ts", import.meta.url), "utf8"),
+    );
+    const version = createHash("sha256")
+        .update(JSON.stringify(files))
+        .update(worker)
+        .update(readFileSync(new URL("index.html", dist)))
+        .digest("hex");
+    writeFileSync(
+        new URL("offline.js", dist),
+        `const files = ${JSON.stringify(files)}, version = "${version}";\n${worker}`,
+    );
 }

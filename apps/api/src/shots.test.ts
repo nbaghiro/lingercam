@@ -16,7 +16,7 @@ import {
     sweepUploaded,
     type Candidate,
 } from "./shots.ts";
-import { exists, keys, list, MAX_UPLOAD_BYTES, put } from "./storage.ts";
+import { exists, get, keys, list, MAX_UPLOAD_BYTES, put } from "./storage.ts";
 import {
     call,
     join,
@@ -528,9 +528,13 @@ describe("after the reveal", () => {
 });
 
 describe("late photos", () => {
-    async function endedLongAgo(days: number) {
+    async function liveEvent() {
         const { token } = await newHost();
-        const event = await newEvent(token, { live: true, settings: { revealMode: "at-end" } });
+        return newEvent(token, { live: true, settings: { revealMode: "at-end" } });
+    }
+
+    async function endedLongAgo(days: number, given?: { code: string }) {
+        const event = given ?? (await liveEvent());
         const guest = await join(event.code);
         const day = 86_400_000;
         const [row] = await db.select().from(events).where(eq(events.code, event.code));
@@ -548,7 +552,16 @@ describe("late photos", () => {
                 },
             })
             .where(eq(events.id, row.id));
-        return { event, guest, takenAt: new Date(ends - 3_600_000).toISOString() };
+        await db
+            .update(guests)
+            .set({ joinedAt: new Date(ends - 4 * 3_600_000) })
+            .where(eq(guests.id, guest.guestId));
+        return {
+            event,
+            guest,
+            endsAt: new Date(ends),
+            takenAt: new Date(ends - 3_600_000).toISOString(),
+        };
     }
 
     test("a photo taken while the camera was open is accepted for 7 days after the reveal", async () => {
@@ -564,6 +577,24 @@ describe("late photos", () => {
             json: { takenAt: old.takenAt },
         });
         expect(refused.body.code).toBe("not-shooting");
+    });
+
+    test("a photo taken before its guest joined is refused", async () => {
+        const event = await liveEvent();
+        const latecomer = await join(event.code, "Latecomer");
+        const ended = await endedLongAgo(1, event);
+        await db
+            .update(guests)
+            .set({ joinedAt: new Date(ended.endsAt.getTime() + 1) })
+            .where(eq(guests.id, latecomer.guestId));
+        const refused = await call("POST", `/v1/e/${ended.event.code}/shots`, {
+            device: latecomer.device,
+            json: { takenAt: new Date(ended.endsAt.getTime() - 1).toISOString() },
+        });
+        expect(refused.status).toBe(409);
+        expect(refused.body.code).toBe("not-shooting");
+        const kept = await db.select().from(shots).where(eq(shots.guestId, latecomer.guestId));
+        expect(kept).toHaveLength(0);
     });
 });
 
@@ -739,6 +770,56 @@ describe("reports reach the host", () => {
 });
 
 describe("developing", () => {
+    test("only the developed copy is kept, with no location or camera details", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const guest = await join(event.code);
+        const original = await sharp({
+            create: { width: 4032, height: 3024, channels: 3, background: "#8a6f52" },
+        })
+            .withExif({
+                IFD0: { Make: "Phone Maker", Model: "Phone 9" },
+                IFD3: {
+                    GPSLatitudeRef: "N",
+                    GPSLatitude: "51/1 30/1 0/1",
+                    GPSLongitudeRef: "W",
+                    GPSLongitude: "0/1 7/1 0/1",
+                },
+            })
+            .withXmp(
+                '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF ' +
+                    'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+                    '<rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/" ' +
+                    'exif:GPSLatitude="51,30N"/></rdf:RDF></x:xmpmeta>',
+            )
+            .jpeg()
+            .toBuffer();
+        expect((await sharp(original).metadata()).exif).toBeDefined();
+        const reserved = await call("POST", `/v1/e/${event.code}/shots`, {
+            device: guest.device,
+        });
+        expect(await upload(field(reserved, "uploadUrl"), original)).toBe(200);
+        const id = field(reserved, "shotId");
+        await call("POST", `/v1/shots/${id}/confirm`, { device: guest.device });
+        expect((await developShot(id))?.state).toBe("developed");
+
+        const folder = keys.shotFolder(event.id, id);
+        expect((await list(folder)).sort()).toEqual([
+            keys.shot(event.id, id, "developed"),
+            keys.shot(event.id, id, "thumb"),
+        ]);
+        for (const variant of ["developed", "thumb"] as const) {
+            const file = await get(keys.shot(event.id, id, variant));
+            const meta = await sharp(file).metadata();
+            expect(meta.exif).toBeUndefined();
+            expect(meta.xmp).toBeUndefined();
+            expect(meta.iptc).toBeUndefined();
+            expect(file.toString("latin1")).not.toMatch(/Exif\0\0|ns\.adobe\.com|Phone 9/);
+        }
+        const developed = await sharp(await get(keys.shot(event.id, id, "developed"))).metadata();
+        expect([developed.width, developed.height]).toEqual([2048, 1536]);
+    });
+
     test("a demo photo develops to 2048 px and a 512 px thumbnail in good time", async () => {
         const original = await readFile(
             new URL("../../../brand/photos/w-dance.jpg", import.meta.url),

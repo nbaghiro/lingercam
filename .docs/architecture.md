@@ -128,6 +128,7 @@ linger/
 │       │   ├── reveal.ts        reveal modes and time math
 │       │   ├── pricing.ts       tiers, add-ons, store product ids
 │       │   ├── film.ts          looks: parameters and the Skia shader source
+│       │   ├── zones.ts         every IANA time zone, for the host's zone search
 │       │   └── *.test.ts
 │       └── package.json
 │

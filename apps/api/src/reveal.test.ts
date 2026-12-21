@@ -2,7 +2,16 @@ import type { ExpoPushMessage } from "expo-server-sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { boss, db, events, guests, pushTokens, startQueue, stopQueue } from "./db.ts";
-import { checkReceipts, mail, pooled, push, sendPush } from "./notify.ts";
+import {
+    checkReceipts,
+    fullLine,
+    mail,
+    notifyFull,
+    pooled,
+    push,
+    sendPush,
+    startNotifyWorkers,
+} from "./notify.ts";
 import { advance, revealOverdue, sendRevealEmail, startRevealWorker } from "./reveal.ts";
 import { developShot, startShotWorkers } from "./shots.ts";
 import {
@@ -24,6 +33,7 @@ const sent: ExpoPushMessage[] = [];
 beforeAll(async () => {
     await startQueue();
     await boss.deleteQueuedJobs("develop");
+    await startNotifyWorkers();
     await startShotWorkers();
     await startRevealWorker();
     push.send = async (messages) => {
@@ -34,6 +44,14 @@ beforeAll(async () => {
 
 function pushed(code: string, type: string): ExpoPushMessage[] {
     return sent.filter((m) => m.data?.code === code && m.data.type === type);
+}
+
+/** The full notice goes out after the join that fills the event has answered. */
+function fullPushes(code: string, count: number): Promise<ExpoPushMessage[]> {
+    return waitFor(async () => {
+        const full = pushed(code, "full");
+        return full.length >= count && full;
+    });
 }
 
 afterAll(async () => {
@@ -55,10 +73,12 @@ describe("the full lifecycle", () => {
         const cover = await call("POST", `/v1/events/${event.id}/cover`, { token });
         expect(cover.status).toBe(200);
         expect(await upload(field(cover, "uploadUrl"), await samplePhoto())).toBe(200);
-        expect(await exists(keys.cover(event.id))).toBe(true);
+        expect(await exists(keys.coverUpload(event.id))).toBe(true);
         expect((await call("POST", `/v1/events/${event.id}/cover/done`, { token })).status).toBe(
             200,
         );
+        expect(await exists(keys.cover(event.id))).toBe(true);
+        expect(await exists(keys.coverUpload(event.id))).toBe(false);
         const coverRedirect = await call("GET", `/v1/e/${event.code}/cover`);
         expect(coverRedirect.status).toBe(302);
 
@@ -402,7 +422,7 @@ describe("telling people", () => {
             });
         expect((await knock()).body.code).toBe("event-full");
         expect((await knock()).body.code).toBe("event-full");
-        const full = pushed(event.code, "full");
+        const full = await fullPushes(event.code, 1);
         expect(full).toHaveLength(1);
         expect(full[0]?.body).toBe("Game night is full. Make room for more guests.");
         expect(full[0]?.to).toBe("ExponentPushToken[full-host]");
@@ -413,7 +433,95 @@ describe("telling people", () => {
         });
         for (let i = 0; i < 20; i++) await join(event.code, `More ${i}`);
         expect((await knock()).body.code).toBe("event-full");
-        expect(pushed(event.code, "full")).toHaveLength(2);
+        expect(await fullPushes(event.code, 2)).toHaveLength(2);
+    });
+
+    test("a host hears when the last place is taken, before anyone is turned away", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true, settings: { title: "Supper club" } });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[last-place]" } });
+        for (let i = 0; i < 9; i++) await join(event.code, `Guest ${i}`);
+        expect(pushed(event.code, "full")).toHaveLength(0);
+        await join(event.code, "Last in");
+        const full = await fullPushes(event.code, 1);
+        expect(full).toHaveLength(1);
+        expect(full[0]?.body).toBe("Supper club is full. Make room for more guests.");
+        const again = await call("POST", `/v1/e/${event.code}/join`, {
+            json: { name: "Late", device: "late-device-last-place-01" },
+        });
+        expect(again.body.code).toBe("event-full");
+        expect(pushed(event.code, "full")).toHaveLength(1);
+    });
+
+    test("the guest who takes the last place doesn't wait for the host's push", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true, settings: { title: "Slow push" } });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[slow-push]" } });
+        for (let i = 0; i < 9; i++) await join(event.code, `Guest ${i}`);
+        const send = push.send;
+        let release = () => {};
+        const held = new Promise<void>((resolve) => (release = resolve));
+        push.send = async (messages) => {
+            await held;
+            return send(messages);
+        };
+        try {
+            const answered = await Promise.race([
+                join(event.code, "Last in").then(() => true),
+                new Promise<false>((resolve) => setTimeout(() => resolve(false), 5000)),
+            ]);
+            expect(answered).toBe(true);
+        } finally {
+            release();
+            push.send = send;
+        }
+        expect(await fullPushes(event.code, 1)).toHaveLength(1);
+    });
+
+    test("a failed full push retries without another join and stops after acceptance", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[retry-full]" } });
+        const send = push.send;
+        let attempts = 0;
+        push.send = async (messages) => {
+            if (messages[0]?.data?.code === event.code && ++attempts === 1)
+                throw new Error("offline");
+            return send(messages);
+        };
+        try {
+            for (let i = 0; i < 10; i++) await join(event.code, `Guest ${i}`);
+            await waitFor(async () => {
+                const [row] = await db.select().from(events).where(eq(events.id, event.id));
+                return row?.fullNoticeLimit === 10;
+            });
+            expect(attempts).toBe(2);
+            expect(await notifyFull(event.id, 10)).toBe(false);
+            expect(pushed(event.code, "full")).toHaveLength(1);
+        } finally {
+            push.send = send;
+        }
+    });
+
+    test("room made before the full notice goes out keeps it for when the event really fills", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true, settings: { title: "Book club" } });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[stale-full]" } });
+        await call("POST", "/v1/billing/dev-claim", {
+            token,
+            json: { eventId: event.id, productId: "linger.tier.30" },
+        });
+        const [row] = await db.select().from(events).where(eq(events.id, event.id));
+        if (!row) throw new Error("no event");
+        expect(await notifyFull(row.id, 10)).toBe(false);
+        expect(pushed(event.code, "full")).toHaveLength(0);
+        expect(await notifyFull(row.id, 30)).toBe(true);
+        expect(pushed(event.code, "full")).toHaveLength(1);
+    });
+
+    test("a full event at the largest size isn't asked to make room", () => {
+        expect(fullLine("Wedding", 150)).toBe("Wedding is full. Make room for more guests.");
+        expect(fullLine("Wedding", 250)).toBe("Wedding is full.");
     });
 
     test("deleting an event tells its devices quietly", async () => {

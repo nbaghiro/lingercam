@@ -4,12 +4,22 @@ import { Asset } from "expo-asset";
 import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
 import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ComponentProps,
+    type RefObject,
+} from "react";
+import { Linking, Platform, StyleSheet, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useSharedValue, type SharedValue } from "react-native-reanimated";
+import {
+    Camera,
     CommonResolutions,
+    type CameraRef,
     VisionCamera,
     useCameraDevice,
     useCameraPermission,
@@ -25,11 +35,22 @@ import {
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
 import { LookImage } from "@/look";
-import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
+import { report } from "@/monitoring";
+import {
+    CameraFrame,
+    needsCamera,
+    useCameraEvent,
+    type Capture,
+    type FlashMode,
+    type Lens,
+} from "@/shutter";
 
 const MAX_EDGE = 2048;
 const THUMB_EDGE = 192;
 const MAX_PINCH_ZOOM = 8;
+// Drawing each Android frame through Skia gave black frames and native crashes, so Android shows
+// the camera's own preview and the look is applied to the photo afterwards.
+const LIVE_LOOK = Platform.OS === "ios";
 
 const effect = Skia.RuntimeEffect.Make(FILM_SHADER);
 const paint = Skia.Paint();
@@ -43,7 +64,7 @@ export function CameraScreen() {
             return () => setFocused(false);
         }, []),
     );
-    const lens = useNativeLens(event.look, focused);
+    const lens = useNativeLens(event.look, focused && needsCamera(event));
     return <CameraFrame event={event} lens={lens} />;
 }
 
@@ -70,6 +91,7 @@ export interface CameraAccess {
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;
+    openIn: "safari" | "chrome" | "other" | null;
 }
 
 export function useCameraAccess(): CameraAccess {
@@ -82,6 +104,7 @@ export function useCameraAccess(): CameraAccess {
         openSettings: () => {
             Linking.openSettings().catch(() => null);
         },
+        openIn: null,
     };
 }
 
@@ -110,13 +133,21 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     const hasCamera = useHasCamera();
     // A ref, not state: the camera hands over a new handle on every render, and keeping each one
     // in state would render again without end. A tap is state, so the focus runs in an effect.
-    const camera = useRef<SkiaCameraRef>(null);
+    const filmCamera = useRef<SkiaCameraRef>(null);
+    const plainCamera = useRef<CameraRef>(null);
     const [tap, setTap] = useState<{ x: number; y: number } | null>(null);
     const [position, setPosition] = useState<"back" | "front">("back");
     const device = useCameraDevice(
         position,
         position === "back" ? { physicalDevices: ["ultra-wide-angle", "wide-angle"] } : undefined,
     );
+    const other = useCameraDevice(position === "back" ? "front" : "back");
+    const [broken, setBroken] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+    const onFail = useCallback((error: Error) => {
+        report(error);
+        setBroken(true);
+    }, []);
     const photos = usePhotoOutput({
         targetResolution: CommonResolutions.QHD_4_3,
         containerFormat: "jpeg",
@@ -142,25 +173,28 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     const onFrame = useCallback(
         (frame: Frame, render: (draw: (state: SkiaOnFrameState) => void) => void) => {
             "worklet";
-            render(({ canvas, frameTexture }) => {
-                if (!effect) {
-                    canvas.drawImage(frameTexture, 0, 0);
-                    return;
-                }
-                const image = frameTexture.makeShaderOptions(
-                    TileMode.Clamp,
-                    TileMode.Clamp,
-                    FilterMode.Linear,
-                    MipmapMode.None,
-                );
-                const shader = effect.makeShaderWithChildren(
-                    [frameTexture.width(), frameTexture.height(), ...uniforms],
-                    [image],
-                );
-                paint.setShader(shader);
-                canvas.drawImage(frameTexture, 0, 0, paint);
-            });
-            frame.dispose();
+            try {
+                render(({ canvas, frameTexture }) => {
+                    if (!effect) {
+                        canvas.drawImage(frameTexture, 0, 0);
+                        return;
+                    }
+                    const image = frameTexture.makeShaderOptions(
+                        TileMode.Clamp,
+                        TileMode.Clamp,
+                        FilterMode.Linear,
+                        MipmapMode.None,
+                    );
+                    const shader = effect.makeShaderWithChildren(
+                        [frameTexture.width(), frameTexture.height(), ...uniforms],
+                        [image],
+                    );
+                    paint.setShader(shader);
+                    canvas.drawImage(frameTexture, 0, 0, paint);
+                });
+            } finally {
+                frame.dispose();
+            }
         },
         [uniforms],
     );
@@ -183,7 +217,9 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     );
 
     useEffect(() => {
-        if (tap) camera.current?.focusTo(tap).catch(() => null);
+        if (!tap) return;
+        const camera = LIVE_LOOK ? filmCamera.current : plainCamera.current;
+        camera?.focusTo(tap).catch(() => null);
     }, [tap]);
 
     if (demo) {
@@ -226,7 +262,18 @@ function useNativeLens(look: LookId, active: boolean): Lens {
                         message: t("join.cameraDenied"),
                         action: { label: t("join.openSettings"), run: access.openSettings },
                     }
-              : null;
+              : broken
+                ? {
+                      message: t("camera.didntStart"),
+                      action: {
+                          label: t("common.retry"),
+                          run: () => {
+                              setBroken(false);
+                              setAttempt((n) => n + 1);
+                          },
+                      },
+                  }
+                : null;
 
     const front = position === "front";
 
@@ -235,15 +282,16 @@ function useNativeLens(look: LookId, active: boolean): Lens {
             device && access.granted ? (
                 <GestureDetector gesture={gestures}>
                     <View style={StyleSheet.absoluteFill} collapsable={false}>
-                        <SkiaCamera
-                            ref={camera}
-                            style={StyleSheet.absoluteFill}
+                        <LensCamera
+                            key={`${device.id}-${attempt}`}
+                            filmRef={filmCamera}
+                            plainRef={plainCamera}
                             device={device}
-                            isActive={active}
-                            outputs={[photos]}
+                            isActive={active && !broken}
+                            photos={photos}
                             zoom={zoom}
                             onFrame={onFrame}
-                            enablePreviewSizedOutputBuffers
+                            onFail={onFail}
                         />
                     </View>
                 </GestureDetector>
@@ -252,7 +300,7 @@ function useNativeLens(look: LookId, active: boolean): Lens {
             const photo = await photos.capturePhoto(
                 {
                     flashMode: device?.hasFlash && !front ? flash : "off",
-                    enableShutterSound: true,
+                    enableShutterSound: false,
                 },
                 {},
             );
@@ -279,13 +327,49 @@ function useNativeLens(look: LookId, active: boolean): Lens {
         flash: front ? "screen" : device?.hasFlash ? "flash" : "none",
         zoom: { wide, available: hasWide, set: setWide },
         flip: {
-            available: true,
+            available: other !== undefined,
             run: () => {
                 setWide(false);
+                setBroken(false);
                 setPosition((p) => (p === "back" ? "front" : "back"));
             },
         },
         demo: false,
         blocked,
     };
+}
+
+type PlainProps = ComponentProps<typeof Camera>;
+
+interface LensCameraProps {
+    filmRef: RefObject<SkiaCameraRef | null>;
+    plainRef: RefObject<CameraRef | null>;
+    device: PlainProps["device"];
+    isActive: boolean;
+    photos: ReturnType<typeof usePhotoOutput>;
+    zoom: SharedValue<number>;
+    onFrame: ComponentProps<typeof SkiaCamera>["onFrame"];
+    onFail: (error: Error) => void;
+}
+
+function LensCamera({ filmRef, plainRef, photos, onFrame, onFail, ...shared }: LensCameraProps) {
+    const active = shared.isActive;
+    const onError = useCallback(
+        (error: Error) => {
+            if (!active || error.message.includes("Camera is not active")) return;
+            onFail(error);
+        },
+        [active, onFail],
+    );
+    const common = {
+        ...shared,
+        style: StyleSheet.absoluteFill,
+        outputs: [photos],
+        onError,
+    };
+    return LIVE_LOOK ? (
+        <SkiaCamera ref={filmRef} {...common} onFrame={onFrame} enablePreviewSizedOutputBuffers />
+    ) : (
+        <Camera ref={plainRef} {...common} />
+    );
 }

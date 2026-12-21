@@ -20,6 +20,7 @@ const en = {
     "common.turnOn": "Turn on",
     "common.stop": "Stop",
     "common.copied": "Link copied",
+    "common.copyFailed": "The link didn't copy. Press and hold it to copy it instead.",
 
     "welcome.title": "Every guest gets a camera. Everyone gets the night.",
     "welcome.body":
@@ -181,6 +182,7 @@ const en = {
     "create.deleteDraftBody": "The draft and its cover photo are deleted. This can't be undone.",
     "create.name.zoneChange": "Change time zone",
     "create.name.zoneSearch": "Search by city",
+    "create.name.zoneNone": "No time zone matches that. Try the nearest big city.",
     "create.rules.revealBefore": "The reveal needs to be at or after the end.",
 
     "reveal.right-away": "Right away",
@@ -272,12 +274,20 @@ const en = {
     "camera.out": "That's your roll",
     "camera.outBody": "You've used every shot. The photos appear {when}.",
     "camera.flip": "Switch camera",
+    "camera.didntStart": "The camera didn't start. Please try again.",
     "camera.shutter": "Take photo",
     "camera.zoom": "Zoom {level}",
     "camera.webDenied":
-        "The browser blocked the camera. Allow it from the address bar, then try again.",
+        "The browser blocked the camera. Allow it in this site's settings, then try again.",
+    "camera.inAppTitle":
+        "Open this page in {browser, select, safari {Safari} chrome {Chrome} other {your browser}}",
+    "camera.inAppBody":
+        "The camera can't open in this app's browser. Copy the link, then paste it into {browser, select, safari {Safari} chrome {Chrome} other {your browser}} to take photos.",
+    "camera.copyLink": "Copy link",
     "camera.failed": "The photo didn't take. Please try again.",
     "camera.none": "LingerCam couldn't find a camera on this device.",
+    "camera.busy":
+        "LingerCam couldn't start the camera. Close any other app that's using it, then try again.",
     "camera.seeEvent": "See the event",
     "camera.closesIn": "Closes in {minutes, number} min",
     "camera.closed": "The camera has closed. Photos appear {when}.",
@@ -285,11 +295,12 @@ const en = {
     "camera.offline": "You're offline. Your photos will send when you're back online.",
     "camera.usingSamples": "Using sample photos",
     "camera.flash": "Flash",
+    "camera.flashNamed": "Flash, {mode}",
     "camera.flashAuto": "Auto",
     "camera.flashOnValue": "On",
     "camera.flashOffValue": "Off",
     "camera.opensIn": "Opens in {time}",
-    "camera.lastShot": "That was your last photo. See the event",
+    "camera.lastShot": "Most recent photo. See the event",
     "camera.lastSending":
         "{count, plural, one {See the event. # photo is still sending} other {See the event. # photos are still sending}}",
     "camera.noLastShot": "See the event",
@@ -391,7 +402,6 @@ const en = {
 
     "uploads.pending":
         "{count, plural, one {# photo waiting to upload} other {# photos waiting to upload}}",
-    "uploads.retrying": "Photos will upload when you have signal again.",
     "uploads.failed":
         "{count, plural, one {# photo couldn't be sent} other {# photos couldn't be sent}} because the camera had closed or your shots had run out.",
     "uploads.kept":
@@ -580,6 +590,7 @@ const PROBLEMS: Record<string, MessageKey> = {
     "not-found": "problem.not-found",
     gone: "problem.gone",
     "not-joined": "problem.not-joined",
+    removed: "problem.removed",
     "event-full": "problem.event-full",
     "not-open": "problem.not-open",
     "no-shots-left": "problem.no-shots-left",

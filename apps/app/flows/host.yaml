@@ -141,6 +141,9 @@ onFlowComplete:
       platform: Android
     commands:
       - tapOn: "OK"
+      - extendedWaitUntil:
+          visible: "OK"
+          timeout: 10000
       - tapOn: "OK"
 - assertVisible:
     text: "Pick a time"

@@ -1,9 +1,18 @@
 appId: app.lingercam
 onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
   - runScript:
       file: event.js
       env: { STEP: cleanup }
+  - runScript:
+      file: outage.js
+      env: { SECONDS: "0" }
 ---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
 - runScript:
     file: event.js
     env:
@@ -11,13 +20,13 @@ onFlowComplete:
 - runFlow: open.yaml
 - openLink: linger://j/${output.code}
 - extendedWaitUntil:
-    visible: "You're invited to shoot Upload check"
+    visible: "You.re invited to shoot Upload.check"
     timeout: 20000
 - waitForAnimationToEnd
 - tapOn: "Open camera|Join as .*"
 - runFlow:
     when:
-      visible: "What should we call you?"
+      visible: "What should we call.you.*"
     commands:
       - tapOn: "Your name"
       - inputText: "Robin"
@@ -68,6 +77,128 @@ onFlowComplete:
     visible: "1 photo couldn't be added to the event, so it was saved to your Photos."
     timeout: 30000
 
+# A photo still waiting when the host removes its guest is saved to Photos, and the invite says so.
+- runScript:
+    file: event.js
+    env: { STEP: cleanup }
+- runScript:
+    file: event.js
+    env: { STEP: create }
+- openLink: linger://dev/guest?run=${output.run}
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Your.events|No events.yet|Continue with email|Events you joined"
+    timeout: 30000
+- openLink: linger://j/${output.code}
+- extendedWaitUntil:
+    visible: "You.re invited to shoot Upload.check"
+    timeout: 20000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Not .*\\?"
+    commands:
+      - tapOn: "Not .*\\?"
+- runFlow:
+    when:
+      visible: "Open camera"
+    commands:
+      - tapOn: "Open camera"
+- extendedWaitUntil:
+    visible: "What should we call.you.*"
+    timeout: 10000
+- tapOn: "Your name"
+- eraseText
+- inputText: "Robin"
+- tapOn: "Continue"
+- runFlow:
+    when:
+      visible: "Allow camera"
+    commands:
+      - tapOn: "Allow camera"
+- extendedWaitUntil:
+    visible: "5 shots left"
+    timeout: 20000
+- runScript:
+    file: outage.js
+    env: { SECONDS: "120" }
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "4 shots left"
+    timeout: 10000
+- runScript:
+    file: event.js
+    env: { STEP: remove, NAME: Robin }
+- runScript:
+    file: outage.js
+    env: { SECONDS: "0" }
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "1 photo couldn't be added to the event, so it was saved to your Photos."
+    timeout: 60000
+- assertVisible: "You.re invited to shoot Upload.check"
+# The event and camera screens below still poll every 30 s and must not reset the name step.
+- tapOn: "Open camera|Not Robin.*"
+- extendedWaitUntil:
+    visible: "What should we call.you.*"
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible: "What should we call.you.*"
+    timeout: 35000
+    optional: true
+- assertVisible: "What should we call.you.*"
+- tapOn: "Your name"
+- eraseText
+- inputText: "Robin"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "The host removed you from this event."
+    timeout: 10000
+
+# Android: a photo waiting for signal sends as soon as the network is back. After a minute offline
+# the next retry is about a minute away, so only the reconnect itself can send it in time.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runScript:
+          file: event.js
+          env: { STEP: cleanup }
+      - runScript:
+          file: event.js
+          env: { STEP: create }
+      - openLink: linger://j/${output.code}
+      - extendedWaitUntil: { visible: "You.re invited to shoot Upload.check", timeout: 20000 }
+      - waitForAnimationToEnd
+      - tapOn: "Open camera|Join as .*"
+      - runFlow:
+          when:
+            visible: "What should we call.you.*"
+          commands:
+            - tapOn: "Your name"
+            - eraseText
+            - inputText: "Robin"
+            - tapOn: "Continue"
+      - extendedWaitUntil: { visible: "\\d+ shots? left", timeout: 20000 }
+      - setAirplaneMode: enabled
+      - tapOn: "Take photo"
+      - openLink: linger://e/${output.code}
+      - extendedWaitUntil: { visible: "1 photo waiting to upload", timeout: 20000 }
+      - extendedWaitUntil:
+          notVisible: "1 photo waiting to upload"
+          timeout: 65000
+          optional: true
+      - assertVisible: "1 photo waiting to upload"
+      - setAirplaneMode: disabled
+      - extendedWaitUntil: { notVisible: "1 photo waiting to upload", timeout: 15000 }
+      - runScript:
+          file: event.js
+          env: { STEP: arrived, COUNT: "1" }
+
 - runFlow:
     when:
       platform: iOS
@@ -82,11 +213,11 @@ onFlowComplete:
           file: event.js
           env: { STEP: create }
       - openLink: linger://j/${output.code}
-      - extendedWaitUntil: { visible: "You're invited to shoot Upload check", timeout: 20000 }
+      - extendedWaitUntil: { visible: "You.re invited to shoot Upload.check", timeout: 20000 }
       - tapOn: "Open camera|Join as .*"
       - runFlow:
           when:
-            visible: "What should we call you?"
+            visible: "What should we call.you.*"
           commands:
             - tapOn: "Your name"
             - inputText: "Robin"

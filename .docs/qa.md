@@ -72,9 +72,19 @@ Events list
 Create an event
 
 - [ ] "New event" opens step 1, "What are we capturing?", with the five occasions in duotone icons.
+      Wedding fills in Next morning, 24 shots, Mono and Up to 80 guests; Trip fills in When it
+      ends, 36 shots, Natural and Free. After a change by hand, another occasion keeps it.
 - [ ] Step 2, "What's it called?": the placeholder matches the occasion, a long name wraps, the
       date and end pickers open, an end before the start shows "The end needs to be after the
-      start.", and a cover photo can be chosen and changed.
+      start." (Android only: the iOS picker can't go before the start), and a cover photo can be
+      chosen, removed and changed.
+- [ ] A date more than three days out shows a Time zone row with the phone's zone. Its sheet
+      leads with the current zone (ticked), searches every zone ("nuuk" finds Nuuk), and says "No
+      time zone matches that. Try the nearest big city." when nothing does.
+- [ ] With storage stopped (`docker stop linger-s3`), a new cover shows "The cover couldn't be
+      uploaded. Try another photo." above the tile, and the tile goes back to the last cover that
+      uploaded. `flows/create-cover.yaml` checks the same with `POST /v1/dev/refuse-covers`. If
+      the failure lands after the host has moved on, Start my film goes back to step 2 to show it.
 - [ ] Step 3, "How should it work?": each reveal mode updates the note under it, the shots slider
       moves through its stops, and "Only me" shows the host-only note.
 - [ ] Step 4, "Pick a look": Natural, Warm '98 and Mono previews differ visibly on the photo.
@@ -102,7 +112,9 @@ Hosting a live event
 - [ ] "What should we call you?" accepts a name; the system camera prompt follows, with no
       screen of Linger's own before it.
 - [ ] On the simulator the camera says it's using sample photos. Taking a photo flashes, gives a
-      haptic, rolls the counter down by one and shows the last shot thumbnail with the look.
+      haptic, plays LingerCam's soft shutter sound (before iOS 18, the system click instead),
+      rolls the counter down by one and shows the last shot thumbnail with the look. With the
+      silent switch on (on Android, the ringer off) there is no sound.
 - [ ] Flash, 0.5 (where the device has it) and flip respond. The top bar shows the time left.
 - [ ] Back from the camera lands on the event, and the new photos count as developing.
 - [ ] After the first photo the Live Activity appears on the lock screen: title, "N of M shots
@@ -229,6 +241,11 @@ The offline flow gives its own development client a temporary run ID. Only reque
 with that ID lose their connection. The flow restores connectivity on exit and the outage
 expires after five minutes even if the flow is interrupted.
 
+On Android, `uploads.yaml` also turns on airplane mode for about a minute with a photo waiting,
+then expects it sent within 15 seconds of the network coming back, before the next retry would
+have sent it. It turns airplane mode off first thing when it ends, even after a failure. Leave
+the Android camera within about 30 seconds of opening it (F55).
+
 ### What the pass fixed
 
 App bugs found on the simulator, each fixed in the file that owns it:
@@ -335,9 +352,10 @@ These need a physical iPhone (the device pass, decision Q16):
   photos stand in and the frame processor never runs.
 - G17: universal links from `join.lingercam.app`. The AASA file still has the placeholder team
   id.
-- G21: the shutter row above Safari's floating toolbar. Simulator Safari has no camera and refuses
-  `getUserMedia` as not allowed, so the web camera never opens there; the join and name sheets do
-  sit clear of the toolbar.
+- G21: the shutter row above Safari's floating toolbar. Simulator Safari has no camera device
+  (`getUserMedia` fails with `OverconstrainedError`, not as not allowed), so a development build
+  falls back to the sample photos. Checked that way on 2026-12-20: the join and name sheets and
+  the shutter row sit clear of the toolbar. The live preview with the look waits for a phone.
 - G55 (the flash firing), G134 (the front screen flash), G135 (pinch zoom and tap to focus).
 - G216: the volume-button shutter moved to Later (plan Results, W3).
 
@@ -345,7 +363,9 @@ These wait for the Android pass (decision Q9):
 
 - G191: the app has not run on Android. Its parts written in this run are untested there: the
   upload foreground service (G12), App Links (G17), Android back on create (G68), and
-  `ImageCapture.takePhoto()` in Android Chrome (G239).
+  `ImageCapture.takePhoto()` in Android Chrome (G239). For G239, desktop Chromium with a Pixel
+  profile and a fake camera took stills through `takePhoto()` on 2026-12-20; the fake camera has
+  no torch, so the flash itself waits for a phone.
 
 ## Hand-off, 2026-11-02
 
@@ -385,8 +405,10 @@ and state from the polish run has a test:
   the reveal, the server's clock against a wrong device clock, offline with and without a cached
   event, flash and zoom, the last shot after reopening, staying awake, a hidden tab, and a deleted
   event.
-- Uploads: thirty photos offline across a reload, an immediate retry on reconnecting, a refused
-  photo kept until Download, a too-large photo shrunk and sent again, and a missing file reported.
+- Uploads: thirty photos offline across a reload, an immediate retry on reconnecting, a reconnect
+  whose first try fails, the waiting count and then "all in" for 3 seconds, a refused photo kept
+  until Download, a too-large photo shrunk and sent again, a missing file reported, and a guest
+  removed while a photo waits, told on the invite even when the photo can't be read.
 - Event screen and reveal: the roll line, the developing grid, "Left" then "Now", the moment with
   the server's three cards and the personal line, late photos slotting in, the seconds countdown,
   and a right-away event's "Live" and closing line.
@@ -420,13 +442,24 @@ Beyond the lists in the native pass above:
   on the next foreground (G12); the restore email link opened on a second iPhone.
 - Android (Q9): nothing new; the list above still holds.
 
+### Android, 2026-12-18
+
+The app now runs on an Android 16 emulator (AVD `linger_pixel`) with `adb reverse` for 8171, 8173
+and 8174. A cold start opens the development launcher, so the flows start with `open.yaml`. The
+guest limits, full events and Make room steps pass there, and the camera opens and takes photos,
+but the emulator's preview stays black (F38). Android gets no push token until the app has FCM
+(F49).
+
 ## Known gaps
 
 These are expected and don't need a bug report:
 
+- Android uses a plain viewfinder (D11). Photos still get the look. Flip requires a second camera.
+
 - The native camera's live film look is built but has only run on the simulator, which uses
   sample photos.
-- Reveal pushes are skipped locally; the local notification stands in.
+- Pushes are skipped locally. The API logs "push skipped" with each push's type and text, and for
+  a reveal the local notification stands in.
 - No App Clip; guests without the app use the browser.
 - The development client's gear button can overlap controls at the screen edges; the `defaults
   write` command above hides it.

@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { db, events, pushTokens, shots, startQueue, stopQueue } from "./db.ts";
 import { startDeletionWorkers } from "./deletion.ts";
@@ -13,6 +15,7 @@ import {
     newEvent,
     newHost,
     samplePhoto,
+    servedCover,
     settings,
     shoot,
     upload,
@@ -181,12 +184,87 @@ describe("creating and editing", () => {
         await upload(field(big, "uploadUrl"), Buffer.alloc(3 * 1024 * 1024 + 1));
         const tooBig = await call("POST", `/v1/events/${event.id}/cover/done`, { token });
         expect(tooBig.body.code).toBe("too-large");
-        expect((await call("GET", `/v1/e/${event.code}/cover`)).body.code).toBe("no-cover");
+        const kept = await call("GET", `/v1/events/${event.id}`, { token });
+        expect(kept.body.event?.coverUrl).toMatch(/\/cover\?v=1$/);
+        expect((await servedCover(event.code)).equals(await samplePhoto())).toBe(true);
         const removed = await call("DELETE", `/v1/events/${event.id}/cover`, { token });
         expect(removed.status).toBe(200);
         expect(removed.body.event?.coverUrl).toBeNull();
         const gone = await call("GET", `/v1/e/${event.code}/cover`);
         expect(gone.body.code).toBe("no-cover");
+    });
+
+    test("a new cover replaces the old one only once it's confirmed", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token);
+        await addCover(token, event.id);
+        const other = await sharp({
+            create: { width: 64, height: 48, channels: 3, background: "#E9C99A" },
+        })
+            .jpeg()
+            .toBuffer();
+        const next = await call("POST", `/v1/events/${event.id}/cover`, { token });
+        expect(await upload(field(next, "uploadUrl"), other)).toBe(200);
+        expect((await servedCover(event.code)).equals(await samplePhoto())).toBe(true);
+
+        const done = await call("POST", `/v1/events/${event.id}/cover/done`, { token });
+        expect(done.body.event?.coverUrl).toMatch(/\/cover\?v=2$/);
+        expect((await servedCover(event.code)).equals(other)).toBe(true);
+        const again = await call("POST", `/v1/events/${event.id}/cover/done`, { token });
+        expect(again.body.code).toBe("no-cover");
+    });
+
+    test("only the selected upload is published and stale confirmations cannot undo a change", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token);
+        const path = `/v1/events/${event.id}/cover`;
+        const begin = async (photo: Buffer) => {
+            const uploadId = randomUUID();
+            const signed = await call("POST", path, { token, json: { uploadId } });
+            expect(await upload(field(signed, "uploadUrl"), photo)).toBe(200);
+            return () =>
+                call("POST", `${path}/done`, {
+                    token,
+                    json: { uploadId, version: signed.body.version },
+                });
+        };
+        const first = await begin(await samplePhoto());
+        const second = await begin(
+            await sharp(await samplePhoto())
+                .resize(64)
+                .jpeg()
+                .toBuffer(),
+        );
+        expect((await first()).status).toBe(200);
+        expect((await servedCover(event.code)).equals(await samplePhoto())).toBe(true);
+        expect((await second()).body.code).toBe("cover-changed");
+        const pending = await begin(await samplePhoto());
+        expect((await call("DELETE", path, { token })).status).toBe(200);
+        expect((await pending()).body.code).toBe("cover-changed");
+        expect((await call("GET", `/v1/e/${event.code}/cover`)).body.code).toBe("no-cover");
+    });
+
+    test("a refused cover upload keeps the confirmed cover, for that host only", async () => {
+        const { token } = await newHost();
+        const other = await newHost();
+        const event = await newEvent(token);
+        const theirs = await newEvent(other.token);
+        const first = await call("POST", `/v1/events/${event.id}/cover`, { token });
+        expect(await upload(String(first.body.uploadUrl), await samplePhoto())).toBe(200);
+        await call("POST", `/v1/events/${event.id}/cover/done`, { token });
+
+        const on = await call("POST", "/v1/dev/refuse-covers", { token, json: { refuse: true } });
+        expect(on.status).toBe(204);
+        const refused = await call("POST", `/v1/events/${event.id}/cover`, { token });
+        expect(await upload(String(refused.body.uploadUrl), await samplePhoto())).toBe(403);
+        const after = await call("GET", `/v1/events/${event.id}`, { token });
+        expect(after.body.event?.coverUrl).toMatch(/\/cover\?v=1$/);
+        const fine = await call("POST", `/v1/events/${theirs.id}/cover`, { token: other.token });
+        expect(await upload(String(fine.body.uploadUrl), await samplePhoto())).toBe(200);
+
+        await call("POST", "/v1/dev/refuse-covers", { token, json: { refuse: false } });
+        const again = await call("POST", `/v1/events/${event.id}/cover`, { token });
+        expect(await upload(String(again.body.uploadUrl), await samplePhoto())).toBe(200);
     });
 
     test("events carry the server's reveal time", async () => {

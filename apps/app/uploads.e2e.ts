@@ -54,6 +54,24 @@ function storedPhotos(page: Page): Promise<number> {
     );
 }
 
+function clearStoredPhotos(page: Page): Promise<void> {
+    return page.evaluate(
+        () =>
+            new Promise<void>((resolve, reject) => {
+                const request = indexedDB.open("linger-uploads", 1);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    const transaction = request.result.transaction("photos", "readwrite");
+                    transaction.objectStore("photos").clear();
+                    transaction.oncomplete = () => {
+                        request.result.close();
+                        resolve();
+                    };
+                };
+            }),
+    );
+}
+
 async function holdReservations(context: BrowserContext, code: string): Promise<string> {
     const pattern = `${API}/v1/e/${code}/shots`;
     await context.route(pattern, (route: Route) =>
@@ -64,12 +82,58 @@ async function holdReservations(context: BrowserContext, code: string): Promise<
     return pattern;
 }
 
+// Every count the camera shows from the next page load on, so a brief wrong one is caught too.
+async function recordShotsLeft(target: Page | BrowserContext): Promise<void> {
+    await target.addInitScript(() => {
+        const seen = new Set<string>();
+        Object.assign(window, { seen });
+        new MutationObserver(() => {
+            for (const element of document.querySelectorAll("[aria-label]")) {
+                const label = element.getAttribute("aria-label") ?? "";
+                if (/shots? left$/.test(label)) seen.add(label);
+            }
+        }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
+}
+
+function shotsLeftSeen(page: Page): Promise<string[]> {
+    return page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+}
+
 function problem(route: Route, status: number, code: string): Promise<void> {
     return route.fulfill({
         status,
         contentType: "application/json",
         headers: { "access-control-allow-origin": APP },
         body: JSON.stringify({ code, message: code }),
+    });
+}
+
+if (process.env.E2E_EXPORT) {
+    test("offline camera reload preserves five shots and uploads them once on reconnect", async ({
+        browser,
+    }) => {
+        const event = await liveEvent("Lake day", 10);
+        const context = await browser.newContext({ permissions: ["camera"] });
+        const page = await context.newPage();
+        await openCamera(page, event.code, "June");
+        await expect
+            .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+            .toBe(true);
+        await context.setOffline(true);
+        await shoot(page, 5);
+        await expect(page.getByLabel("5 shots left", { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(page.getByLabel("5 shots left", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+        expect(await storedPhotos(page)).toBe(5);
+        await context.setOffline(false);
+        await expect.poll(() => arrived(event), { timeout: 60_000 }).toBe(5);
+        await expect.poll(() => storedPhotos(page)).toBe(0);
+        await expect(
+            page.getByRole("button", { name: "Most recent photo. See the event" }),
+        ).toBeVisible();
+        await context.close();
     });
 }
 
@@ -105,6 +169,38 @@ test("thirty photos taken without signal survive a reload and all upload", async
     await context.close();
 });
 
+test("photos waiting to send survive a reload where IndexedDB refuses Blobs", async ({
+    browser,
+    browserName,
+}) => {
+    const event = await liveEvent("Private tab", 5);
+    const context = await browser.newContext({ permissions: ["camera"] });
+    // Safari's private browsing refuses a Blob in IndexedDB; WebKit's test contexts already do.
+    if (browserName === "chromium") {
+        await context.addInitScript(() => {
+            const put = IDBObjectStore.prototype.put;
+            IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+                if (value instanceof Blob) throw new DOMException("No Blobs here.", "DataError");
+                return put.call(this, value, key);
+            };
+        });
+    }
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Pia");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 2);
+    await expect(page.getByLabel("3 shots left", { exact: true })).toBeVisible();
+    expect(await storedPhotos(page)).toBe(2);
+
+    await page.reload();
+    await context.unroute(held);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect.poll(() => arrived(event), { timeout: 60_000 }).toBe(2);
+    await expect(page.getByText(/couldn't be read/)).toHaveCount(0);
+    await context.close();
+});
+
 test("after PUT a reopened tab confirms exactly one shot", async ({ browser }) => {
     const event = await liveEvent("Interrupted", 5);
     const context = await browser.newContext();
@@ -124,6 +220,178 @@ test("after PUT a reopened tab confirms exactly one shot", async ({ browser }) =
     await expect.poll(() => arrived(event)).toBe(1);
     await expect.poll(() => storedPhotos(next)).toBe(0);
     await expect(next.getByLabel("4 shots left")).toBeVisible();
+});
+
+test("a reload shows the shots left this device counted, not the copy from its first visit", async ({
+    browser,
+}) => {
+    const event = await liveEvent("Second round", 5);
+    const context = await browser.newContext({ permissions: ["camera"] });
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Lou");
+    await shoot(page, 3);
+    await expect.poll(() => arrived(event)).toBe(3);
+    await expect(page.getByLabel("2 shots left", { exact: true })).toBeVisible();
+
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const me = `${API}/v1/e/${event.code}/me`;
+    await page.route(me, async (route) => {
+        await answered;
+        await route.continue();
+    });
+    await recordShotsLeft(page);
+    const asked = page.waitForRequest(me);
+    await page.reload();
+    await asked;
+    await expect(page.getByLabel("2 shots left", { exact: true })).toBeVisible();
+    const replied = page.waitForResponse(me);
+    answer();
+    await replied;
+    await expect(page.getByLabel("2 shots left", { exact: true })).toBeVisible();
+    expect(await shotsLeftSeen(page)).toEqual(["2 shots left"]);
+    await context.close();
+});
+
+test("a new visit sends a waiting photo at once, whatever its last retry said", async ({
+    browser,
+}) => {
+    const event = await liveEvent("Fresh start", 5);
+    const context = await browser.newContext({ permissions: ["camera"] });
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Kit");
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect.poll(() => storedPhotos(page)).toBe(1);
+    const url = page.url();
+    await page.close();
+
+    await context.unroute(held);
+    await context.addInitScript(() => {
+        const key = "linger\\uploads";
+        const queue = JSON.parse(localStorage.getItem(key) ?? "[]") as { nextAt: number }[];
+        const later = Date.now() + 10 * 60_000;
+        localStorage.setItem(key, JSON.stringify(queue.map((u) => ({ ...u, nextAt: later }))));
+    });
+    const next = await context.newPage();
+    await next.goto(url);
+    await expect.poll(() => arrived(event), { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => storedPhotos(next)).toBe(0);
+    await context.close();
+});
+
+test("a count the server read before a reservation doesn't undo it", async ({ browser }) => {
+    const event = await liveEvent("Crossed replies", 5);
+    const context = await browser.newContext({ permissions: ["camera"] });
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Rae");
+    await shoot(page, 2);
+    await expect.poll(() => arrived(event)).toBe(2);
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect(page.getByLabel("2 shots left", { exact: true })).toBeVisible();
+    await expect.poll(() => storedPhotos(page)).toBe(1);
+    const url = page.url();
+    // Closed rather than reloaded, so its retry can't reach the server first.
+    await page.close();
+    await context.unroute(held);
+
+    // The next visit's /me is read on the server first, and its reply lands after the
+    // reservation's.
+    const next = await context.newPage();
+    let read = (): void => undefined;
+    const wasRead = new Promise<void>((resolve) => (read = resolve));
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await next.route(`${API}/v1/e/${event.code}/me`, async (route) => {
+        const response = await route.fetch();
+        read();
+        await released;
+        await route.fulfill({ response });
+    });
+    await next.route(`${API}/v1/e/${event.code}/shots`, async (route) => {
+        if (route.request().method() === "POST") await wasRead;
+        await route.continue();
+    });
+    await recordShotsLeft(next);
+    await next.goto(url);
+    await expect.poll(() => arrived(event)).toBe(3);
+    release();
+    // The page has taken in the late reply once it keeps its copy, which says 3.
+    await expect
+        .poll(() =>
+            next.evaluate(
+                (key) =>
+                    (JSON.parse(localStorage.getItem(key) ?? "{}") as { shotsLeft?: unknown })
+                        .shotsLeft,
+                `linger\\cache:me:${event.code}`,
+            ),
+        )
+        .toBe(3);
+    await expect(next.getByLabel("2 shots left", { exact: true })).toBeVisible();
+    expect(await shotsLeftSeen(next)).toEqual(["2 shots left"]);
+    await context.close();
+});
+
+test("the camera takes a newer count that the event screen fetched", async ({ browser }) => {
+    const event = await liveEvent("More shots", 5);
+    const context = await browser.newContext({ permissions: ["camera"] });
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Noa");
+    await shoot(page, 2);
+    await expect.poll(() => arrived(event)).toBe(2);
+    await expect(page.getByLabel("3 shots left", { exact: true })).toBeVisible();
+
+    await call("POST", "/v1/billing/dev-claim", {
+        token: event.token,
+        body: { eventId: event.id, productId: "linger.addon.unlimited" },
+    });
+    const me = page.waitForResponse(`${API}/v1/e/${event.code}/me`);
+    await page.goto(`/e/${event.code}`);
+    await me;
+    await page.getByRole("button", { name: "Open camera" }).click();
+    await expect(page).toHaveURL(new RegExp(`/e/${event.code}/camera$`));
+    await expect(page.getByLabel("Unlimited shots", { exact: true })).toBeVisible();
+    await context.close();
+});
+
+test("a photo whose reservation reply was lost doesn't count twice after a reload", async ({
+    browser,
+}) => {
+    const event = await liveEvent("Lost reply", 5);
+    const context = await browser.newContext({ permissions: ["camera"] });
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Max");
+    const reserve = `${API}/v1/e/${event.code}/shots`;
+    await page.route(reserve, async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        await route.fetch();
+        await route.abort("internetdisconnected");
+    });
+    const lost = page.waitForEvent("requestfailed", (r) => r.url() === reserve);
+    await shoot(page, 1);
+    await lost;
+    await expect(page.getByLabel("4 shots left", { exact: true })).toBeVisible();
+    const url = page.url();
+    await page.close();
+
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await context.route(reserve, async (route) => {
+        await answered;
+        await route.continue();
+    });
+    await recordShotsLeft(context);
+    const next = await context.newPage();
+    const me = next.waitForResponse(`${API}/v1/e/${event.code}/me`);
+    await next.goto(url);
+    await me;
+    await expect(next.getByLabel("4 shots left", { exact: true })).toBeVisible();
+    answer();
+    await expect.poll(() => arrived(event)).toBe(1);
+    await expect(next.getByLabel("4 shots left", { exact: true })).toBeVisible();
+    expect(await shotsLeftSeen(next)).toEqual(["4 shots left"]);
+    await context.close();
 });
 
 test("camera access can recover after the browser denies it", async ({ page }) => {
@@ -220,10 +488,11 @@ test("a photo the event refuses for good is kept until the guest downloads it", 
     const saved = await download;
     expect(saved.suggestedFilename()).toMatch(/\.jpg$/);
     expect((await saved.path()).length).toBeGreaterThan(0);
-    await expect(
-        page.getByText("1 photo couldn't be added to the event, so it was downloaded."),
-    ).toBeVisible();
+    const kept = page.getByText("1 photo couldn't be added to the event, so it was downloaded.");
+    await expect(kept).toBeVisible();
     await expect.poll(() => storedPhotos(page)).toBe(0);
+    await kept.click();
+    await expect(kept).toBeHidden();
     expect(await arrived(event)).toBe(0);
     await context.close();
 });
@@ -264,26 +533,132 @@ test("a queued photo whose file is gone is dropped and reported", async ({ brows
     const held = await holdReservations(context, event.code);
     await shoot(page, 1);
     await expect.poll(() => storedPhotos(page)).toBe(1);
-    await page.evaluate(
-        () =>
-            new Promise<void>((resolve, reject) => {
-                const request = indexedDB.open("linger-uploads", 1);
-                request.onerror = () => reject(request.error);
-                request.onsuccess = () => {
-                    const transaction = request.result.transaction("photos", "readwrite");
-                    transaction.objectStore("photos").clear();
-                    transaction.oncomplete = () => {
-                        request.result.close();
-                        resolve();
-                    };
-                };
-            }),
-    );
+    await clearStoredPhotos(page);
 
     await page.goto(`/e/${event.code}`);
     await context.unroute(held);
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(page.getByText("1 photo couldn't be read.")).toBeVisible();
+    expect(await arrived(event)).toBe(0);
+    await context.close();
+});
+
+test("photos waiting without signal are counted, then all in for 3 seconds", async ({
+    browser,
+}) => {
+    const event = await liveEvent("Lantern walk", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Fay");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 2);
+    await expect.poll(() => storedPhotos(page)).toBe(2);
+    await page.goto(`/e/${event.code}`);
+    await expect(page.getByText("2 photos waiting to upload")).toBeVisible();
+    await expect(page.getByText(/when you have signal/)).toHaveCount(0);
+
+    const retry = page.getByRole("button", { name: "Try again", exact: true });
+    await expect(retry).toBeVisible();
+    await context.unroute(held);
+    await retry.click();
+    const allIn = page.getByText("All 2 of your photos are in.");
+    await expect(allIn).toBeVisible({ timeout: 20_000 });
+    const shown = Date.now();
+    await expect(allIn).toBeHidden({ timeout: 6_000 });
+    expect(Date.now() - shown).toBeGreaterThan(2_000);
+    expect(await arrived(event)).toBe(2);
+    await context.close();
+});
+
+test("a reconnect whose first try fails still sends within seconds", async ({ browser }) => {
+    const event = await liveEvent("Harbour lights", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Gus");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() => {
+                    const queue = JSON.parse(localStorage.getItem("linger\\uploads") ?? "[]") as {
+                        nextAt: number;
+                    }[];
+                    return (queue[0]?.nextAt ?? 0) - Date.now();
+                }),
+            { timeout: 30_000 },
+        )
+        .toBeGreaterThan(12_000);
+    await context.unroute(held);
+    let settling = 1;
+    await context.route(`${API}/v1/e/${event.code}/shots`, (route) => {
+        if (route.request().method() !== "POST" || settling === 0) return route.continue();
+        settling -= 1;
+        return route.abort("internetdisconnected");
+    });
+
+    const back = Date.now();
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect.poll(() => arrived(event), { timeout: 10_000 }).toBe(1);
+    expect(settling).toBe(0);
+    expect(Date.now() - back).toBeLessThan(10_000);
+    await context.close();
+});
+
+test("a guest removed while a photo waits is told it wasn't added", async ({ browser }) => {
+    const event = await liveEvent("Night market", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Hana");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect.poll(() => storedPhotos(page)).toBe(1);
+    const device = await page.evaluate(() => localStorage.getItem("linger\\device") ?? "");
+    const me = await call("GET", `/v1/e/${event.code}/me`, { device });
+    const guestId = (me.guest as { id: string }).id;
+    await call("DELETE", `/v1/events/${event.id}/guests/${guestId}`, { token: event.token });
+
+    await page.goto(`/e/${event.code}`);
+    await context.unroute(held);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page).toHaveURL(new RegExp(`/j/${event.code}$`));
+    await expect(
+        page.getByText("1 photo couldn't be added to the event. Download it to keep it."),
+    ).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Join as Hana" }).click();
+    await expect(page.getByText("The host removed you from this event.")).toBeVisible();
+    expect(await arrived(event)).toBe(0);
+    await context.close();
+});
+
+test("a removed guest whose waiting photo can't be read is told on the invite", async ({
+    browser,
+}) => {
+    const event = await liveEvent("Rooftop", 5);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await openCamera(page, event.code, "Ivo");
+
+    const held = await holdReservations(context, event.code);
+    await shoot(page, 1);
+    await expect.poll(() => storedPhotos(page)).toBe(1);
+    await clearStoredPhotos(page);
+    const device = await page.evaluate(() => localStorage.getItem("linger\\device") ?? "");
+    const me = await call("GET", `/v1/e/${event.code}/me`, { device });
+    const guestId = (me.guest as { id: string }).id;
+    await call("DELETE", `/v1/events/${event.id}/guests/${guestId}`, { token: event.token });
+
+    await page.goto(`/e/${event.code}`);
+    await context.unroute(held);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page).toHaveURL(new RegExp(`/j/${event.code}$`));
+    const line = page.getByText("1 photo couldn't be read.");
+    await expect(line).toBeVisible();
+    await line.click();
+    await expect(line).toBeHidden();
     expect(await arrived(event)).toBe(0);
     await context.close();
 });
