@@ -1,5 +1,5 @@
 import { shootingPhase, type GalleryItem } from "@linger/core/shots";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -52,6 +52,7 @@ import {
 import { InviteSheet, shareLink } from "@/invite";
 import { HostRow, ManageButton } from "@/manage";
 import { Moment, type TileTarget } from "@/moment";
+import { useOnReconnect } from "@/network";
 import { EmailCard, NotifyCard, cancelReminder, remindAtReveal, useEventOnScreen } from "@/notify";
 import { People } from "@/people";
 import { openPhotoSettings } from "@/save";
@@ -78,7 +79,7 @@ import {
     type Stat,
 } from "@/ui";
 import { RecoverPhotos, useForgetGone } from "@/shutter";
-import { dismissFailed, saveRefused, useShots } from "@/uploads";
+import { saveRefused, useShots } from "@/uploads";
 
 const WEB = Platform.OS === "web";
 const POLL_MS = 30_000;
@@ -86,6 +87,7 @@ const CATCH_UP_POLL_MS = 4_000;
 const CATCH_UP_MS = 30_000;
 const REVEAL_POLL_MS = 5_000;
 const REVEAL_GRACE_MS = 3_000;
+const ALL_IN_MS = 3_000;
 const MAX_DEVELOPING = 40;
 const STATUS_HEIGHT = 40;
 
@@ -265,9 +267,23 @@ export function EventScreen() {
     }
 
     useEffect(() => {
-        if (gallery.error?.code === "not-joined")
+        if (spell.allIn === null) return;
+        const id = setTimeout(() => setSpell((s) => ({ ...s, allIn: null })), ALL_IN_MS);
+        return () => clearTimeout(id);
+    }, [spell.allIn]);
+
+    // Only the screen on top moves on: one further down the stack would replace the join
+    // screen each time it polls, and close the name step under the guest's fingers.
+    const focused = useIsFocused();
+    useEffect(() => {
+        if (focused && gallery.error?.code === "not-joined")
             router.replace({ pathname: "/j/[code]", params: { code } });
-    }, [code, gallery.error, router]);
+    }, [code, gallery.error, focused, router]);
+    // A reveal-later event doesn't poll while nothing develops, so without this the offline line
+    // would stay after the connection is back. A screen further down reloads when it's shown.
+    useOnReconnect(() => {
+        if (focused) reloadAll();
+    });
 
     const remind = useEffectEvent(() => {
         if (event && developing) remindAtReveal(event).catch(() => null);
@@ -399,17 +415,21 @@ export function EventScreen() {
                 },
             },
         };
-    } else if (shots.keptInPhotos > 0)
+    } else if (shots.keptInPhotos > 0) {
         status = {
             text: t(WEB ? "uploads.keptWeb" : "uploads.kept", { count: shots.keptInPhotos }),
+            onPress: () => shots.dismiss("kept"),
         };
-    else if (shots.failed > 0) {
+    } else if (shots.failed > 0) {
         status = {
             text: t("uploads.failed", { count: shots.failed }),
-            onPress: () => dismissFailed(code),
+            onPress: () => shots.dismiss("failed"),
         };
     } else if (shots.unreadable > 0) {
-        status = { text: t("uploads.unreadable", { count: shots.unreadable }) };
+        status = {
+            text: t("uploads.unreadable", { count: shots.unreadable }),
+            onPress: () => shots.dismiss("unreadable"),
+        };
     } else if (returned > returnedSeen) {
         status = {
             text: t("uploads.returned", { count: returned - returnedSeen }),
@@ -419,9 +439,8 @@ export function EventScreen() {
         status = {
             text: revealed
                 ? t("uploads.stillSending", { count: shots.pending })
-                : shots.retrying
-                  ? t("uploads.retrying")
-                  : t("uploads.pending", { count: shots.pending }),
+                : t("uploads.pending", { count: shots.pending }),
+            ...(shots.retrying ? { action: { label: t("common.retry"), run: shots.retry } } : {}),
         };
     } else if (revealed && catchingUp) {
         status = { text: t("uploads.stillSending", { count: lateMine }) };

@@ -238,6 +238,11 @@ The offline flow gives its own development client a temporary run ID. Only reque
 with that ID lose their connection. The flow restores connectivity on exit and the outage
 expires after five minutes even if the flow is interrupted.
 
+On Android, `uploads.yaml` also turns on airplane mode for about a minute with a photo waiting,
+then expects it sent within 15 seconds of the network coming back, before the next retry would
+have sent it. It turns airplane mode off first thing when it ends, even after a failure. Leave
+the Android camera within about 30 seconds of opening it (F55).
+
 ### What the pass fixed
 
 App bugs found on the simulator, each fixed in the file that owns it:
@@ -394,8 +399,10 @@ and state from the polish run has a test:
   the reveal, the server's clock against a wrong device clock, offline with and without a cached
   event, flash and zoom, the last shot after reopening, staying awake, a hidden tab, and a deleted
   event.
-- Uploads: thirty photos offline across a reload, an immediate retry on reconnecting, a refused
-  photo kept until Download, a too-large photo shrunk and sent again, and a missing file reported.
+- Uploads: thirty photos offline across a reload, an immediate retry on reconnecting, a reconnect
+  whose first try fails, the waiting count and then "all in" for 3 seconds, a refused photo kept
+  until Download, a too-large photo shrunk and sent again, a missing file reported, and a guest
+  removed while a photo waits, told on the invite even when the photo can't be read.
 - Event screen and reveal: the roll line, the developing grid, "Left" then "Now", the moment with
   the server's three cards and the personal line, late photos slotting in, the seconds countdown,
   and a right-away event's "Live" and closing line.

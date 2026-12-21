@@ -172,6 +172,7 @@ export default tseslint.config(
                 API_URL: "readonly",
                 EMAIL: "readonly",
                 SECONDS: "readonly",
+                NAME: "readonly",
             },
         },
     },

@@ -210,6 +210,8 @@ These stop submission or break a promise the product makes.
       still match some titles with plain spaces, which Android's no-break space between a title's
       last two words doesn't match (`guest.yaml`'s "What should we call you?" fails there). Found
       2026-12-16. Run each flow on the emulator and match titles with a dot, as `host.yaml` does.
+      2026-12-20: `uploads.yaml` and `open.yaml` now match titles with a dot, and `uploads.yaml`
+      passes twice in a row from a fresh seed on the emulator.
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -223,6 +225,34 @@ These stop submission or break a promise the product makes.
 ### Remaining launch review
 
 Grouped by area. Each one has a failure that a real event can hit.
+
+**Uploads**
+
+- [ ] **F55.** Android: the app crashes 35 to 51 seconds after the camera opens on the emulator
+      (SIGSEGV on the UI thread, in the worklets runtime or Hermes). Found 2026-12-20. Taking
+      photos without drawing each frame kept it alive for 183 seconds, and drawing the frame
+      without Linger's look still crashed, so the fault is in VisionCamera-Skia's preview path,
+      not in our shader. Photos already taken are kept and sent when the app opens again. Check
+      on an Android phone; if it crashes there, upgrade VisionCamera-Skia or report it upstream.
+      2026-12-21. LCM-9 owns the Android preview fix and phone check. Its emulator run
+      passed five minutes without Skia.
+- [x] **F56.** The app never heard that the connection was back. `_layout.tsx` configured NetInfo
+      after `uploads.ts` had added its listener, and configuring NetInfo drops the listeners it
+      has, so a waiting photo waited out its backoff (up to a minute) and the event screen kept
+      saying "You're offline". Found and fixed 2026-12-20: `network.ts` configures NetInfo before
+      anything listens; on reconnect the upload queue starts its backoff over and the event screen
+      reloads. Checked on the Android emulator with airplane mode (sent within 2 to 3 seconds of
+      the network returning); `uploads.yaml` has an Android segment that fails without the fix.
+      On iOS the simulator can't lose its network, so the reconnect is still to check on a phone.
+- [x] **F57.** A photo whose upload failed because storage was down waits out its backoff after
+      storage is back, up to a minute (60 seconds measured on the emulator). Found 2026-12-20.
+      Storage coming back isn't a network change the app can see. Fine for a short outage; revisit
+      if R2 outages turn out to be more than rare.
+      2026-12-21. Foregrounding or pressing Try again on the event retries immediately.
+      Background retries still back off to avoid hammering storage.
+- [ ] **F58.** Local only: the RustFS container (`linger-s3`) was killed for memory once during
+      the uploads QA on 2026-12-20 (exit 137). `docker compose start storage` brings it back. Give
+      it a memory limit with headroom in `docker-compose.yml` if it happens again.
 
 **Developing and storage**
 
@@ -277,8 +307,13 @@ Grouped by area. Each one has a failure that a real event can hit.
       minutes; rejoining doesn't count. That slows a script but can't stop one address taking a
       free event's 10 places, which is below what a venue's Wi-Fi needs; Remove guest is the
       answer there. Moves to Postgres with F11. API test.
-- [ ] **F10.** Late uploads trust the phone's time, so someone who joined after the end can add photos for up
+- [x] **F10.** Late uploads trust the phone's time, so someone who joined after the end can add photos for up
       to 7 days after the reveal. Require the photo's time to be after the guest joined.
+      Done 2026-12-20: a photo taken more than a minute before its guest joined is refused with
+      409 `not-shooting`, like any photo outside the window. The minute covers the app's clock,
+      which follows the server's whole-second Date header and drifts after that. API test
+      (`shots.test.ts` › late photos), core test (`canReserve`) and a request with an hour-old time
+      against KRK2NT. On 2026-12-21, also reject guests who joined at or after closing, even within clock slack. The in-app check with the phone's clock set back is still to do on a phone.
 - [ ] **F11.** The rate limiter lives in memory per instance, so it doesn't hold with two or more instances,
       and it slows down past 50,000 keys. Move it to Postgres.
 
@@ -648,6 +683,14 @@ unchecked.
 
 ## Change log
 
+- 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
+  F38 tracked by LCM-9; F55 to F58 added, F56 done. The event screen shows the waiting count while
+  offline, the "all in" line for 3 seconds, and the saved-to-Photos line on the invite of a
+  removed guest; the review seed's missing photo fixed.
+- 2026-12-20: uploads code review. The invite and gone screens now also say when a waiting photo
+  couldn't be read; the reconnect's fresh backoff is saved; F10's one-minute edge has a test; F55
+  now says to try Android's default frame format on a phone before keeping `yuv`.
+- 2026-12-21. LCM-10 checks recovery after an interrupted upload.
 - 2026-12-16: events list QA on both simulators. F34 done; F33 and F35 added. A development-only
   outage route (`POST /v1/dev/outage`) isolates network failures to one Maestro run.
 - 2026-12-19: the camera taken through QA on the iOS simulator and the Android emulator, fixed and

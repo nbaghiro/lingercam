@@ -4,7 +4,7 @@ import { shootingPhase, type ShootingPhase } from "@linger/core/shots";
 import { useNetInfo } from "@react-native-community/netinfo";
 import { File } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -136,8 +136,36 @@ export function RecoverPhotos({ code }: { code: string }) {
     const shots = useShots(code);
     const [busy, setBusy] = useState(false);
     const [denied, setDenied] = useState(false);
-    if (!shots.refused) return null;
     const web = Platform.OS === "web";
+    if (!shots.refused) {
+        if (shots.keptInPhotos > 0) {
+            return (
+                <SeenLine
+                    text={t(web ? "uploads.keptWeb" : "uploads.kept", {
+                        count: shots.keptInPhotos,
+                    })}
+                    onSeen={() => shots.dismiss("kept")}
+                />
+            );
+        }
+        if (shots.failed > 0) {
+            return (
+                <SeenLine
+                    text={t("uploads.failed", { count: shots.failed })}
+                    onSeen={() => shots.dismiss("failed")}
+                />
+            );
+        }
+        if (shots.unreadable > 0) {
+            return (
+                <SeenLine
+                    text={t("uploads.unreadable", { count: shots.unreadable })}
+                    onSeen={() => shots.dismiss("unreadable")}
+                />
+            );
+        }
+        return null;
+    }
     const save = () => {
         setBusy(true);
         saveRefused(code)
@@ -165,6 +193,16 @@ export function RecoverPhotos({ code }: { code: string }) {
                 />
             ) : null}
         </>
+    );
+}
+
+function SeenLine({ text, onSeen }: { text: string; onSeen: () => void }) {
+    return (
+        <Pressable onPress={onSeen} accessibilityRole="button">
+            <Text variant="small" align="center">
+                {text}
+            </Text>
+        </Pressable>
     );
 }
 
@@ -214,10 +252,13 @@ export function useCameraEvent(): CameraEvent {
         if (me.data && !gone) setShotsLeft(code, me.data.shotsLeft);
     }, [code, me.data, gone]);
 
+    // Only the screen on top moves on: one further down the stack would replace the join
+    // screen each time it polls, and close the name step under the guest's fingers.
+    const focused = useIsFocused();
     useEffect(() => {
-        if (me.error?.code === "not-joined")
+        if (focused && me.error?.code === "not-joined")
             router.replace({ pathname: "/j/[code]", params: { code } });
-    }, [code, me.error, router]);
+    }, [code, me.error, focused, router]);
 
     const refused = shots.failed + shots.keptInPhotos + shots.refused;
     const lastRefused = useRef(refused);

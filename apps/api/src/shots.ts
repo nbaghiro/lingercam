@@ -645,7 +645,7 @@ shotRoutes.post("/v1/e/:code/shots", async (c) => {
         endsAt: event.settings.endsAt,
         revealsAt: revealTime(event.settings).toISOString(),
     };
-    if (!canReserve(window, takenAt, now)) {
+    if (!canReserve(window, takenAt, now, guest.joinedAt)) {
         throw new ApiError(409, "not-shooting", "The camera is closed for this event.");
     }
     const shot = await reserve(event, guest, takenAt, input.clientId);

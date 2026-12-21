@@ -124,6 +124,18 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
     output.id = "";
 } else if (STEP === "end") {
     send("POST", "/v1/events/" + output.id + "/end");
+} else if (STEP === "remove") {
+    var people = send("GET", "/v1/e/" + output.code + "/people").people;
+    var guest = people.find(function (p) {
+        return !p.host && p.name === NAME;
+    });
+    if (!guest) {
+        var names = people.map(function (p) {
+            return p.name;
+        });
+        throw new Error("No guest called " + NAME + " in " + output.code + ": " + names.join(", "));
+    }
+    send("DELETE", "/v1/events/" + output.id + "/guests/" + guest.id);
 } else if (STEP === "arrived") {
     var want = parseInt(COUNT, 10);
     var deadline = Date.now() + 30000;

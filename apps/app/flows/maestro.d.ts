@@ -1,4 +1,6 @@
 declare const STEP: string, COUNT: string, API_URL: string, EMAIL: string, SECONDS: string;
+declare const NAME: string;
+type MaestroPerson = { id: string; name: string; host: boolean };
 declare const output: Record<string, string>;
 type MaestroRequest = (
     url: string,
@@ -16,4 +18,5 @@ declare function json(text: string): {
     event: MaestroEvent;
     events: MaestroEvent[];
     total: number;
+    people: MaestroPerson[];
 };
