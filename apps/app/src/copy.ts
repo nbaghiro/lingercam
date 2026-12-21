@@ -278,6 +278,7 @@ const en = {
         "The browser blocked the camera. Allow it from the address bar, then try again.",
     "camera.failed": "The photo didn't take. Please try again.",
     "camera.none": "LingerCam couldn't find a camera on this device.",
+    "camera.didntStart": "The camera didn't start. Please try again.",
     "camera.seeEvent": "See the event",
     "camera.closesIn": "Closes in {minutes, number} min",
     "camera.closed": "The camera has closed. Photos appear {when}.",

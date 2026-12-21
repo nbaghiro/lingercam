@@ -102,7 +102,9 @@ Hosting a live event
 - [ ] "What should we call you?" accepts a name; the system camera prompt follows, with no
       screen of Linger's own before it.
 - [ ] On the simulator the camera says it's using sample photos. Taking a photo flashes, gives a
-      haptic, rolls the counter down by one and shows the last shot thumbnail with the look.
+      haptic, plays LingerCam's soft shutter sound (before iOS 18, the system click instead),
+      rolls the counter down by one and shows the last shot thumbnail with the look. With the
+      silent switch on (on Android, the ringer off) there is no sound.
 - [ ] Flash, 0.5 (where the device has it) and flip respond. The top bar shows the time left.
 - [ ] Back from the camera lands on the event, and the new photos count as developing.
 - [ ] After the first photo the Live Activity appears on the lock screen: title, "N of M shots
@@ -422,7 +424,9 @@ Beyond the lists in the native pass above:
 These are expected and don't need a bug report:
 
 - The native camera's live film look is built but has only run on the simulator, which uses
-  sample photos.
+  sample photos. Android shows the camera's own preview without the live look (D8); the photos
+  still get it.
+- The Android emulator has no front camera, so Flip is off there.
 - Reveal pushes are skipped locally; the local notification stands in.
 - No App Clip; guests without the app use the browser.
 - The development client's gear button can overlap controls at the screen edges; the `defaults

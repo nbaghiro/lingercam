@@ -462,10 +462,11 @@ with 12 pt margins in the warm film; tools row (flash, zoom 0.5/1×, flip); roll
 
 - **[yes]** Top bar, viewfinder, tools, shutter and thumbnail sizes match the CSS
   (`shutter.tsx:133-153,406-485`).
-- **[partly]** The film look is live in the viewfinder. Native draws it through the VisionCamera
+- **[partly]** The film look is live in the viewfinder. iPhone draws it through the VisionCamera
   Skia frame processor (`FILM_SHADER`); the web builds it from core's look as an SVG colour matrix
   and gradient, without grain or halation. The native look is built, not verified on a physical
-  iPhone (Q16), since the simulator has no camera.
+  iPhone (Q16), since the simulator has no camera. Android shows the camera's own preview and
+  applies the look to each photo (D8).
 - **[yes]** The web viewfinder clips cleanly at its corners.
 - **[yes]** The screen stays awake while the camera is open (`expo-keep-awake`, `navigator.wakeLock`
   on web).
@@ -476,9 +477,10 @@ with 12 pt margins in the warm film; tools row (flash, zoom 0.5/1×, flip); roll
 - **[yes]** Medium impact haptic, a white blink (85% for 60 ms, out over 260 ms), capture, queue,
   thumbnail, Live Activity update (`shutter.tsx:104-128`).
 - **[yes]** A second, lighter haptic 120 ms later for the film advance.
-- **[partly]** A soft shutter sound that respects the silent switch, or none (Q11). The system
-  shutter sound, which the silent switch mutes, stands in for now; a sound of Linger's own isn't
-  made.
+- **[yes]** A soft shutter sound that respects the silent switch, or none (Q11). LingerCam's own
+  sound plays as a system sound, which the silent switch mutes, on iOS 18 and later; before iOS 18
+  the camera's own click can't be turned off, so it stands in. On Android it plays only with the
+  ringer on. Not yet heard on a physical phone (F48).
 - **[no]** Volume buttons fire the shutter on native. Moved to Later: VisionCamera 5 has no event
   for the volume buttons.
 - **[yes]** Under Reduce Motion the blink is a 40% dim instead of white.
@@ -497,9 +499,9 @@ with 12 pt margins in the warm film; tools row (flash, zoom 0.5/1×, flip); roll
 ### 5.4 Tools
 
 - **[yes]** Flash: on the back camera, Auto / On / Off, defaulting to Auto, remembered per device.
-- **[partly]** Front camera "screen flash": the screen goes white at full brightness during capture.
-  The white overlay fires on On (not Auto), and there is no brightness boost because
-  `expo-brightness` isn't installed.
+- **[yes]** Front camera "screen flash": the screen goes white at full brightness during capture,
+  then back to the brightness it had. It fires on On, not Auto. Not yet seen on a physical phone
+  (F48).
 - **[yes]** Zoom pill 0.5 / 1× where the device has an ultra-wide.
 - **[yes]** The zoom pill is hidden when only one lens exists, instead of a lone "1×" chip.
 - **[partly]** Pinch to zoom and tap to focus and expose on native: built, not verified on a
@@ -531,6 +533,7 @@ Each state covers the viewfinder with a title, a line and one button.
 | Offline, nothing cached | "This event couldn't be loaded. Check your connection and try again." / Try again | **[yes]** |
 | Permission blocked | As 4.4 | **[yes]** |
 | No camera (simulator, headless) | "Using sample photos" in development | **[yes]** |
+| Camera didn't start | "The camera didn't start. Please try again." / Try again | **[partly]** when the camera can't be set up; a camera that fails after that stays blank (F50) |
 
 ---
 

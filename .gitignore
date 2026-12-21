@@ -6,6 +6,8 @@ web-build/
 ios/
 android/
 !apps/app/modules/*/ios/
+!apps/app/modules/*/android/
+apps/app/modules/*/android/build/
 coverage/
 playwright-report/
 test-results/

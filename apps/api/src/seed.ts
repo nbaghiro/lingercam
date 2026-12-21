@@ -410,7 +410,7 @@ function plan(now: Date): SeedEvent[] {
                 startsAt: iso(new Date(now.getTime() - 2 * HOUR)),
                 endsAt: iso(new Date(now.getTime() + 9 * 60_000)),
                 timeZone: ZONE,
-                revealMode: "at-end",
+                revealMode: "next-morning",
                 shotsPerGuest: 12,
                 visibility: "everyone",
                 look: "natural@1",
@@ -946,9 +946,15 @@ export async function leaveSeedGuests(device: string): Promise<void> {
     for (const spec of mine) {
         const event = rows.find((row) => row.code === spec.code);
         if (!event) continue;
+        const seat = `seed-${spec.code.toLowerCase()}-guest-${spec.you}`;
+        const [free] = await db
+            .select({ id: guests.id })
+            .from(guests)
+            .where(and(eq(guests.eventId, event.id), eq(guests.device, seat)));
+        if (free) continue;
         await db
             .update(guests)
-            .set({ device: `seed-${spec.code.toLowerCase()}-guest-${spec.you}` })
+            .set({ device: seat })
             .where(and(eq(guests.eventId, event.id), eq(guests.device, device)));
     }
     await db.delete(guests).where(and(eq(guests.device, device), eq(guests.isHost, false)));

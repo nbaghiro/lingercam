@@ -6,7 +6,14 @@ import { StyleSheet, View } from "react-native";
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
 import { LookImage, LookVignette, lookFilter } from "@/look.web";
-import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
+import {
+    CameraFrame,
+    needsCamera,
+    useCameraEvent,
+    type Capture,
+    type FlashMode,
+    type Lens,
+} from "@/shutter";
 
 const MAX_EDGE = 1600;
 const THUMB_EDGE = 192;
@@ -18,7 +25,7 @@ const VIDEO: MediaTrackConstraints = {
 
 export function CameraScreen() {
     const event = useCameraEvent();
-    const lens = useWebLens(event.look);
+    const lens = useWebLens(event.look, needsCamera(event));
     return <CameraFrame event={event} lens={lens} />;
 }
 
@@ -204,7 +211,7 @@ function usePageVisible(): boolean {
     return visible;
 }
 
-function useWebLens(look: LookId): Lens {
+function useWebLens(look: LookId, active: boolean): Lens {
     const video = useRef<HTMLVideoElement | null>(null);
     const visible = usePageVisible();
     const [facing, setFacing] = useState<"environment" | "user">("environment");
@@ -218,7 +225,11 @@ function useWebLens(look: LookId): Lens {
     useEffect(() => {
         let live = true;
         let opened: MediaStream | null = null;
-        if (!visible || !("mediaDevices" in navigator)) return;
+        if (!active) {
+            const unused = takeHanded();
+            if (unused) stopStream(unused);
+        }
+        if (!visible || !active || !("mediaDevices" in navigator)) return;
         const use = (s: MediaStream) => {
             opened = s;
             if (!live) {
@@ -247,7 +258,7 @@ function useWebLens(look: LookId): Lens {
             if (opened) stopStream(opened);
             setStream(null);
         };
-    }, [facing, attempt, visible]);
+    }, [facing, attempt, visible, active]);
 
     useEffect(() => {
         const element = video.current;

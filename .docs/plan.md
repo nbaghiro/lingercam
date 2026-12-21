@@ -671,3 +671,19 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-16: the review login allows 20 wrong codes a day for its address. It may ask for codes
   without limit, and each new code reset its five tries, so the fixed code could be worked through
   from enough addresses. F31 in `launch-review.md`.
+- 2026-12-19: LingerCam's own shutter sound replaces the system one (Q11). A local native module,
+  `modules/shutter-sound`, plays `assets/shutter.wav` as an iOS system sound, which the silent
+  switch mutes, and on Android only with the ringer on; otherwise Android's system click stands
+  in, heard only where a region requires a shutter sound. F47 and F49 in `launch-review.md`.
+- 2026-12-19: Android's viewfinder shows VisionCamera's own preview without the live film look,
+  because Skia frames gave black frames and crashes there; photos still get the look, and the
+  iPhone keeps it live. The camera now stops behind the before-start, closed and empty-roll
+  covers. F38 and D8 in `launch-review.md`.
+- 2026-12-19: Friday office drinks (FFCE7D) in the demo seed reveals the next morning instead of
+  at its end, so it shows the camera closing and then the closed line. `demo-accounts.md` says
+  so.
+- 2026-12-21: from the camera's code review, LingerCam's shutter sound plays only on iOS 18 and
+  later, where the camera's own click can be turned off; before that the system click stands in,
+  as it did before, rather than both playing. Android drops its fallback system click, which was
+  silent with the ringer off and doubled the camera's own click where a region requires one.
+  F49 and F50 in `launch-review.md`.

@@ -1,3 +1,4 @@
+import { revealTime } from "@linger/core/reveal";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { db, events, guests, shots, stopQueue } from "./db.ts";
@@ -139,6 +140,39 @@ describe("seed", () => {
             const left = await db.select().from(events).where(eq(events.hostId, first.hostId));
             expect(left.map((e) => e.code).sort()).toEqual([...second.codes].sort());
             expect(await snapshot(second.codes)).toEqual(before);
+        },
+    );
+
+    test(
+        "Friday office drinks closes 9 minutes after the seed and shows its photos later",
+        { timeout: 120_000 },
+        async () => {
+            const at = new Date();
+            await seed(at, { crowds: false });
+            const [drinks] = await db.select().from(events).where(eq(events.code, "FFCE7D"));
+            if (!drinks) throw new Error("FFCE7D wasn't seeded");
+            const endsAt = Date.parse(drinks.settings.endsAt);
+            expect(endsAt - at.getTime()).toBe(9 * 60_000);
+            expect(revealTime(drinks.settings).getTime()).toBeGreaterThan(endsAt);
+        },
+    );
+
+    test(
+        "a device that joined a demo event on its own leaves the demo guest's places cleanly",
+        { timeout: 120_000 },
+        async () => {
+            await seed(undefined, { crowds: false });
+            const device = "joined-on-its-own-device";
+            const [maya] = await db.select().from(events).where(eq(events.code, "MAYA3X"));
+            if (!maya) throw new Error("MAYA3X wasn't seeded");
+            await db.insert(guests).values({ eventId: maya.id, device, name: "Robin" });
+            await leaveSeedGuests(device);
+            expect(await db.select().from(guests).where(eq(guests.device, device))).toEqual([]);
+            const seat = await db
+                .select()
+                .from(guests)
+                .where(eq(guests.device, "seed-maya3x-guest-0"));
+            expect(seat).toHaveLength(1);
         },
     );
 

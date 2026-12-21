@@ -3,6 +3,7 @@ flows:
   - delete-account.yaml
   - host.yaml
   - guest.yaml
+  - camera.yaml
   - uploads.yaml
   - gallery.yaml
   - events-offline.yaml
@@ -16,6 +17,7 @@ executionOrder:
     - delete-account
     - host
     - guest
+    - camera
     - uploads
     - gallery
     - events-offline

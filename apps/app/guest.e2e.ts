@@ -375,6 +375,14 @@ test.describe("the camera", () => {
         await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
     });
 
+    test("the camera stops once it has closed", async ({ page }) => {
+        const event = await makeEvent({ endsIn: 15_000 });
+        await joinInBrowser(page, event.code, "Noa");
+        await expect.poll(() => cameraLive(page)).toBe(true);
+        await expect(page.getByText(/^The camera has closed\./)).toBeVisible({ timeout: 20_000 });
+        await expect.poll(() => cameraLive(page)).toBe(false);
+    });
+
     test("the end passing with the camera open closes it on time", async ({ page }) => {
         const event = await makeEvent({ endsIn: 15_000 });
         await joinInBrowser(page, event.code, "Ivy");
@@ -442,6 +450,23 @@ test.describe("the camera", () => {
         await expect(page.getByText("This event couldn't be loaded")).toHaveCount(0);
     });
 
+    test("an event that couldn't load leaves the camera off behind its cover", async ({ page }) => {
+        const event = await makeEvent();
+        await joinInBrowser(page, event.code, "Kai");
+        await expect.poll(() => cameraLive(page)).toBe(true);
+        await page.evaluate((code) => {
+            for (const key of Object.keys(localStorage)) {
+                if (key.endsWith(`summary:${code}`)) localStorage.removeItem(key);
+            }
+        }, event.code);
+        await page.route(`${API}/v1/e/${event.code}`, (route) => route.abort());
+        await page.reload();
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}/camera$`));
+        await expect(page.getByText("This event couldn't be loaded")).toBeVisible();
+        await expect.poll(() => cameraLive(page)).toBe(false);
+        await page.unroute(`${API}/v1/e/${event.code}`);
+    });
+
     test("tools: flash cycles and is remembered, a single lens has no zoom pill", async ({
         page,
     }) => {
@@ -488,11 +513,7 @@ test.describe("the camera", () => {
             )
             .toContain("request");
 
-        const live = () =>
-            page.evaluate(() => {
-                const stream = document.querySelector("video")?.srcObject as MediaStream | null;
-                return stream?.getVideoTracks().some((t) => t.readyState === "live") ?? false;
-            });
+        const live = () => cameraLive(page);
         await expect.poll(live).toBe(true);
         await setHidden(page, true);
         await expect.poll(live).toBe(false);
@@ -603,6 +624,13 @@ test.describe("the guest home", () => {
         await expect(page).toHaveURL(/\/j\/MAYA3X$/);
     });
 });
+
+function cameraLive(page: Page): Promise<boolean> {
+    return page.evaluate(() => {
+        const stream = document.querySelector("video")?.srcObject as MediaStream | null;
+        return stream?.getVideoTracks().some((t) => t.readyState === "live") ?? false;
+    });
+}
 
 async function setHidden(page: Page, hidden: boolean): Promise<void> {
     await page.evaluate((value) => {

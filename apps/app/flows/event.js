@@ -22,9 +22,10 @@ function send(method, path, body) {
     return json(res.body || "{}");
 }
 
-if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
+if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) {
     output.token = send("POST", "/v1/auth/demo").session;
     var now = Date.now();
+    var later = STEP === "closed" || STEP === "closing";
     if (STEP === "draft") output.draft = "Resume " + now;
     if (STEP === "other") output.other = "Separate " + now;
     var created = send("POST", "/v1/events", {
@@ -34,16 +35,19 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
                 ? "Game check"
                 : STEP === "closed"
                   ? "Closed camera check"
-                  : STEP === "draft"
-                    ? output.draft
-                    : STEP === "other"
-                      ? output.other
-                      : "Upload check",
+                  : STEP === "closing"
+                    ? "Closing camera check"
+                    : STEP === "draft"
+                      ? output.draft
+                      : STEP === "other"
+                        ? output.other
+                        : "Upload check",
         startsAt: new Date(now - 60000).toISOString(),
-        endsAt: new Date(now + 3600000).toISOString(),
+        // Long enough for a guest to join and open the camera before it closes.
+        endsAt: new Date(now + (STEP === "closing" ? 90000 : 3600000)).toISOString(),
         timeZone: "America/Vancouver",
-        revealMode: STEP === "closed" ? "custom" : "at-end",
-        revealAt: STEP === "closed" ? new Date(now + 7200000).toISOString() : undefined,
+        revealMode: later ? "custom" : "at-end",
+        revealAt: later ? new Date(now + 7200000).toISOString() : undefined,
         shotsPerGuest: 5,
         visibility: "everyone",
         look: "warm-98@1",
@@ -70,6 +74,7 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
     });
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
+    output.id = "";
 } else if (STEP === "end") {
     send("POST", "/v1/events/" + output.id + "/end");
 } else if (STEP === "arrived") {
