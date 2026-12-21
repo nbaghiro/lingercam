@@ -250,6 +250,22 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 - 2026-12-17. Desktop Save all groups JPEGs in bounded ZIP files because Chromium discarded downloads during a real gallery run. Device albums still use the native library. First email sign-in uses the registration result instead of a clock heuristic. Browser coverage includes worker downtime, transfer by email, hidden photos, removal, denied camera access, queued uploads and a real closed-event refusal. The iOS account flow resumes a draft and deletes the temporary account.
 
+- 2026-12-17, creating an event: each occasion also suggests a look (Wedding Mono, Trip Natural,
+  the rest Warm '98), and a look picked by hand stays when the occasion changes. A cover that fails
+  to upload puts the tile back to the last cover the server confirmed, so the event never goes live
+  with a different photo from the one the host sees, and Start goes back to the cover step when that
+  failure came after the host had moved on. `core/zones.ts` lists every IANA zone, because
+  Hermes can't list them; the zone sheet leads with the event's and the phone's zones. Scrolling
+  screens start below the status bar. With `DEV_ROUTES` on, `POST /v1/dev/refuse-covers` makes
+  storage refuse that host's cover uploads, for the Maestro flow that checks the failure. All
+  waiting for Naib (D8 in `launch-review.md`).
+- 2026-12-21. Each new cover gets an upload ID. Confirmation checks the version from the
+  signing response and publishes only that upload. A removal invalidates outstanding uploads.
+  A cleanup job expires unused copies. Older clients keep the single pending path below.
+- 2026-12-18, cover uploads: a cover uploads to `events/<id>/cover-upload.jpg` and `/cover/done`
+  copies it over `cover.jpg`, so only a confirmed cover is ever served, and a refused one (too
+  large) leaves the previous cover in place rather than removing it.
+
 - 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
 
 - 2026-12-18. A host hears "<title> is full. Make room for more guests." when a join takes the last place, not only when someone is turned away, still once per guest limit; at the largest size it reads "<title> is full." because there's no room to buy. The share that offers Make room (80%) lives in core as `MAKE_ROOM_AT`. Android needs 8.0 (minSdk 26) because the camera draws frames from hardware buffers, and LCM-9 owns preview compatibility. A host's push token is linked as soon as they sign in. In the hour after the camera closes, when someone new can still join, a full event shows the full sheet and waits for room, as it does while the camera is open.

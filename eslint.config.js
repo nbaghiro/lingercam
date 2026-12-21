@@ -74,6 +74,7 @@ export default tseslint.config(
             "**/android/**",
             "**/expo-env.d.ts",
             "**/drizzle/**",
+            ".scratchpad/**",
         ],
     },
     {

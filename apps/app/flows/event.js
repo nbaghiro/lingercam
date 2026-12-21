@@ -61,6 +61,33 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
             });
         }
     }
+} else if (STEP === "pastEnd") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var then = Date.now();
+    output.id = send("POST", "/v1/events", {
+        occasion: "party",
+        title: "Past end check",
+        startsAt: new Date(then - 3 * 3600000).toISOString(),
+        endsAt: new Date(then - 3600000).toISOString(),
+        timeZone: "America/Vancouver",
+        revealMode: "at-end",
+        shotsPerGuest: 5,
+        visibility: "everyone",
+        look: "warm-98@1",
+    }).event.id;
+} else if (STEP === "refuseCovers" || STEP === "acceptCovers") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    send("POST", "/v1/dev/refuse-covers", { refuse: STEP === "refuseCovers" });
+} else if (STEP === "coverSaved") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var until = Date.now() + 30000;
+    var saved = false;
+    while (Date.now() < until && !saved) {
+        saved = send("GET", "/v1/events").events.some(function (event) {
+            return event.settings.title === output.title && Boolean(event.coverUrl);
+        });
+    }
+    if (!saved) throw new Error("The cover for " + output.title + " never arrived");
 } else if (STEP === "cleanupHost" && (output.title || output.draft)) {
     output.token = send("POST", "/v1/auth/demo").session;
     var events = send("GET", "/v1/events").events;

@@ -1,0 +1,30 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your events"
+    timeout: 20000
+- runScript:
+    file: event.js
+    env: { STEP: pastEnd }
+- openLink: linger://new?event=${output.id}
+- extendedWaitUntil:
+    visible: "How many.guests\\?"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Start my film"
+- extendedWaitUntil:
+    visible: "The end time has passed. Pick a new end time."
+    timeout: 20000
+- assertVisible: "What's it.called\\?"
+- assertVisible: "Past end check"
+- assertVisible: "Step 2 of 5"

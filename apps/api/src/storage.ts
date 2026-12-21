@@ -47,6 +47,11 @@ export type ShotVariant = "original" | "developed" | "thumb";
 export const keys = {
     event: (eventId: string) => `events/${eventId}/`,
     cover: (eventId: string) => `events/${eventId}/cover.jpg`,
+    coverFolder: (eventId: string, uploadId: string) => `events/${eventId}/covers/${uploadId}/`,
+    coverUpload: (eventId: string, uploadId?: string): string =>
+        uploadId
+            ? `${keys.coverFolder(eventId, uploadId)}upload.jpg`
+            : `events/${eventId}/cover-upload.jpg`,
     shotFolder: (eventId: string, shotId: string) => `events/${eventId}/shots/${shotId}/`,
     shot: (eventId: string, shotId: string, variant: ShotVariant) =>
         `${keys.shotFolder(eventId, shotId)}${variant}.jpg`,

@@ -9,6 +9,8 @@ flows:
   - events-offline.yaml
   - notify.yaml
   - signin-limits.yaml
+  - create-cover.yaml
+  - create-past-end.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -23,4 +25,6 @@ executionOrder:
     - events-offline
     - notify
     - signin-limits
+    - create-cover
+    - create-past-end
     - manage

@@ -1130,7 +1130,7 @@ function Settings() {
     };
 
     return (
-        <Screen scroll {...(Platform.OS === "ios" ? { style: { paddingTop: 24 } } : {})}>
+        <Screen scroll sheet={Platform.OS === "ios"}>
             {codes.map((code) => (
                 <PendingWatch key={code} code={code} onCount={onCount} />
             ))}

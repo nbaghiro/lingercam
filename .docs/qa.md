@@ -72,9 +72,19 @@ Events list
 Create an event
 
 - [ ] "New event" opens step 1, "What are we capturing?", with the five occasions in duotone icons.
+      Wedding fills in Next morning, 24 shots, Mono and Up to 80 guests; Trip fills in When it
+      ends, 36 shots, Natural and Free. After a change by hand, another occasion keeps it.
 - [ ] Step 2, "What's it called?": the placeholder matches the occasion, a long name wraps, the
       date and end pickers open, an end before the start shows "The end needs to be after the
-      start.", and a cover photo can be chosen and changed.
+      start." (Android only: the iOS picker can't go before the start), and a cover photo can be
+      chosen, removed and changed.
+- [ ] A date more than three days out shows a Time zone row with the phone's zone. Its sheet
+      leads with the current zone (ticked), searches every zone ("nuuk" finds Nuuk), and says "No
+      time zone matches that. Try the nearest big city." when nothing does.
+- [ ] With storage stopped (`docker stop linger-s3`), a new cover shows "The cover couldn't be
+      uploaded. Try another photo." above the tile, and the tile goes back to the last cover that
+      uploaded. `flows/create-cover.yaml` checks the same with `POST /v1/dev/refuse-covers`. If
+      the failure lands after the host has moved on, Start my film goes back to step 2 to show it.
 - [ ] Step 3, "How should it work?": each reveal mode updates the note under it, the shots slider
       moves through its stops, and "Only me" shows the host-only note.
 - [ ] Step 4, "Pick a look": Natural, Warm '98 and Mono previews differ visibly on the photo.
