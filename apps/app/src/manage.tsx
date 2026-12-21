@@ -1,6 +1,7 @@
 import {
     LATE_JOIN_MS,
     TITLE_MAX,
+    endLimits,
     lockedSettings,
     type EventSettingsPatch,
     type RevealMode,
@@ -12,7 +13,14 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import {
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    View,
+    useWindowDimensions,
+} from "react-native";
 
 import {
     api,
@@ -34,6 +42,7 @@ import {
 } from "@/copy";
 import { refreshGallery } from "@/gallery";
 import { InviteCard, PrintQr, canPrint, copyLink, factsOfSummary, useTableCards } from "@/invite";
+import { fromPicker, pickOnAndroid, toPicker } from "@/picker";
 import { sendCover } from "@/cover";
 import { purchase } from "@/purchase";
 import {
@@ -49,7 +58,6 @@ import {
     TierRow,
     color,
     confirm,
-    divider,
     haptic,
     icons,
     radius,
@@ -230,8 +238,6 @@ export function ManageButton({
 type Page = "rows" | "name" | "ends" | "reveal" | "who" | "code";
 
 const PRESETS: readonly Exclude<RevealMode, "custom">[] = ["right-away", "at-end", "next-morning"];
-const FIVE_MINUTES = 5 * 60_000;
-
 function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => void }) {
     const { summary, visible, onClose } = props;
     const router = useRouter();
@@ -278,8 +284,15 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
 
     const save = (patch: EventSettingsPatch) => {
         if (!event) return;
-        if (lockedSettings(event, patch).length > 0) {
-            setError(problem("locked"));
+        const locked = lockedSettings(event, patch);
+        if (locked.length > 0) {
+            setError(
+                locked.includes("revealAt") || locked.includes("revealMode")
+                    ? t("manage.revealLocked")
+                    : locked.includes("visibility")
+                      ? t("manage.whoLocked")
+                      : problem("locked"),
+            );
             return;
         }
         run(
@@ -356,13 +369,28 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
 
     const settings = event?.settings;
     const editable = state === "draft" || state === "live" || state === "ended";
+    const past = state === "archived";
+
+    const revealFirst = (latest: Date) =>
+        setError(t("manage.endsAfterReveal", { when: revealWhen(new Date(), latest) }));
+
+    const saveEnds = (at: Date) => {
+        if (!settings) return;
+        const { earliest, latest } = endLimits(settings, new Date());
+        if (at.getTime() < earliest.getTime()) {
+            setError(t("manage.endsTooSoon", { when: revealWhen(new Date(), earliest) }));
+        } else if (latest && at.getTime() > latest.getTime()) revealFirst(latest);
+        else save({ endsAt: at.toISOString() });
+    };
 
     let body: ReactNode;
     if (page === "rows" || !event || !settings) {
         body = (
             <>
                 <RowGroup>
-                    {editable ? (
+                    {past ? (
+                        <Row label={t("manage.name")} note={t("manage.pastLocked")} disabled />
+                    ) : (
                         <Row
                             label={t("manage.name")}
                             note={summary.title}
@@ -372,8 +400,15 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                 go("name");
                             }}
                         />
-                    ) : null}
-                    {state !== "archived" ? (
+                    )}
+                    {past ? (
+                        <Row
+                            label={t("manage.cover")}
+                            icon={icons.image}
+                            note={t("manage.pastLocked")}
+                            disabled
+                        />
+                    ) : (
                         <Row
                             label={t("manage.cover")}
                             icon={icons.image}
@@ -382,7 +417,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                 pickCover().catch(() => setError(t("create.name.coverFailed")));
                             }}
                         />
-                    ) : null}
+                    )}
                     {state === "live" ? (
                         <Row
                             label={t("manage.ends")}
@@ -391,13 +426,31 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                 new Date(summary.endsAt),
                                 zone,
                             )}
-                            disabled={!event}
+                            disabled={!event || busy}
                             onPress={() => {
-                                setEnds(new Date(summary.endsAt));
-                                setEndsFloor(Date.now() + FIVE_MINUTES);
+                                if (!settings) return;
+                                const { earliest, latest } = endLimits(settings, new Date());
+                                if (latest && earliest.getTime() > latest.getTime()) {
+                                    revealFirst(latest);
+                                    return;
+                                }
+                                if (Platform.OS === "android") {
+                                    pickOnAndroid({
+                                        value: new Date(summary.endsAt),
+                                        zone,
+                                        minimum: earliest,
+                                        ...(latest ? { maximum: latest } : {}),
+                                        onPick: saveEnds,
+                                    });
+                                    return;
+                                }
+                                setEnds(toPicker(new Date(summary.endsAt), zone));
+                                setEndsFloor(earliest.getTime());
                                 go("ends");
                             }}
                         />
+                    ) : state !== "draft" ? (
+                        <Row label={t("manage.ends")} note={t("manage.endsLocked")} disabled />
                     ) : null}
                     {editable ? (
                         <Row
@@ -409,15 +462,29 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                 go("reveal");
                             }}
                         />
-                    ) : null}
-                    {state !== "archived" ? (
+                    ) : (
+                        <Row
+                            label={t("manage.reveal")}
+                            value={revealModeLabel(summary.revealMode)}
+                            note={t("manage.revealDone")}
+                            disabled
+                        />
+                    )}
+                    {!past ? (
                         <Row
                             label={t("manage.who")}
                             {...(settings ? { value: visibilityLabel(settings.visibility) } : {})}
                             disabled={!event}
                             onPress={() => go("who")}
                         />
-                    ) : null}
+                    ) : (
+                        <Row
+                            label={t("manage.who")}
+                            {...(settings ? { value: visibilityLabel(settings.visibility) } : {})}
+                            note={t("manage.pastLocked")}
+                            disabled
+                        />
+                    )}
                 </RowGroup>
                 <RowGroup>
                     <Row label={t("manage.showCode")} icon={icons.qr} onPress={() => go("code")} />
@@ -483,11 +550,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
             </>
         );
     } else if (page === "ends") {
-        const earliest = Math.max(endsFloor, Date.parse(settings.startsAt) + 3 * FIVE_MINUTES);
-        const latest =
-            settings.revealMode === "custom" && settings.revealAt
-                ? new Date(settings.revealAt)
-                : undefined;
+        const { latest } = endLimits(settings, new Date());
         body = (
             <>
                 <View style={{ alignItems: "center" }}>
@@ -495,8 +558,8 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                         value={ends}
                         mode="datetime"
                         display="spinner"
-                        minimumDate={new Date(earliest)}
-                        {...(latest ? { maximumDate: latest } : {})}
+                        minimumDate={toPicker(new Date(endsFloor), zone)}
+                        {...(latest ? { maximumDate: toPicker(latest, zone) } : {})}
                         themeVariant="dark"
                         accentColor={color.candle}
                         textColor={color.paper}
@@ -507,10 +570,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                 <Button
                     label={t("manage.save")}
                     loading={busy}
-                    onPress={() => {
-                        if (ends.getTime() <= Date.now()) setError(problem("already-over"));
-                        else save({ endsAt: ends.toISOString() });
-                    }}
+                    onPress={() => saveEnds(fromPicker(ends, zone))}
                 />
             </>
         );
@@ -519,7 +579,9 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
         const earliest = new Date(
             Math.max(Date.parse(event.revealsAt), Date.parse(settings.endsAt)),
         );
-        const custom = customAt ?? earliest;
+        const minimum = state === "draft" ? new Date(settings.endsAt) : earliest;
+        const custom = customAt ?? toPicker(earliest, zone);
+        const saveCustom = (at: Date) => save({ revealMode: "custom", revealAt: at.toISOString() });
         body = (
             <>
                 <RowGroup>
@@ -540,7 +602,17 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                     <Choice
                         label={t("create.rules.pickTime")}
                         selected={settings.revealMode === "custom" || customAt !== null}
-                        onPress={() => setCustomAt(custom)}
+                        onPress={() => {
+                            if (busy) return;
+                            if (Platform.OS === "android") {
+                                pickOnAndroid({
+                                    value: earliest,
+                                    zone,
+                                    minimum,
+                                    onPick: saveCustom,
+                                });
+                            } else setCustomAt(custom);
+                        }}
                     />
                 </RowGroup>
                 {customAt !== null ? (
@@ -550,9 +622,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                 value={custom}
                                 mode="datetime"
                                 display="spinner"
-                                minimumDate={
-                                    state === "draft" ? new Date(settings.endsAt) : earliest
-                                }
+                                minimumDate={toPicker(minimum, zone)}
                                 themeVariant="dark"
                                 accentColor={color.candle}
                                 textColor={color.paper}
@@ -561,14 +631,12 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                             />
                         </View>
                         <Text variant="small" tone="ash" align="center">
-                            {revealWhen(new Date(), custom)}
+                            {revealWhen(new Date(), fromPicker(custom, zone))}
                         </Text>
                         <Button
                             label={t("manage.save")}
                             loading={busy}
-                            onPress={() =>
-                                save({ revealMode: "custom", revealAt: custom.toISOString() })
-                            }
+                            onPress={() => saveCustom(fromPicker(custom, zone))}
                         />
                     </>
                 ) : null}
@@ -616,7 +684,11 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     };
 
     return (
-        <Sheet visible={visible} onClose={close}>
+        <Sheet
+            visible={visible}
+            onClose={close}
+            {...(page !== "rows" ? { onBack: () => go("rows") } : {})}
+        >
             <View style={styles.head}>
                 {page !== "rows" ? (
                     <IconButton
@@ -630,10 +702,9 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                 </Text>
             </View>
             <ScrollView
-                style={{ maxHeight: height * 0.62 }}
+                style={{ maxHeight: height * 0.72 }}
                 contentContainerStyle={{ gap: space.m }}
                 keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
             >
                 {body}
             </ScrollView>
@@ -717,6 +788,5 @@ const styles = StyleSheet.create({
         gap: space.m,
         minHeight: 52,
         paddingVertical: space.m,
-        ...divider,
     },
 });

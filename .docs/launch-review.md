@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-17. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-21. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -21,7 +21,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
 | 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
-| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
+| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list (F34) and the Manage sheet (F47) checked on both simulators, F33, F35, F36, F49 and F50 open |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -210,6 +210,8 @@ These stop submission or break a promise the product makes.
       still match some titles with plain spaces, which Android's no-break space between a title's
       last two words doesn't match (`guest.yaml`'s "What should we call you?" fails there). Found
       2026-12-16. Run each flow on the emulator and match titles with a dot, as `host.yaml` does.
+      2026-12-21: `manage.yaml` matches titles with a dot and passes twice from a fresh seed on the
+      emulator (F47).
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -219,6 +221,39 @@ These stop submission or break a promise the product makes.
       simulator from a fresh seed, with `events-offline.yaml`, and the coverless card was checked
       at the largest size on both platforms. Left: run both flows on the Android emulator, which
       Maestro couldn't reach that day.
+
+### Manage: edit, end early and delete
+
+- [x] **F47.** The Manage sheet, checked on the iOS simulator and the Android emulator. Found and
+      fixed 2026-12-21: the Ends and "Pick a time" pickers used the phone's clock while the Ends row
+      used the event's ("Tonight, 18:12" opened at 02:10), and a saved end kept its old seconds; on
+      Android, Ends opened a date-only dialog that came back after every tap, so no time could be
+      set; a revealed event hid Name, Ends and Reveal instead of showing why they're locked; the
+      sheet cut "Delete event" in half on an iPhone; the last row of every group drew a line along
+      the card's edge (Settings too); Android's Back on a sheet page closed the whole sheet; and
+      `manage.yaml` failed on Android, where "Link copied" is gone before Maestro looks. Checked by
+      `manage.yaml` (now also Back on Android, the locked Ends row after End now and EMMADN's
+      locked rows), passing twice from a fresh seed on both platforms, `host.yaml` for setup's
+      pickers, and every QA step by hand on both. The host's shot at GAMENT is checked on iOS only,
+      as the emulator's camera can't shoot (F38). Code review 2026-12-21: on Android a pick before
+      the earliest end was moved to it without a word and saved, so a time after midnight picked on
+      today's date closed the camera in five minutes (and revealed an at-end event); iOS's Save kept
+      the earliest end from when the page opened. Fixed: `pickOnAndroid` returns the pick as made,
+      and Manage checks it against `endLimits` (core) at Save on both platforms, saying "That's too
+      soon" or "Move the reveal later first". Core tests; iOS checked again (F50 for Android).
+- [x] **F48.** The API moved a live event's end into the past when asked, which closed the camera
+      as End now would, though the sheet says the end can't go into the past. Found and done
+      2026-12-21: the edit is refused with `already-over`. API test. Its code review found the same
+      edit still reopened the camera between the end and the reveal job, because the locks read the
+      stored state; they now read the state the event is due to be in. API test.
+- [ ] **F49.** On a phone: Manage against production with the `pnpm device:prod` build (move the
+      reveal later, Only me, End now with a guest's camera open, delete an event and check its
+      link), and the silent push that moves a guest phone's reminder without opening the app when
+      the reveal moves or the event is deleted. Pushes don't run locally. Found 2026-12-21.
+- [ ] **F50.** After F47's review fix, run `manage.yaml` and the Ends steps on the Android emulator
+      again: a pick before the earliest end shows "That's too soon" and saves nothing, and a valid
+      pick saves. On 2026-12-21 the emulator couldn't start the app under the machine's load (ANR at
+      start, Maestro's driver failing); the fix passed `manage.yaml` and the Ends steps on iOS.
 
 ### Remaining launch review
 
@@ -456,6 +491,13 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       the minimum,** which the camera needs (F38). It leaves out Android 7 phones.
 - [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
       **Answering privacy requests within 30 days,** checked by writing to the address on file.
+- [ ] **D8.** Built as it is today, waiting for Naib to confirm. **Moving Ends earlier on an
+      at-end event** moves the reveal earlier with it, which `lockedSettings` allows though the
+      reveal can otherwise only move later once guests are shooting. Asked 2026-11-02 (`plan.md`).
+- [ ] **D9.** Built as the rules allow 2026-12-21, waiting for Naib to confirm. **Renaming after
+      the reveal:** the host can still change the name of a revealed event (`lockedSettings` and its
+      tests allow the title), though the product notes said "editable until revealed". Past events
+      lock it.
 
 ## Order of work
 
@@ -592,3 +634,9 @@ quiet push that drops a deleted event's reminder.
   and fixed: the review login allows 20 wrong codes a day. F32 found: no keyboard on the
   first-sign-in name sheet on Android.
 - 2026-12-17: LCM-1 now tests concurrent verification, session expiry during refresh and sheet dismissal. F32 waits for the emulator check after changing focus to follow the native modal opening.
+- 2026-12-21: Manage (edit, end early and delete) taken through QA on the iOS simulator and the
+  Android emulator against the local stack and reviewed. F47 and F48 found and done, F49 added for
+  the phone, D8 and D9 added, F35 moved on: `manage.yaml` runs on Android.
+- 2026-12-21: Manage's code review: Android's silent move of an early end pick and iOS's stale
+  earliest end fixed (F47), an ended event's end locked before its reveal job runs (F48), F50 added
+  for the Android re-check.

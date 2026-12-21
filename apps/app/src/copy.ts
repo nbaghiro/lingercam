@@ -514,6 +514,13 @@ const en = {
     "manage.saved": "Saved",
     "manage.save": "Save",
     "manage.whoLocked": "Photos can't go back to every guest once the event is live.",
+    "manage.endsLocked": "The camera has closed, so the end stays where it is.",
+    "manage.endsTooSoon":
+        "That's too soon. The camera can close {when} at the earliest, or right away with End now.",
+    "manage.endsAfterReveal":
+        "The photos appear {when}, so the camera has to close by then. Move the reveal later first.",
+    "manage.revealDone": "The photos are already out.",
+    "manage.pastLocked": "Past events keep their settings.",
 
     "code.title": "Have a code?",
     "code.body": "Enter the 6-character code from the card or the link.",

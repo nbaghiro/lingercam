@@ -252,6 +252,22 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 - 2026-12-17. Shared the browser fixtures, pricing and host cache. Gallery and recap renew signed links, and bulk downloads follow cursors to exhaustion. CI migrates the local database before the smaller browser seed. Keep one module per concept, platform variants for system integrations, and comments only for constraints that code cannot convey.
 
+- 2026-12-21. The Manage sheet's time pickers work on the event's clock, as setup's do; the
+  conversion is shared in `app/src/picker.ts`. On Android, Ends and "Pick a time" ask for a date
+  and then a time in the system's dialogs, because Android has no inline picker for both. Rows a
+  state locks stay in the sheet, disabled, with one line of why: Ends once the camera has closed,
+  Reveal once the photos are out, and Name, Cover and Who sees the photos once the event is in
+  Past. The name stays editable after the reveal, as `lockedSettings` and its tests allow (product
+  3.2 said "until revealed"); D9 in `launch-review.md`. The API refuses to move a live event's end
+  into the past (`already-over`). Moving Ends earlier on an at-end event still moves the reveal
+  with it, the open question of 2026-11-02, now D8. ESLint skips the gitignored `.scratchpad/`.
+
+- 2026-12-21. Where a live event's end can move is a core rule, `endLimits`: five minutes from now
+  at the earliest, on a whole minute, 15 minutes after the start, and no later than a custom
+  reveal. Manage checks a pick against it at Save rather than moving it, because Android's time
+  dialog has no limits and a moved time is one the host never saw. `PATCH /v1/events/:id` checks
+  its locks against the state the event is due to be in, not the stored one.
+
 Filled in as phases complete.
 
 - 2026-11-01, phase 1: MinIO no longer publishes Docker images (`minio/minio` pulls are denied), so

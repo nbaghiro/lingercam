@@ -34,6 +34,9 @@ import { WarningCircleIcon } from "phosphor-react-native/src/icons/WarningCircle
 import { XIcon } from "phosphor-react-native/src/icons/X";
 import type { Icon as PhosphorIcon, IconWeight } from "phosphor-react-native";
 import {
+    Children,
+    Fragment,
+    isValidElement,
     useCallback,
     useEffect,
     useId,
@@ -949,6 +952,8 @@ export interface SheetProps {
     onShow?: () => void;
     visible: boolean;
     onClose: () => void;
+    /** Android's Back, when the sheet has an earlier page to go back to. */
+    onBack?: () => void;
     children: ReactNode;
 }
 
@@ -970,7 +975,7 @@ export function Sheet(props: SheetProps) {
 
 const SHEET_PULL_CLOSE = 80;
 
-function ModalSheet({ visible, onClose, onShow, children }: SheetProps) {
+function ModalSheet({ visible, onClose, onBack, onShow, children }: SheetProps) {
     const insets = useSafeAreaInsets();
     const still = useReduceMotion();
     const pulled = useSharedValue(0);
@@ -991,6 +996,7 @@ function ModalSheet({ visible, onClose, onShow, children }: SheetProps) {
     // typing in. Back hides the keyboard first, as it does everywhere else.
     const back = () => {
         if (Keyboard.isVisible()) Keyboard.dismiss();
+        else if (onBack) onBack();
         else onClose();
     };
     return (
@@ -1434,7 +1440,16 @@ export function Row({ label, value, icon, onPress, destructive, disabled, note }
 }
 
 export function RowGroup({ children }: { children: ReactNode }) {
-    return <View style={styles.group}>{children}</View>;
+    return (
+        <View style={styles.group}>
+            {Children.toArray(children).map((row, i) => (
+                <Fragment key={isValidElement(row) ? row.key : i}>
+                    {i > 0 ? <View style={styles.rule} /> : null}
+                    {row}
+                </Fragment>
+            ))}
+        </View>
+    );
 }
 
 export function photoSource(url: string, id: string, size: "thumb" | "full"): ImageSource {
@@ -1626,8 +1641,8 @@ const styles = StyleSheet.create({
         gap: space.m,
         minHeight: 52,
         paddingVertical: space.m,
-        ...divider,
     },
+    rule: divider,
     statLabel: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2 },
     tile: {
         aspectRatio: 3 / 4,

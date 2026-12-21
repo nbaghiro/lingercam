@@ -469,12 +469,21 @@ eventRoutes.patch("/v1/events/:id", async (c) => {
             .where(eq(events.id, before.id))
             .for("update");
         if (!event) throw notFound();
-        const locked = lockedSettings(event, patch);
+        // The stored state moves on only when the reveal job runs, a little after the end.
+        const state = dueState(event.state, event.settings, event.revealedAt, new Date());
+        const locked = lockedSettings({ state, settings: event.settings }, patch);
         if (locked.length > 0) {
             throw new ApiError(
                 409,
                 "locked",
-                `These can't change once the event is ${event.state}: ${locked.join(", ")}.`,
+                `These can't change once the event is ${state}: ${locked.join(", ")}.`,
+            );
+        }
+        if (state === "live" && patch.endsAt && Date.parse(patch.endsAt) <= Date.now()) {
+            throw new ApiError(
+                409,
+                "already-over",
+                "That end time has passed. Pick a later one, or end the event now.",
             );
         }
         const next = { ...event.settings, ...patch };

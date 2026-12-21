@@ -64,6 +64,7 @@ import {
 import { HostAppNote } from "@/home";
 import { Invite } from "@/invite";
 import { LookImage } from "@/look";
+import { fromPicker, pickOnAndroid, toPicker } from "@/picker";
 import {
     claimPending,
     PaymentsUnavailable,
@@ -194,22 +195,6 @@ function suggestedEnd(occasion: Occasion, startsAt: Date, zone: string, now: Dat
     if (end.getTime() > from + HOUR) return end;
     const later = wallTime(new Date(from + 3 * HOUR), zone);
     return zonedInstant(later.year, later.month, later.day, later.hour, 0, zone);
-}
-
-function toPicker(at: Date, zone: string): Date {
-    const w = wallTime(at, zone);
-    return new Date(w.year, w.month - 1, w.day, w.hour, w.minute);
-}
-
-function fromPicker(local: Date, zone: string): Date {
-    return zonedInstant(
-        local.getFullYear(),
-        local.getMonth() + 1,
-        local.getDate(),
-        local.getHours(),
-        local.getMinutes(),
-        zone,
-    );
 }
 
 function newDraft(occasion: Occasion): Draft {
@@ -741,26 +726,15 @@ function usePicker(zone: string) {
             });
             return;
         }
+        if (which !== "day") {
+            pickOnAndroid({ value, zone, ...(minimum ? { minimum } : {}), onPick });
+            return;
+        }
         DateTimePickerAndroid.open({
             ...common,
             value: local,
             mode: "date",
-            onValueChange: (_, day) => {
-                if (which === "day") {
-                    onPick(fromPicker(day, zone));
-                    return;
-                }
-                DateTimePickerAndroid.open({
-                    value: local,
-                    mode: "time",
-                    is24Hour: uses24HourClock(),
-                    onValueChange: (__, time) => {
-                        const at = new Date(day);
-                        at.setHours(time.getHours(), time.getMinutes(), 0, 0);
-                        onPick(fromPicker(at, zone));
-                    },
-                });
-            },
+            onValueChange: (_, day) => onPick(fromPicker(day, zone)),
         });
     };
 
