@@ -234,12 +234,8 @@ Grouped by area. Each one has a failure that a real event can hit.
       without Linger's look still crashed, so the fault is in VisionCamera-Skia's preview path,
       not in our shader. Photos already taken are kept and sent when the app opens again. Check
       on an Android phone; if it crashes there, upgrade VisionCamera-Skia or report it upstream.
-      Code review, 2026-12-20: every run above used `pixelFormat="yuv"`, which `camera.tsx` now
-      used at the time to get the emulator a picture. The library's Android default
-      is the GPU-only PRIVATE format, which no Android device has tried yet. On the phone, first
-      try the camera for two minutes without that line.
-      2026-12-21. SDK emulators now use a native preview. Physical phones use the default
-      frame format. The physical phone check is still open.
+      2026-12-21. LCM-9 owns the Android preview fix and phone check. Its emulator run
+      passed five minutes without Skia.
 - [x] **F56.** The app never heard that the connection was back. `_layout.tsx` configured NetInfo
       after `uploads.ts` had added its listener, and configuring NetInfo drops the listeners it
       has, so a waiting photo waited out its backoff (up to a minute) and the event screen kept
@@ -451,9 +447,6 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
       frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
       needs a frame format it can fall back to.
-      2026-12-21. YUV still produced a black preview and a worklet crash on the Android
-      SDK emulator. It now uses the native viewfinder without a live filter. Physical phones
-      keep Skia and the platform default frame format. Verify the live look on a phone.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -554,7 +547,7 @@ quiet push that drops a deleted event's reminder.
 ## Change log
 
 - 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
-  F38 updated; F55 to F58 added, F56 done. The event screen shows the waiting count while
+  F38 tracked by LCM-9; F55 to F58 added, F56 done. The event screen shows the waiting count while
   offline, the "all in" line for 3 seconds, and the saved-to-Photos line on the invite of a
   removed guest; the review seed's missing photo fixed.
 - 2026-12-20: uploads code review. The invite and gone screens now also say when a waiting photo
