@@ -5,10 +5,11 @@ import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import {
+    Camera,
     CommonResolutions,
     VisionCamera,
     useCameraDevice,
@@ -28,6 +29,8 @@ import { LookImage } from "@/look";
 import { report } from "@/monitoring";
 import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
 
+const nativePreview =
+    Platform.OS === "android" && Platform.constants.Model.startsWith("sdk_gphone");
 const MAX_EDGE = 2048;
 const THUMB_EDGE = 192;
 const MAX_PINCH_ZOOM = 8;
@@ -118,7 +121,10 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     const hasCamera = useHasCamera();
     // A ref, not state: the camera hands over a new handle on every render, and keeping each one
     // in state would render again without end. A tap is state, so the focus runs in an effect.
-    const camera = useRef<SkiaCameraRef>(null);
+    const camera = useRef<Pick<SkiaCameraRef, "focusTo"> | null>(null);
+    const attachCamera = useCallback((ref: Pick<SkiaCameraRef, "focusTo"> | null) => {
+        camera.current = ref;
+    }, []);
     const [tap, setTap] = useState<{ x: number; y: number } | null>(null);
     const [position, setPosition] = useState<"back" | "front">("back");
     const device = useCameraDevice(
@@ -150,25 +156,28 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     const onFrame = useCallback(
         (frame: Frame, render: (draw: (state: SkiaOnFrameState) => void) => void) => {
             "worklet";
-            render(({ canvas, frameTexture }) => {
-                if (!effect) {
-                    canvas.drawImage(frameTexture, 0, 0);
-                    return;
-                }
-                const image = frameTexture.makeShaderOptions(
-                    TileMode.Clamp,
-                    TileMode.Clamp,
-                    FilterMode.Linear,
-                    MipmapMode.None,
-                );
-                const shader = effect.makeShaderWithChildren(
-                    [frameTexture.width(), frameTexture.height(), ...uniforms],
-                    [image],
-                );
-                paint.setShader(shader);
-                canvas.drawImage(frameTexture, 0, 0, paint);
-            });
-            frame.dispose();
+            try {
+                render(({ canvas, frameTexture }) => {
+                    if (!effect) {
+                        canvas.drawImage(frameTexture, 0, 0);
+                        return;
+                    }
+                    const image = frameTexture.makeShaderOptions(
+                        TileMode.Clamp,
+                        TileMode.Clamp,
+                        FilterMode.Linear,
+                        MipmapMode.None,
+                    );
+                    const shader = effect.makeShaderWithChildren(
+                        [frameTexture.width(), frameTexture.height(), ...uniforms],
+                        [image],
+                    );
+                    paint.setShader(shader);
+                    canvas.drawImage(frameTexture, 0, 0, paint);
+                });
+            } finally {
+                frame.dispose();
+            }
         },
         [uniforms],
     );
@@ -243,18 +252,29 @@ function useNativeLens(look: LookId, active: boolean): Lens {
             device && access.granted ? (
                 <GestureDetector gesture={gestures}>
                     <View style={StyleSheet.absoluteFill} collapsable={false}>
-                        <SkiaCamera
-                            ref={camera}
-                            style={StyleSheet.absoluteFill}
-                            device={device}
-                            isActive={active}
-                            outputs={[photos]}
-                            zoom={zoom}
-                            onFrame={onFrame}
-                            pixelFormat="yuv"
-                            onError={cameraError}
-                            enablePreviewSizedOutputBuffers
-                        />
+                        {nativePreview ? (
+                            <Camera
+                                ref={attachCamera}
+                                style={StyleSheet.absoluteFill}
+                                device={device}
+                                isActive={active}
+                                outputs={[photos]}
+                                zoom={zoom}
+                                onError={cameraError}
+                            />
+                        ) : (
+                            <SkiaCamera
+                                ref={attachCamera}
+                                style={StyleSheet.absoluteFill}
+                                device={device}
+                                isActive={active}
+                                outputs={[photos]}
+                                zoom={zoom}
+                                onFrame={onFrame}
+                                onError={cameraError}
+                                enablePreviewSizedOutputBuffers
+                            />
+                        )}
                     </View>
                 </GestureDetector>
             ) : null,

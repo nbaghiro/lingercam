@@ -61,6 +61,13 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
             });
         }
     }
+} else if (STEP === "cleanupHost" && (output.title || output.draft)) {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var events = send("GET", "/v1/events").events;
+    events.forEach(function (event) {
+        if ([output.title, output.draft, output.other].includes(event.settings.title))
+            send("DELETE", "/v1/events/" + event.id);
+    });
 } else if (STEP === "paidDraft") {
     output.token = send("POST", "/v1/auth/demo").session;
     var later = Date.now() + 86400000;
@@ -81,13 +88,6 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
         productId: "linger.addon.unlimited",
     });
     output.id = draft.id;
-} else if (STEP === "cleanupHost" && (output.title || output.draft)) {
-    output.token = send("POST", "/v1/auth/demo").session;
-    var events = send("GET", "/v1/events").events;
-    events.forEach(function (event) {
-        if ([output.title, output.draft, output.other].includes(event.settings.title))
-            send("DELETE", "/v1/events/" + event.id);
-    });
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
 } else if (STEP === "end") {

@@ -57,7 +57,7 @@ import {
     emailReveal,
     emailRestore,
     hashToken,
-    notifyFull,
+    queueFull,
     notifyQuietly,
     RESTORE_DAYS,
     revealLine,
@@ -770,7 +770,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .where(and(eq(guests.eventId, event.id), eq(guests.isHost, false)));
             const taken = row?.n ?? 0;
             if (taken >= locked.guestLimit) {
-                fullAt = locked.guestLimit;
+                if (locked.fullNoticeLimit !== locked.guestLimit) fullAt = locked.guestLimit;
                 throw new ApiError(
                     409,
                     "event-full",
@@ -787,7 +787,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
         });
     } catch (error) {
         if (error instanceof ApiError && error.code === "event-full" && fullAt !== null) {
-            await notifyFull(event, fullAt);
+            await queueFull(event.id, fullAt);
         }
         throw error;
     }
@@ -796,8 +796,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
         placesPerAddressEvent.hit(`${ip}:${event.id}`);
         placesPerAddress.hit(ip);
     }
-    // The guest who took the last place shouldn't wait on Expo to hear they're in.
-    if (fullAt !== null) notifyFull(event, fullAt).catch(() => false);
+    if (fullAt !== null) await queueFull(event.id, fullAt);
     return c.json({ guest: guestJson(guest), shotsLeft: shotsLeft(event, guest) });
 });
 

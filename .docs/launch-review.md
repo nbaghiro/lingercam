@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-18. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-21. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes (F8 to F17, F47 to F54) | In progress: F8, F9, F13, F14, F47, F48, F52, F53 done |
-| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area. |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below. |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -388,6 +388,9 @@ Grouped by area. Each one has a failure that a real event can hit.
       reports `mInputShown=false`); a longer focus delay (800 ms) didn't help. The name is prefilled
       and saves, so a tap on the field is all it costs. Found 2026-12-16 in the sign-in ticket's
       review.
+
+**Guest limits (LCM-5)**
+
 - [x] **F47.** A free event that filled up never told its host, because the "is full" push only
       went out when someone was turned away, and the full sheet sends no join. Found 2026-12-18 in
       the guest-limits QA run on iOS and Android.
@@ -418,9 +421,12 @@ Grouped by area. Each one has a failure that a real event can hit.
       the host made room. Found 2026-12-18 in review.
       Done 2026-12-18, `guest.e2e.ts` (ended and full): that hour shows the full sheet and waits
       for room, as it does while the camera is open.
-- [ ] **F54.** The "is full" push is marked as sent before it goes out, so if Expo is down at that
+- [x] **F54.** The "is full" push is marked as sent before it goes out, so if Expo is down at that
       moment the host never hears for that guest limit. Found 2026-12-18 in review. Low: an Expo
       outage at the moment an event fills.
+      Done 2026-12-21. An exclusive job per event and limit retries until Expo accepts a push
+      or the retry budget runs out. It skips stale limits and closed joins. API tests cover
+      an outage, repeated joins and an upgrade.
 
 ## Later
 
@@ -445,10 +451,9 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
       frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
       needs a frame format it can fall back to.
-      2026-12-18: frames are now YUV, which the emulator can give, and the early zoom refusal
-      ("Camera is not active") is ignored, with other camera errors going to Sentry. Shots count
-      down, but the preview is still black on the Android 16 emulator (Skia logs "EGLConsumer is
-      not attached"). Still to check on an Android phone.
+      2026-12-21. YUV still produced a black preview and a worklet crash on the Android
+      SDK emulator. It now uses the native viewfinder without a live filter. Physical phones
+      keep Skia and the platform default frame format. Verify the live look on a phone.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -635,3 +640,4 @@ quiet push that drops a deleted event's reminder.
   shows at one and is hidden for being closed at the other. Review found F53 (fixed) and F54; the
   browser test for late joins makes its own event, so it no longer uses up Karaoke night's two
   free places.
+- 2026-12-21. LCM-5 queues full notices for retry and handles full events before their start.

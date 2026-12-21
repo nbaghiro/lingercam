@@ -2,7 +2,16 @@ import type { ExpoPushMessage } from "expo-server-sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { boss, db, events, guests, pushTokens, startQueue, stopQueue } from "./db.ts";
-import { checkReceipts, fullLine, mail, notifyFull, pooled, push, sendPush } from "./notify.ts";
+import {
+    checkReceipts,
+    fullLine,
+    mail,
+    notifyFull,
+    pooled,
+    push,
+    sendPush,
+    startNotifyWorkers,
+} from "./notify.ts";
 import { advance, revealOverdue, sendRevealEmail, startRevealWorker } from "./reveal.ts";
 import { developShot, startShotWorkers } from "./shots.ts";
 import {
@@ -24,6 +33,7 @@ const sent: ExpoPushMessage[] = [];
 beforeAll(async () => {
     await startQueue();
     await boss.deleteQueuedJobs("develop");
+    await startNotifyWorkers();
     await startShotWorkers();
     await startRevealWorker();
     push.send = async (messages) => {
@@ -465,6 +475,31 @@ describe("telling people", () => {
         expect(await fullPushes(event.code, 1)).toHaveLength(1);
     });
 
+    test("a failed full push retries without another join and stops after acceptance", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[retry-full]" } });
+        const send = push.send;
+        let attempts = 0;
+        push.send = async (messages) => {
+            if (messages[0]?.data?.code === event.code && ++attempts === 1)
+                throw new Error("offline");
+            return send(messages);
+        };
+        try {
+            for (let i = 0; i < 10; i++) await join(event.code, `Guest ${i}`);
+            await waitFor(async () => {
+                const [row] = await db.select().from(events).where(eq(events.id, event.id));
+                return row?.fullNoticeLimit === 10;
+            });
+            expect(attempts).toBe(2);
+            expect(await notifyFull(event.id, 10)).toBe(false);
+            expect(pushed(event.code, "full")).toHaveLength(1);
+        } finally {
+            push.send = send;
+        }
+    });
+
     test("room made before the full notice goes out keeps it for when the event really fills", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true, settings: { title: "Book club" } });
@@ -475,9 +510,9 @@ describe("telling people", () => {
         });
         const [row] = await db.select().from(events).where(eq(events.id, event.id));
         if (!row) throw new Error("no event");
-        expect(await notifyFull(row, 10)).toBe(false);
+        expect(await notifyFull(row.id, 10)).toBe(false);
         expect(pushed(event.code, "full")).toHaveLength(0);
-        expect(await notifyFull(row, 30)).toBe(true);
+        expect(await notifyFull(row.id, 30)).toBe(true);
         expect(pushed(event.code, "full")).toHaveLength(1);
     });
 

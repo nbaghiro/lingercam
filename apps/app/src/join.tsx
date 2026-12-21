@@ -71,7 +71,7 @@ function rules(event: EventSummary, now: Date): string {
 
 function takesNewGuests(event: EventSummary, now: Date): boolean {
     const phase = shootingPhase(event, now);
-    if (phase === "open") return true;
+    if (phase === "open" || phase === "before") return true;
     return (
         phase === "closed" &&
         !isRevealed(event, now) &&
@@ -458,11 +458,7 @@ function Invite({
         title = t("join.notMemberTitle");
         line = t("join.notMemberBody");
         action = <Button label={t("join.otherDevice")} variant="dark" onPress={onOtherDevice} />;
-    } else if (full) {
-        title = t("join.fullTitle", { title: event.title });
-        line = t("join.fullBody");
-        action = <Button label={t("common.retry")} variant="dark" onPress={onRetry} />;
-    } else if (phase === "closed") {
+    } else if (phase === "closed" && !full) {
         title = t("join.endedTitle");
         line = t("join.endedBody", { when: reveal });
         action = member ? (
@@ -472,6 +468,10 @@ function Invite({
         );
         below = member ? null : notMe;
         joining = !member;
+    } else if (full) {
+        title = t("join.fullTitle", { title: event.title });
+        line = t("join.fullBody");
+        action = <Button label={t("common.retry")} variant="dark" onPress={onRetry} />;
     } else if (phase === "before") {
         title = t("join.invited", { title: event.title });
         line = t("join.opensWhen", {

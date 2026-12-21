@@ -2,13 +2,13 @@ flows:
   - account.yaml
   - delete-account.yaml
   - host.yaml
+  - create-included.yaml
   - guest.yaml
   - uploads.yaml
   - gallery.yaml
   - events-offline.yaml
   - notify.yaml
   - signin-limits.yaml
-  - create-included.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -16,11 +16,11 @@ executionOrder:
     - account
     - delete-account
     - host
+    - create-included
     - guest
     - uploads
     - gallery
     - events-offline
     - notify
     - signin-limits
-    - create-included
     - manage
