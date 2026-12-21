@@ -65,6 +65,33 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
             });
         }
     }
+} else if (STEP === "pastEnd") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var then = Date.now();
+    output.id = send("POST", "/v1/events", {
+        occasion: "party",
+        title: "Past end check",
+        startsAt: new Date(then - 3 * 3600000).toISOString(),
+        endsAt: new Date(then - 3600000).toISOString(),
+        timeZone: "America/Vancouver",
+        revealMode: "at-end",
+        shotsPerGuest: 5,
+        visibility: "everyone",
+        look: "warm-98@1",
+    }).event.id;
+} else if (STEP === "refuseCovers" || STEP === "acceptCovers") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    send("POST", "/v1/dev/refuse-covers", { refuse: STEP === "refuseCovers" });
+} else if (STEP === "coverSaved") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var until = Date.now() + 30000;
+    var saved = false;
+    while (Date.now() < until && !saved) {
+        saved = send("GET", "/v1/events").events.some(function (event) {
+            return event.settings.title === output.title && Boolean(event.coverUrl);
+        });
+    }
+    if (!saved) throw new Error("The cover for " + output.title + " never arrived");
 } else if (STEP === "cleanupHost" && (output.title || output.draft)) {
     output.token = send("POST", "/v1/auth/demo").session;
     var events = send("GET", "/v1/events").events;
@@ -72,6 +99,26 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
         if ([output.title, output.draft, output.other].includes(event.settings.title))
             send("DELETE", "/v1/events/" + event.id);
     });
+} else if (STEP === "paidDraft") {
+    output.token = send("POST", "/v1/auth/demo").session;
+    var draftStart = Date.now() + 86400000;
+    output.title = "Paid draft " + (Date.now() % 100000);
+    var draft = send("POST", "/v1/events", {
+        occasion: "party",
+        title: output.title,
+        startsAt: new Date(draftStart).toISOString(),
+        endsAt: new Date(draftStart + 3600000).toISOString(),
+        timeZone: "America/Vancouver",
+        revealMode: "at-end",
+        shotsPerGuest: 10,
+        visibility: "everyone",
+        look: "warm-98@1",
+    }).event;
+    send("POST", "/v1/billing/dev-claim", {
+        eventId: draft.id,
+        productId: "linger.addon.unlimited",
+    });
+    output.id = draft.id;
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
     output.id = "";

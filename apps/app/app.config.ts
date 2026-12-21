@@ -1,11 +1,15 @@
 import type { ExpoConfig } from "expo/config";
 import {
+    AndroidConfig,
+    withAndroidColors,
+    withAndroidStyles,
     withEntitlementsPlist,
     withGradleProperties,
     type ConfigPlugin,
 } from "expo/config-plugins";
 
 const NIGHT = "#0D0D0D";
+const CANDLE = "#E9C99A";
 const CAMERA =
     "LingerCam uses the camera to take the photos you share with an event. Photos stay hidden until the reveal.";
 const PHOTOS =
@@ -53,6 +57,27 @@ const withMinSdk26: ConfigPlugin = (config) =>
         mod.modResults.push({ type: "property", key: "android.minSdkVersion", value: "26" });
         return mod;
     });
+
+/** Android's date, time and alert dialogs take their buttons and highlights from colorAccent. */
+const withCandleAccent: ConfigPlugin = (config) =>
+    withAndroidStyles(
+        withAndroidColors(config, (mod) => {
+            mod.modResults = AndroidConfig.Colors.assignColorValue(mod.modResults, {
+                name: "colorAccent",
+                value: CANDLE,
+            });
+            return mod;
+        }),
+        (mod) => {
+            mod.modResults = AndroidConfig.Styles.assignStylesValue(mod.modResults, {
+                add: true,
+                parent: AndroidConfig.Styles.getAppThemeGroup(),
+                name: "colorAccent",
+                value: "@color/colorAccent",
+            });
+            return mod;
+        },
+    );
 
 const config: ExpoConfig = {
     name: "LingerCam",
@@ -111,7 +136,7 @@ const config: ExpoConfig = {
             { image: "./assets/splash-icon.png", imageWidth: 120, backgroundColor: NIGHT },
         ],
         // Background remote notifications let a silent push reschedule a reveal reminder.
-        ["expo-notifications", { color: "#E9C99A", enableBackgroundRemoteNotifications: true }],
+        ["expo-notifications", { color: CANDLE, enableBackgroundRemoteNotifications: true }],
         "expo-secure-store",
         [
             "expo-image-picker",
@@ -128,6 +153,6 @@ const config: ExpoConfig = {
     experiments: { typedRoutes: true, reactCompiler: true },
 };
 
-const android = withMinSdk26(config);
+const android = withCandleAccent(withMinSdk26(config));
 
 export default PERSONAL_TEAM ? forPersonalTeam(android) : android;

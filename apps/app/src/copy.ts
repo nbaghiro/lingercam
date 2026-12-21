@@ -181,6 +181,7 @@ const en = {
     "create.deleteDraftBody": "The draft and its cover photo are deleted. This can't be undone.",
     "create.name.zoneChange": "Change time zone",
     "create.name.zoneSearch": "Search by city",
+    "create.name.zoneNone": "No time zone matches that. Try the nearest big city.",
     "create.rules.revealBefore": "The reveal needs to be at or after the end.",
 
     "reveal.right-away": "Right away",

@@ -2,6 +2,7 @@ flows:
   - account.yaml
   - delete-account.yaml
   - host.yaml
+  - create-included.yaml
   - guest.yaml
   - camera.yaml
   - uploads.yaml
@@ -9,6 +10,8 @@ flows:
   - events-offline.yaml
   - notify.yaml
   - signin-limits.yaml
+  - create-cover.yaml
+  - create-past-end.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -16,6 +19,7 @@ executionOrder:
     - account
     - delete-account
     - host
+    - create-included
     - guest
     - camera
     - uploads
@@ -23,4 +27,6 @@ executionOrder:
     - events-offline
     - notify
     - signin-limits
+    - create-cover
+    - create-past-end
     - manage

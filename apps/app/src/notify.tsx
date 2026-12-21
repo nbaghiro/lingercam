@@ -16,6 +16,7 @@ import {
     PUSH_KEY,
     storage,
     useOnForeground,
+    useSession,
     type EventSummary,
 } from "@/api";
 import { deviceZone, formatTime, problem, t } from "@/copy";
@@ -182,6 +183,22 @@ export function handleNotificationOpen(response: Notifications.NotificationRespo
     if (focused === code) nudge(code);
     else if (mounted.has(code)) router.dismissTo(href);
     else router.push(href);
+}
+
+/** Ties this phone's push token to whoever signs in, so a host hears about their events at once. */
+export function usePushOwner(): void {
+    const hostId = useSession()?.host.id;
+    useEffect(() => {
+        if (Platform.OS === "web") return;
+        if (hostId === undefined) {
+            // Signing out unties the token on the server, so the next sign-in has to send it again.
+            registration = null;
+            return;
+        }
+        Notifications.getPermissionsAsync()
+            .then((permission) => (permission.granted ? registerPush() : false))
+            .catch(() => null);
+    }, [hostId]);
 }
 
 export function useNotificationTaps(ready: boolean): void {
