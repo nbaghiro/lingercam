@@ -671,3 +671,15 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-16: the review login allows 20 wrong codes a day for its address. It may ask for codes
   without limit, and each new code reset its five tries, so the fixed code could be worked through
   from enough addresses. F31 in `launch-review.md`.
+- 2026-12-17, creating an event: each occasion also suggests a look (Wedding Mono, Trip Natural,
+  the rest Warm '98), and a look picked by hand stays when the occasion changes. A cover that fails
+  to upload puts the tile back to the last cover the server confirmed, so the event never goes live
+  with a different photo from the one the host sees, and Start goes back to the cover step when that
+  failure came after the host had moved on. `core/zones.ts` lists every IANA zone, because
+  Hermes can't list them; the zone sheet leads with the event's and the phone's zones. Scrolling
+  screens start below the status bar. With `DEV_ROUTES` on, `POST /v1/dev/refuse-covers` makes
+  storage refuse that host's cover uploads, for the Maestro flow that checks the failure. All
+  waiting for Naib (D8 in `launch-review.md`).
+- 2026-12-18, cover uploads: a cover uploads to `events/<id>/cover-upload.jpg` and `/cover/done`
+  copies it over `cover.jpg`, so only a confirmed cover is ever served, and a refused one (too
+  large) leaves the previous cover in place rather than removing it.

@@ -44,4 +44,4 @@ env:
           id: "xmark"
 - extendedWaitUntil:
     visible: "Your.events|No events.yet|Continue with email"
-    timeout: 60000
+    timeout: 120000

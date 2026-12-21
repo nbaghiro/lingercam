@@ -15,6 +15,7 @@ import {
 import { DEFAULT_LOOK, LOOK_IDS, LOOKS, type LookId } from "@linger/core/film";
 import { TIERS, UNLIMITED_SHOTS, due, type Due, type TierId } from "@linger/core/pricing";
 import { revealTime, wallTime, zonedInstant } from "@linger/core/reveal";
+import { TIME_ZONES } from "@linger/core/zones";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -32,7 +33,6 @@ import {
     View,
 } from "react-native";
 import Animated, { FadeIn, Keyframe, SlideInLeft, SlideInRight } from "react-native-reanimated";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { z } from "zod";
 
 import {
@@ -85,6 +85,7 @@ import {
     Row,
     RowGroup,
     Screen,
+    Scrim,
     Segmented,
     Sheet,
     Slider,
@@ -123,7 +124,8 @@ interface Draft {
     unlimited: boolean;
 }
 
-type Suggested = "endsAt" | "revealMode" | "shots" | "tier";
+const SUGGESTED = ["endsAt", "revealMode", "shots", "look", "tier"] as const;
+type Suggested = (typeof SUGGESTED)[number];
 
 const UNLIMITED = MAX_SHOTS + 1;
 
@@ -137,6 +139,11 @@ const SHOT_STOPS = [
 
 const MODES: readonly RevealMode[] = ["right-away", "at-end", "next-morning"];
 
+const LOOK_SHADE = [
+    [0, 0.55],
+    [0.6, 0],
+] as const satisfies readonly [number, number][];
+
 const SUGGESTIONS: Record<
     Occasion,
     {
@@ -144,14 +151,50 @@ const SUGGESTIONS: Record<
         endHour: number;
         revealMode: RevealMode;
         shots: number;
+        look: LookId;
         tier: TierId;
     }
 > = {
-    wedding: { endDays: 1, endHour: 1, revealMode: "next-morning", shots: 24, tier: "tier-80" },
-    birthday: { endDays: 1, endHour: 2, revealMode: "next-morning", shots: 24, tier: "tier-30" },
-    trip: { endDays: 3, endHour: 18, revealMode: "at-end", shots: 36, tier: "free" },
-    party: { endDays: 1, endHour: 1, revealMode: "next-morning", shots: 24, tier: "tier-30" },
-    everyday: { endDays: 0, endHour: 21, revealMode: "at-end", shots: 15, tier: "free" },
+    wedding: {
+        endDays: 1,
+        endHour: 1,
+        revealMode: "next-morning",
+        shots: 24,
+        look: "mono@1",
+        tier: "tier-80",
+    },
+    birthday: {
+        endDays: 1,
+        endHour: 2,
+        revealMode: "next-morning",
+        shots: 24,
+        look: DEFAULT_LOOK,
+        tier: "tier-30",
+    },
+    trip: {
+        endDays: 3,
+        endHour: 18,
+        revealMode: "at-end",
+        shots: 36,
+        look: "natural@1",
+        tier: "free",
+    },
+    party: {
+        endDays: 1,
+        endHour: 1,
+        revealMode: "next-morning",
+        shots: 24,
+        look: DEFAULT_LOOK,
+        tier: "tier-30",
+    },
+    everyday: {
+        endDays: 0,
+        endHour: 21,
+        revealMode: "at-end",
+        shots: 15,
+        look: DEFAULT_LOOK,
+        tier: "free",
+    },
 };
 
 const SAMPLES: Record<Occasion, number> = {
@@ -228,7 +271,7 @@ function newDraft(occasion: Occasion): Draft {
         revealAt: null,
         shots: s.shots,
         visibility: "everyone",
-        look: DEFAULT_LOOK,
+        look: s.look,
         tier: s.tier,
         unlimited: false,
     };
@@ -369,11 +412,16 @@ function Create() {
 
     const [step, setStep] = useState(1);
     const [direction, setDirection] = useState(1);
-    const [draft, setDraft] = useState<Draft>(() =>
-        resumeId ? newDraft("wedding") : (unstash(session?.host.id) ?? newDraft("wedding")),
-    );
+    const [initial] = useState(() => {
+        const restored = resumeId ? null : unstash(session?.host.id);
+        return { draft: restored ?? newDraft("wedding"), restored: restored !== null };
+    });
+    const [draft, setDraft] = useState<Draft>(initial.draft);
     const [baseline, setBaseline] = useState(() => fingerprint(draft));
-    const [touched, setTouched] = useState<ReadonlySet<Suggested>>(new Set());
+    // A restored draft's values are the host's, so a new occasion mustn't replace them.
+    const [touched, setTouched] = useState<ReadonlySet<Suggested>>(
+        () => new Set(initial.restored ? SUGGESTED : []),
+    );
     const [event, setEvent] = useState<Event | null>(null);
     const [resumed, setResumed] = useState<string | null>(null);
     const [coverState, setCoverState] = useState<CoverState>("idle");
@@ -382,6 +430,9 @@ function Create() {
     const creating = useRef<Promise<Event> | null>(null);
     const coverJob = useRef<Promise<void> | null>(null);
     const latestCover = useRef<string | null>(null);
+    const queuedCover = useRef<string | null>(null);
+    const savedCover = useRef<Cover | null>(null);
+    const coverUnseen = useRef(false);
     const createdHere = useRef(false);
 
     if (resume.data && resumed !== resume.data.id) {
@@ -391,8 +442,12 @@ function Create() {
         setBaseline(fingerprint(restored));
         setEvent(resume.data);
         setCoverState(restored.cover ? "done" : "idle");
+        setTouched(new Set(SUGGESTED));
         setStep(5);
     }
+    useEffect(() => {
+        if (resume.data) savedCover.current = fromEvent(resume.data).cover;
+    }, [resume.data]);
 
     const hostId = session?.host.id;
     useEffect(() => {
@@ -422,8 +477,9 @@ function Create() {
     }, [leaving, session, router]);
 
     const dirty = step !== 6 && fingerprint(draft) !== baseline;
+    const [discarded, setDiscarded] = useState(false);
 
-    usePreventRemove(dirty && leaving === null, ({ repeat }) => {
+    usePreventRemove(dirty && leaving === null && !discarded, ({ repeat }) => {
         haptic("warning");
         Alert.alert(
             t("create.discardTitle"),
@@ -434,12 +490,16 @@ function Create() {
                     text: t("create.discard"),
                     style: "destructive",
                     onPress: () => {
-                        if (createdHere.current && event) {
-                            api.events
-                                .delete(event.id, event.code)
-                                .then(() => invalidateHostEvents())
-                                .catch(() => null);
-                        }
+                        const made =
+                            createdHere.current && event
+                                ? Promise.resolve(event)
+                                : event
+                                  ? null
+                                  : creating.current;
+                        made?.then((e) => api.events.delete(e.id, e.code))
+                            .then(() => invalidateHostEvents())
+                            .catch(() => null);
+                        setDiscarded(true);
                         repeat();
                     },
                 },
@@ -455,6 +515,7 @@ function Create() {
                 (k === "endsAt" && !("startsAt" in patch)) ||
                 k === "revealMode" ||
                 k === "shots" ||
+                k === "look" ||
                 k === "tier",
         );
         if (set.length > 0) setTouched((prev) => new Set([...prev, ...set]));
@@ -472,6 +533,7 @@ function Create() {
                 : suggestedEnd(occasion, d.startsAt, d.timeZone, new Date()),
             revealMode: touched.has("revealMode") ? d.revealMode : s.revealMode,
             shots: touched.has("shots") ? d.shots : s.shots,
+            look: touched.has("look") ? d.look : s.look,
             tier: touched.has("tier") ? d.tier : s.tier,
         }));
     };
@@ -524,19 +586,34 @@ function Create() {
         return creating.current;
     };
 
+    const sendLatest = async (cover: Cover, eventId: string) => {
+        if (latestCover.current !== cover.uri) return;
+        try {
+            await sendCover(eventId, cover.uri);
+        } catch {
+            if (latestCover.current !== cover.uri) return;
+            latestCover.current = savedCover.current?.uri ?? null;
+            coverUnseen.current = true;
+            setCoverState("failed");
+            setDraft((d) => (d.cover?.uri === cover.uri ? { ...d, cover: savedCover.current } : d));
+            return;
+        }
+        savedCover.current = cover;
+        if (latestCover.current === cover.uri) setCoverState("done");
+        invalidateHostEvents();
+    };
+
     const uploadCover = (cover: Cover, eventId: string) => {
-        if (cover.remote) return;
+        if (cover.remote || queuedCover.current === cover.uri) return;
+        queuedCover.current = cover.uri;
         latestCover.current = cover.uri;
         setCoverState("uploading");
-        coverJob.current = sendCover(eventId, cover.uri).then(
-            () => {
-                if (latestCover.current === cover.uri) setCoverState("done");
-                invalidateHostEvents();
-            },
-            () => {
-                if (latestCover.current === cover.uri) setCoverState("failed");
-            },
-        );
+        // One upload at a time, so an older photo can't land on the server after a newer one.
+        coverJob.current = (coverJob.current ?? Promise.resolve())
+            .then(() => sendLatest(cover, eventId))
+            .finally(() => {
+                if (queuedCover.current === cover.uri) queuedCover.current = null;
+            });
     };
 
     const canCreate = (d: Draft) => d.title.trim() !== "" && !problemsAt(d, "endsAt");
@@ -544,6 +621,7 @@ function Create() {
     const coverChosen = (cover: Cover | null) => {
         update({ cover });
         latestCover.current = cover?.uri ?? null;
+        coverUnseen.current = false;
         setCoverState("idle");
         if (!cover) {
             if (event) {
@@ -551,7 +629,10 @@ function Create() {
                 coverJob.current = (coverJob.current ?? Promise.resolve())
                     .then(() => api.events.removeCover(id))
                     .then(
-                        () => invalidateHostEvents(),
+                        () => {
+                            savedCover.current = null;
+                            invalidateHostEvents();
+                        },
                         () => undefined,
                     );
             }
@@ -566,6 +647,7 @@ function Create() {
     };
 
     const next = () => {
+        if (step === 2) coverUnseen.current = false;
         if (step === 2 && canCreate(draft)) {
             const cover = draft.cover;
             ensureEvent()
@@ -632,6 +714,8 @@ function Create() {
                     }}
                     onEvent={setEvent}
                     onEndPassed={() => go(2)}
+                    coverMissed={() => coverUnseen.current}
+                    onCoverMissed={() => go(2)}
                     onAttempted={() => {
                         createdHere.current = false;
                         setBaseline(fingerprint(draft));
@@ -895,6 +979,7 @@ function NameStep({ draft, onChange, coverState, onCover }: NameStepProps) {
             ) : null}
             {endsBeforeStart ? <Notice>{t("create.name.endsBefore")}</Notice> : null}
             <Label>{t("create.name.cover")}</Label>
+            {coverState === "failed" ? <Notice>{t("create.name.coverFailed")}</Notice> : null}
             <Pressable
                 onPress={() => {
                     pickCover().catch(() => null);
@@ -938,7 +1023,6 @@ function NameStep({ draft, onChange, coverState, onCover }: NameStepProps) {
                     </Text>
                 </Pressable>
             ) : null}
-            {coverState === "failed" ? <Notice>{t("create.name.coverFailed")}</Notice> : null}
 
             <DateSheet
                 visible={picker.picking !== null && picker.picking !== "reveal"}
@@ -1040,16 +1124,16 @@ const COMMON_ZONES = [
     "Pacific/Auckland",
 ];
 
-function allZones(): readonly string[] {
-    try {
-        const zones = Intl.supportedValuesOf("timeZone");
-        return zones.length > 0 ? zones : COMMON_ZONES;
-    } catch {
-        return COMMON_ZONES;
-    }
-}
-
 const ZONE_ROWS = 40;
+
+function zoneChoices(query: string, value: string): string[] {
+    const q = query.trim().toLowerCase().replace(/\s+/g, "_");
+    const lead = [value, deviceZone()];
+    if (q === "") return [...new Set([...lead, ...COMMON_ZONES])];
+    return [...new Set([...lead, ...TIME_ZONES])]
+        .filter((zone) => zone.toLowerCase().includes(q))
+        .slice(0, ZONE_ROWS);
+}
 
 function ZoneSheet({
     visible,
@@ -1063,10 +1147,7 @@ function ZoneSheet({
     onClose: () => void;
 }) {
     const [query, setQuery] = useState("");
-    const q = query.trim().toLowerCase().replace(/\s+/g, "_");
-    const zones = allZones()
-        .filter((zone) => q === "" || zone.toLowerCase().includes(q))
-        .slice(0, ZONE_ROWS);
+    const zones = zoneChoices(query, value);
     return (
         <Sheet visible={visible} onClose={onClose}>
             <Text variant="heading" align="center" accessibilityRole="header">
@@ -1082,17 +1163,23 @@ function ZoneSheet({
             />
             <View style={styles.zoneList}>
                 <ScrollView keyboardShouldPersistTaps="handled">
-                    <RowGroup>
-                        {zones.map((zone) => (
-                            <Row
-                                key={zone}
-                                label={zoneName(zone)}
-                                note={zone}
-                                {...(zone === value ? { icon: icons.check } : {})}
-                                onPress={() => onChange(zone)}
-                            />
-                        ))}
-                    </RowGroup>
+                    {zones.length === 0 ? (
+                        <Text variant="small" tone="ash" align="center">
+                            {t("create.name.zoneNone")}
+                        </Text>
+                    ) : (
+                        <RowGroup>
+                            {zones.map((zone) => (
+                                <Row
+                                    key={zone}
+                                    label={zoneName(zone)}
+                                    note={zone}
+                                    {...(zone === value ? { icon: icons.check } : {})}
+                                    onPress={() => onChange(zone)}
+                                />
+                            ))}
+                        </RowGroup>
+                    )}
                 </ScrollView>
             </View>
         </Sheet>
@@ -1235,15 +1322,7 @@ function LookStep({ draft, onChange }: StepProps) {
                             style={[styles.look, on ? { borderColor: color.white } : null]}
                         >
                             <LookImage source={source} look={id} style={StyleSheet.absoluteFill} />
-                            <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-                                <Defs>
-                                    <LinearGradient id={`look-${id}`} x1="0" y1="0" x2="1" y2="0">
-                                        <Stop offset={0} stopColor="#000" stopOpacity={0.55} />
-                                        <Stop offset={0.6} stopColor="#000" stopOpacity={0} />
-                                    </LinearGradient>
-                                </Defs>
-                                <Rect width="100%" height="100%" fill={`url(#look-${id})`} />
-                            </Svg>
+                            <Scrim across stops={LOOK_SHADE} />
                             <View style={styles.lookText}>
                                 <Text serif italic style={styles.lookName}>
                                     {LOOKS[id].name}
@@ -1380,6 +1459,8 @@ interface FooterProps {
     onEvent: (event: Event) => void;
     onStarted: (event: Event) => void;
     onEndPassed: () => void;
+    coverMissed: () => boolean;
+    onCoverMissed: () => void;
     onAttempted: () => void;
 }
 
@@ -1398,6 +1479,8 @@ function Footer({
     onEvent,
     onStarted,
     onEndPassed,
+    coverMissed,
+    onCoverMissed,
     onAttempted,
 }: FooterProps) {
     const session = useSession();
@@ -1457,6 +1540,11 @@ function Footer({
             await coverJob.current;
         } catch (error) {
             fail(error, event !== null);
+            return;
+        }
+        if (coverMissed()) {
+            setBusy(false);
+            onCoverMissed();
             return;
         }
         const eventId = current.id;

@@ -55,10 +55,12 @@ describe("the full lifecycle", () => {
         const cover = await call("POST", `/v1/events/${event.id}/cover`, { token });
         expect(cover.status).toBe(200);
         expect(await upload(field(cover, "uploadUrl"), await samplePhoto())).toBe(200);
-        expect(await exists(keys.cover(event.id))).toBe(true);
+        expect(await exists(keys.coverUpload(event.id))).toBe(true);
         expect((await call("POST", `/v1/events/${event.id}/cover/done`, { token })).status).toBe(
             200,
         );
+        expect(await exists(keys.cover(event.id))).toBe(true);
+        expect(await exists(keys.coverUpload(event.id))).toBe(false);
         const coverRedirect = await call("GET", `/v1/e/${event.code}/cover`);
         expect(coverRedirect.status).toBe(302);
 
