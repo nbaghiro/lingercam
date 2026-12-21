@@ -25,7 +25,11 @@ export function prepareShutter(): Promise<void> {
 }
 
 export function playShutter(): void {
-    native?.play();
+    try {
+        native?.play();
+    } catch {
+        loading = null;
+    }
 }
 
 declare const require: MetroAsset;

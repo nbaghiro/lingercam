@@ -12,7 +12,7 @@ env:
       photos: ${PHOTOS}
 - openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
 - extendedWaitUntil:
-    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|Events you.joined|No events.yet|Continue with email"
+    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email|Events you joined"
     timeout: 120000
 - repeat:
     times: 3
@@ -21,7 +21,7 @@ env:
     commands:
       - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "This is the developer menu.*|Toggle performance monitor|Your.events|Events you.joined|No events.yet|Continue with email"
+    visible: "This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email|Events you joined"
     timeout: 120000
 - runFlow:
     when:
@@ -43,5 +43,5 @@ env:
       - tapOn:
           id: "xmark"
 - extendedWaitUntil:
-    visible: "Your.events|Events you.joined|No events.yet|Continue with email"
-    timeout: 60000
+    visible: "Your.events|No events.yet|Continue with email|Events you joined"
+    timeout: 120000

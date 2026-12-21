@@ -1,4 +1,3 @@
-import type { LookId } from "@linger/core/film";
 import { Asset } from "expo-asset";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
@@ -25,7 +24,7 @@ const VIDEO: MediaTrackConstraints = {
 
 export function CameraScreen() {
     const event = useCameraEvent();
-    const lens = useWebLens(event.look, needsCamera(event));
+    const lens = useWebLens(event);
     return <CameraFrame event={event} lens={lens} />;
 }
 
@@ -211,7 +210,9 @@ function usePageVisible(): boolean {
     return visible;
 }
 
-function useWebLens(look: LookId, active: boolean): Lens {
+function useWebLens(event: ReturnType<typeof useCameraEvent>): Lens {
+    const { look } = event;
+    const active = needsCamera(event);
     const video = useRef<HTMLVideoElement | null>(null);
     const visible = usePageVisible();
     const [facing, setFacing] = useState<"environment" | "user">("environment");

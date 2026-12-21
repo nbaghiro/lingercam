@@ -171,25 +171,28 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     const onFrame = useCallback(
         (frame: Frame, render: (draw: (state: SkiaOnFrameState) => void) => void) => {
             "worklet";
-            render(({ canvas, frameTexture }) => {
-                if (!effect) {
-                    canvas.drawImage(frameTexture, 0, 0);
-                    return;
-                }
-                const image = frameTexture.makeShaderOptions(
-                    TileMode.Clamp,
-                    TileMode.Clamp,
-                    FilterMode.Linear,
-                    MipmapMode.None,
-                );
-                const shader = effect.makeShaderWithChildren(
-                    [frameTexture.width(), frameTexture.height(), ...uniforms],
-                    [image],
-                );
-                paint.setShader(shader);
-                canvas.drawImage(frameTexture, 0, 0, paint);
-            });
-            frame.dispose();
+            try {
+                render(({ canvas, frameTexture }) => {
+                    if (!effect) {
+                        canvas.drawImage(frameTexture, 0, 0);
+                        return;
+                    }
+                    const image = frameTexture.makeShaderOptions(
+                        TileMode.Clamp,
+                        TileMode.Clamp,
+                        FilterMode.Linear,
+                        MipmapMode.None,
+                    );
+                    const shader = effect.makeShaderWithChildren(
+                        [frameTexture.width(), frameTexture.height(), ...uniforms],
+                        [image],
+                    );
+                    paint.setShader(shader);
+                    canvas.drawImage(frameTexture, 0, 0, paint);
+                });
+            } finally {
+                frame.dispose();
+            }
         },
         [uniforms],
     );
@@ -347,26 +350,19 @@ interface LensCameraProps {
     onFail: (error: Error) => void;
 }
 
-// One camera session, keyed by device and retry so a flip unmounts the old one with its own
-// handlers. An error before the session is configured means it never started. Later errors are
-// let go, because a zoom sent before the camera runs fails through the same callback; a camera
-// that fails after configuring still shows a blank viewfinder.
 function LensCamera({ filmRef, plainRef, photos, onFrame, onFail, ...shared }: LensCameraProps) {
-    const configured = useRef(false);
-    const onConfigured = useCallback(() => {
-        configured.current = true;
-    }, []);
+    const active = shared.isActive;
     const onError = useCallback(
         (error: Error) => {
-            if (!configured.current) onFail(error);
+            if (!active || error.message.includes("Camera is not active")) return;
+            onFail(error);
         },
-        [onFail],
+        [active, onFail],
     );
     const common = {
         ...shared,
         style: StyleSheet.absoluteFill,
         outputs: [photos],
-        onConfigured,
         onError,
     };
     return LIVE_LOOK ? (

@@ -423,10 +423,10 @@ Beyond the lists in the native pass above:
 
 These are expected and don't need a bug report:
 
+- Android uses a plain viewfinder (D11). Photos still get the look. Flip requires a second camera.
+
 - The native camera's live film look is built but has only run on the simulator, which uses
-  sample photos. Android shows the camera's own preview without the live look (D8); the photos
-  still get it.
-- The Android emulator has no front camera, so Flip is off there.
+  sample photos.
 - Reveal pushes are skipped locally; the local notification stands in.
 - No App Clip; guests without the app use the browser.
 - The development client's gear button can overlap controls at the screen edges; the `defaults

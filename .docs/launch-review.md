@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
-| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list (F34) and the camera (F47) checked on both simulators; F33, F35, F36 and F48 to F51 open, the camera's phone pass (F48) next |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area. |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below. |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -210,13 +210,6 @@ These stop submission or break a promise the product makes.
       still match some titles with plain spaces, which Android's no-break space between a title's
       last two words doesn't match (`guest.yaml`'s "What should we call you?" fails there). Found
       2026-12-16. Run each flow on the emulator and match titles with a dot, as `host.yaml` does.
-      2026-12-19: `guest.yaml` fixed (titles, and "Flash.*" because Android reads the button with
-      its value) and `open.yaml` accepts the guest's "Events you joined" home. Both, with the new
-      `camera.yaml`, passed twice in a row from a fresh seed on the emulator and the simulator.
-      Left: `account`, `delete-account`, `uploads`, `gallery`, `notify`, `signin-limits` and
-      `manage` on Android. 2026-12-21, from the camera's code review: `guest.yaml`'s name step
-      still matched "What should we call you?" with a plain space, so it now uses
-      `call.you\\?` as `camera.yaml` does; `uploads.yaml` has the same line to fix.
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -420,8 +413,8 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       camera can't give the PRIVATE frame format at 1280x720. 2026-12-19: asking for YUV frames
       gave a picture, but black frames and native crashes in Skia's and Worklets' threads within a
       minute, so Android now shows VisionCamera's own preview without the live look, and the look
-      is applied to each photo as before (D8). The viewfinder showed the camera, the screen stayed
-      awake for five minutes and nothing crashed. A phone check is part of F48.
+      is applied to each photo as before (D11). The viewfinder showed the camera, the screen stayed
+      awake for five minutes and nothing crashed. A phone check is part of F77.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -449,7 +442,7 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
 
 ### The camera
 
-- [x] **F47.** 2026-12-19, iOS simulator, Android emulator, Maestro, Playwright and API tests. The
+- [x] **F76.** 2026-12-19, iOS simulator, Android emulator, Maestro, Playwright and API tests. The
       camera taken through QA on both. Found and fixed: Friday office drinks (FFCE7D) was seeded to
       reveal at its end, so it never showed the closed line (now the next morning, API test); the
       camera hardware kept running behind the before-start, closed and empty-roll covers (stops
@@ -470,28 +463,32 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       click stands in there); Android no longer plays a fallback system click, which the camera
       already plays where a region requires one; the camera stays off behind "This event couldn't
       be loaded" (web test); and Flip clears a failed start. `pnpm check` and the web camera
-      tests passed; F50 and F51 added.
-- [ ] **F48.** The camera on a physical iPhone and an Android phone, which the simulators can't
+      tests passed; F79 and F80 added.
+- [ ] **F77.** The camera on a physical iPhone and an Android phone, which the simulators can't
       show: the live film look, flash and the front screen flash at full brightness in a dark
       room, pinch and tap to focus, 0.5x, the haptics, the shutter sound with the silent switch
-      off and on, and the screen staying awake. On Android also the plain preview (D8) and the
+      off and on, and the screen staying awake. On Android also the plain preview (D11) and the
       sound with the ringer off. Then a `pnpm device:prod` Release build joining RVW4PP.
-- [ ] **F49.** In regions that require a shutter sound (Japan, Korea) iOS plays its own click even
+- [ ] **F78.** In regions that require a shutter sound (Japan, Korea) iOS plays its own click even
       when an app turns it off, so guests there hear it and LingerCam's sound together. iOS gives
       no way to tell. Found 2026-12-19 in review. Decide whether to keep both or play only the
       system sound there, by the device's region. 2026-12-21: Android does the same with the
       ringer on, since the camera plays the system click there whatever the app asks.
-- [ ] **F50.** "The camera didn't start" covers only a camera that can't be set up. One that fails
+- [x] **F79.** "The camera didn't start" covers only a camera that can't be set up. One that fails
       after that (Android's critical camera errors, such as a camera disabled by a work profile,
       or an iOS session error) shows a blank viewfinder with nothing to tap, and isn't reported,
       because a zoom sent before the camera runs fails through the same callback and is let go.
-      Found 2026-12-21 in the camera's code review. Reproduce on phones in F48, then tell the two
+      Found 2026-12-21 in the camera's code review. Reproduce on phones in F77, then tell the two
       apart.
-- [ ] **F51.** The web test "offline with nothing cached: Try again loads the camera" clears all
+      2026-12-21. Active session failures now show Try again even after setup. Only the
+      known inactive zoom cancellation is ignored. Verify hardware interruptions on phones.
+- [x] **F80.** The web test "offline with nothing cached: Try again loads the camera" clears all
       of the browser's storage, the guest's device included, so the camera sends it to the join
       sheet and the test checks the join sheet's copy, never the camera's. Found 2026-12-21 in the
       camera's code review. Clear only the cached event, as the new "an event that couldn't load
       leaves the camera off behind its cover" test does.
+      2026-12-21. The combined test keeps the device, checks the route and camera state,
+      retries without swallowing failures and waits for a live track.
 
 ## Decisions for Naib
 
@@ -510,12 +507,12 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       an account is deleted.
 - [ ] **D6.** Built as proposed 2026-12-17, waiting for Naib to confirm. **Android 8 (API 26) as
       the minimum,** which the camera needs (F38). It leaves out Android 7 phones.
-- [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
-      **Answering privacy requests within 30 days,** checked by writing to the address on file.
-- [ ] **D8.** Built as proposed 2026-12-19, waiting for Naib to confirm. **Android's viewfinder
+- [ ] **D11.** Built as proposed 2026-12-19, waiting for Naib to confirm. **Android's viewfinder
       without the live film look.** Drawing each frame through Skia gave black frames and crashes
       on the emulator (F38), so Android shows the camera's own preview and the look is applied to
       the photo. iPhone keeps the live look. Revisit once it can be tried on Android phones.
+- [ ] **D7.** Built as proposed 2026-12-17, waiting for Naib and the lawyer (legal question 13).
+      **Answering privacy requests within 30 days,** checked by writing to the address on file.
 
 ## Order of work
 
@@ -573,13 +570,14 @@ quiet push that drops a deleted event's reminder.
 
 - 2026-12-16: events list QA on both simulators. F34 done; F33 and F35 added. A development-only
   outage route (`POST /v1/dev/outage`) isolates network failures to one Maestro run.
-- 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
-  icon fixed, the Android flow run still to do.
 - 2026-12-19: the camera taken through QA on the iOS simulator and the Android emulator, fixed and
-  reviewed. F38 and F47 done; F35 moved on; F48, F49 and D8 added.
+  reviewed. F38 and F76 done; F35 moved on; F77, F78 and D11 added.
 - 2026-12-21: code review of the camera. The doubled shutter sound before iOS 18 and on Android,
   the camera left on behind the couldn't-load cover, `guest.yaml`'s name step and Flip after a
-  failed start fixed; F49 widened; F50 and F51 added.
+  failed start fixed; F78 widened; F79 and F80 added.
+- 2026-12-21. LCM-9 handles runtime camera failures and tests recovery on the camera screen.
+- 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
+  icon fixed, the Android flow run still to do.
 
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 

@@ -438,22 +438,6 @@ test.describe("the camera", () => {
     test("offline with nothing cached: Try again loads the camera", async ({ page }) => {
         const event = await makeEvent();
         await joinInBrowser(page, event.code, "Vic");
-        await page.evaluate(() => localStorage.clear());
-        await page.route(`${API}/v1/e/${event.code}`, (route) => route.abort());
-        await page.reload();
-        await expect(page.getByText("This event couldn't be loaded")).toBeVisible();
-        await page.unroute(`${API}/v1/e/${event.code}`);
-        await page
-            .getByRole("button", { name: "Try again" })
-            .click({ timeout: 5_000 })
-            .catch(() => null);
-        await expect(page.getByText("This event couldn't be loaded")).toHaveCount(0);
-    });
-
-    test("an event that couldn't load leaves the camera off behind its cover", async ({ page }) => {
-        const event = await makeEvent();
-        await joinInBrowser(page, event.code, "Kai");
-        await expect.poll(() => cameraLive(page)).toBe(true);
         await page.evaluate((code) => {
             for (const key of Object.keys(localStorage)) {
                 if (key.endsWith(`summary:${code}`)) localStorage.removeItem(key);
@@ -465,6 +449,10 @@ test.describe("the camera", () => {
         await expect(page.getByText("This event couldn't be loaded")).toBeVisible();
         await expect.poll(() => cameraLive(page)).toBe(false);
         await page.unroute(`${API}/v1/e/${event.code}`);
+        await page.getByRole("button", { name: "Try again" }).click();
+        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+        await expect.poll(() => cameraLive(page)).toBe(true);
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}/camera$`));
     });
 
     test("tools: flash cycles and is remembered, a single lens has no zoom pill", async ({

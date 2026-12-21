@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 
 export async function brighten(): Promise<() => void> {
     const before = await Brightness.getBrightnessAsync().catch(() => null);
+    if (Platform.OS === "ios" && before === null) return () => {};
     await Brightness.setBrightnessAsync(1).catch(() => null);
     return () => {
         // On Android the app only overrides its own window, so handing it back to the system

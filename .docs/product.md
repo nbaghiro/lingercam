@@ -466,7 +466,7 @@ with 12 pt margins in the warm film; tools row (flash, zoom 0.5/1×, flip); roll
   Skia frame processor (`FILM_SHADER`); the web builds it from core's look as an SVG colour matrix
   and gradient, without grain or halation. The native look is built, not verified on a physical
   iPhone (Q16), since the simulator has no camera. Android shows the camera's own preview and
-  applies the look to each photo (D8).
+  applies the look to each photo (D11).
 - **[yes]** The web viewfinder clips cleanly at its corners.
 - **[yes]** The screen stays awake while the camera is open (`expo-keep-awake`, `navigator.wakeLock`
   on web).
@@ -480,7 +480,7 @@ with 12 pt margins in the warm film; tools row (flash, zoom 0.5/1×, flip); roll
 - **[yes]** A soft shutter sound that respects the silent switch, or none (Q11). LingerCam's own
   sound plays as a system sound, which the silent switch mutes, on iOS 18 and later; before iOS 18
   the camera's own click can't be turned off, so it stands in. On Android it plays only with the
-  ringer on. Not yet heard on a physical phone (F48).
+  ringer on. Not yet heard on a physical phone (F77).
 - **[no]** Volume buttons fire the shutter on native. Moved to Later: VisionCamera 5 has no event
   for the volume buttons.
 - **[yes]** Under Reduce Motion the blink is a 40% dim instead of white.
@@ -501,7 +501,7 @@ with 12 pt margins in the warm film; tools row (flash, zoom 0.5/1×, flip); roll
 - **[yes]** Flash: on the back camera, Auto / On / Off, defaulting to Auto, remembered per device.
 - **[yes]** Front camera "screen flash": the screen goes white at full brightness during capture,
   then back to the brightness it had. It fires on On, not Auto. Not yet seen on a physical phone
-  (F48).
+  (F77).
 - **[yes]** Zoom pill 0.5 / 1× where the device has an ultra-wide.
 - **[yes]** The zoom pill is hidden when only one lens exists, instead of a lone "1×" chip.
 - **[partly]** Pinch to zoom and tap to focus and expose on native: built, not verified on a
@@ -533,7 +533,7 @@ Each state covers the viewfinder with a title, a line and one button.
 | Offline, nothing cached | "This event couldn't be loaded. Check your connection and try again." / Try again | **[yes]** |
 | Permission blocked | As 4.4 | **[yes]** |
 | No camera (simulator, headless) | "Using sample photos" in development | **[yes]** |
-| Camera didn't start | "The camera didn't start. Please try again." / Try again | **[partly]** when the camera can't be set up; a camera that fails after that stays blank (F50) |
+| Camera didn't start | "The camera didn't start. Please try again." / Try again | **[yes]** setup and active camera errors (F79), with phone verification pending |
 
 ---
 

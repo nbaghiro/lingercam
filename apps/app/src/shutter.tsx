@@ -48,8 +48,8 @@ import {
     icons,
     useReduceMotion,
 } from "@/ui";
-import { openPhotoSettings } from "@/save";
 import { playShutter, prepareShutter } from "@/sound";
+import { openPhotoSettings } from "@/save";
 import { enqueue, saveRefused, setShotsLeft, useShots, type ShotsState } from "@/uploads";
 
 export type FlashMode = "auto" | "on" | "off";
@@ -237,16 +237,6 @@ export function useCameraEvent(): CameraEvent {
     };
 }
 
-// Whether the camera hardware should run: not behind the covers for an event that couldn't load,
-// before the start, after the close or an empty roll. While the event is still loading it runs,
-// so it's ready.
-export function needsCamera(event: CameraEvent): boolean {
-    if (!event.summary && event.error) return false;
-    if (isGone(event.summary, event.error)) return false;
-    if (event.summary && shootingPhase(event.summary, event.now) !== "open") return false;
-    return event.shots.left !== 0;
-}
-
 function useStayAwake(): void {
     const [visits, setVisits] = useState(0);
     useOnForeground(() => setVisits((n) => n + 1));
@@ -261,6 +251,13 @@ function useStayAwake(): void {
 
 function after(ms: number, run: () => void): void {
     setTimeout(run, ms);
+}
+
+export function needsCamera(event: CameraEvent): boolean {
+    if (!event.summary && event.error) return false;
+    if (isGone(event.summary, event.error)) return false;
+    if (event.summary && shootingPhase(event.summary, event.now) !== "open") return false;
+    return event.shots.left !== 0;
 }
 
 export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens }) {
@@ -554,47 +551,43 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
             </View>
 
             <View style={styles.tools}>
-                <View style={styles.toolSide}>
-                    <Pressable
-                        onPress={cycleFlash}
-                        disabled={lens.flash === "none"}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("camera.flash")}
-                        accessibilityValue={{ text: flashLabel }}
-                        accessibilityState={{ disabled: lens.flash === "none" }}
-                        hitSlop={12}
-                        style={[styles.flash, { opacity: lens.flash === "none" ? 0.35 : 1 }]}
-                    >
-                        <Icon
-                            icon={flashOn ? icons.flashOn : icons.flashOff}
-                            size={23}
-                            color={flash === "on" && lens.flash !== "none" ? color.candle : TOOL}
-                            {...(flash === "on" ? { weight: "fill" as const } : {})}
-                        />
-                        {flash === "auto" && lens.flash !== "none" ? (
-                            <Text
-                                variant="caption"
-                                style={styles.flashAuto}
-                                maxScale={CHROME_SCALE}
-                            >
-                                {flashLabel}
-                            </Text>
-                        ) : null}
-                    </Pressable>
-                </View>
+                <Pressable
+                    onPress={cycleFlash}
+                    disabled={lens.flash === "none"}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("camera.flash")}
+                    accessibilityValue={{ text: flashLabel }}
+                    accessibilityState={{ disabled: lens.flash === "none" }}
+                    hitSlop={12}
+                    style={[styles.flash, { opacity: lens.flash === "none" ? 0.35 : 1 }]}
+                >
+                    <Icon
+                        icon={flashOn ? icons.flashOn : icons.flashOff}
+                        size={23}
+                        color={flash === "on" && lens.flash !== "none" ? color.candle : TOOL}
+                        {...(flash === "on" ? { weight: "fill" as const } : {})}
+                    />
+                    {flash === "auto" && lens.flash !== "none" ? (
+                        <Text variant="caption" style={styles.flashAuto} maxScale={CHROME_SCALE}>
+                            {flashLabel}
+                        </Text>
+                    ) : null}
+                </Pressable>
                 <Zoom zoom={lens.zoom} />
-                <View style={[styles.toolSide, styles.toolEnd]}>
-                    <Pressable
-                        onPress={lens.flip.run}
-                        disabled={!lens.flip.available}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("camera.flip")}
-                        hitSlop={12}
-                        style={{ opacity: lens.flip.available ? 1 : 0.35 }}
-                    >
-                        <Icon icon={icons.flip} size={23} color={TOOL} />
-                    </Pressable>
-                </View>
+                <Pressable
+                    onPress={lens.flip.run}
+                    disabled={!lens.flip.available}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("camera.flip")}
+                    hitSlop={12}
+                    style={{
+                        width: 64,
+                        alignItems: "flex-end",
+                        opacity: lens.flip.available ? 1 : 0.35,
+                    }}
+                >
+                    <Icon icon={icons.flip} size={23} color={TOOL} />
+                </Pressable>
             </View>
 
             <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}>
@@ -831,15 +824,14 @@ const styles = StyleSheet.create({
         backgroundColor: "rgba(13, 13, 13, 0.72)",
     },
     tools: {
+        justifyContent: "space-between",
         flexDirection: "row",
         alignItems: "center",
         paddingTop: 18,
         paddingHorizontal: 30,
         paddingBottom: 8,
     },
-    toolSide: { flex: 1, alignItems: "flex-start" },
-    toolEnd: { alignItems: "flex-end" },
-    flash: { flexDirection: "row", alignItems: "center", gap: 3, minWidth: 23 },
+    flash: { flexDirection: "row", alignItems: "center", gap: 3, width: 64 },
     flashAuto: { fontSize: 11, lineHeight: 13, color: TOOL },
     zoom: {
         flexDirection: "row",
