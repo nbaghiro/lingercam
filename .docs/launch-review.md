@@ -334,6 +334,61 @@ Grouped by area. Each one has a failure that a real event can hit.
       products, so a retry within Stripe's 24 hours can't pay twice; after that, the recorded
       refund rows make the retry apply nothing new.
 
+**Guest web camera**
+
+- [x] **F59.** Safari's private browsing refuses a Blob in IndexedDB, so photos waiting to send
+      were held in memory only and a reload or a closed tab lost them. Found 2026-12-20 in WebKit,
+      whose test contexts behave the same. Done 2026-12-20: the queue keeps the photo's bytes,
+      which private browsing accepts. Playwright test in Chromium, with Blobs refused, and WebKit.
+- [x] **F60.** A browser with no camera, or one it couldn't start, was reported as having blocked
+      the camera, and the join sheet stopped there with "Allow it from the address bar", which
+      Safari on iPhone doesn't have. Found 2026-12-20 on the iOS simulator. Done 2026-12-20: only
+      a refusal reads as blocked, the camera screen explains the rest, and the line now says "this
+      site's settings". In review, a camera that won't start (another app using it) said there was
+      no camera and offered nothing; it now says to close the other app, with Try again. Playwright
+      tests.
+- [x] **F61.** After a reload the camera's counter showed the shots left from the copy saved on
+      the first visit, then one fewer while a photo whose send the reload had cut off waited out a
+      2 second retry. It settled right and no photo was lost. Found 2026-12-20 in WebKit. Done
+      2026-12-20: the saved copy no longer overrides the device's own count, and a fresh start
+      retries at once. In review, a count the server read before a reservation, but that arrived
+      after it, still showed one shot too many; a fetched copy now dates from when it was asked
+      for. Three Playwright tests, in Chromium and WebKit.
+- [x] **F62.** Flash's state (Auto, On, Off) wasn't exposed to screen readers on the web, because
+      React Native Web drops `accessibilityValue`. Done 2026-12-20: browsers also drop
+      `aria-valuetext` on a button (checked in Chromium's accessibility tree), so on the web the
+      state is in the button's name, "Flash, Auto"; native keeps the value. The flash test checks
+      the accessible name in a browser whose camera has a torch. The other uses are on host
+      screens, which don't run on the web.
+- [x] **F63.** There's no service worker, so reloading the page with no signal shows the browser's
+      own offline page instead of the camera. Photos waiting to send are safe and go once the
+      guest reloads with signal. Found 2026-12-20. Caching the app shell would let the camera
+      reopen offline.
+      Done 2026-12-21. The production export caches only the app shell and static assets. Chromium reloaded the camera offline and delivered five queued shots on reconnect.
+- [ ] **F64.** On a phone: Instagram's and WhatsApp's own browsers on an iPhone and an Android
+      phone, the live preview with the look in Safari, and the flash firing in Android Chrome.
+      WhatsApp on iPhone opens links in Safari's own view, whose user agent is Safari's, so if the
+      camera fails there no line can tell the guest. Found 2026-12-20; the simulator and the
+      emulator can't show these.
+- [ ] **F65.** Local only: the Android emulator `linger_pixel` restarts its system server in a loop
+      (the watchdog's "GOODBYE") when the Mac is busy, and didn't finish booting after a restart,
+      so the guest web camera's Android steps ran in desktop Chromium with a Pixel profile and a
+      fake camera. Found 2026-12-20 at a load average of 25 to 75.
+- [x] **F66.** A photo is saved to the browser about 10 to 45 ms after the counter shows it,
+      so a reload or a closed tab in that moment loses it, and it's counted as couldn't be read.
+      Found 2026-12-20 when a script reloaded the instant the counter changed; a person's reload
+      doesn't land there. The order is older than this work. Holding the counter until the
+      photo is saved, or asking before leaving while one is saving, are the choices.
+      Done 2026-12-21. Capture waits for the browser write before publishing the count. Storage failures still fall back to memory for the current visit.
+- [x] **F67.** The full browser suite makes more than 60 joins in ten minutes from one address,
+      so the join limit refused the last ones once the new web camera tests were in. Found and done
+      2026-12-20: a development-only `POST /v1/dev/limits/reset` clears the limits, and each test
+      file calls it first. API test; the suite passes in Chromium (83) and WebKit (28).
+- [x] **F68.** The camera's last-photo button reads "That was your last photo. See the event" to
+      a screen reader even with shots left, which sounds like none are. Found 2026-12-20; the copy
+      is older than this work.
+      Done 2026-12-21. The thumbnail now says “Most recent photo. See the event”. Checked after an offline reload and reconnect.
+
 **Web guests**
 
 - [ ] **F15.** On the web, the guest's place lives in browser storage, which Safari clears after 7 days without
@@ -341,8 +396,14 @@ Grouped by area. Each one has a failure that a real event can hit.
       Ask for the email when the reveal is more than a few days away.
 - [ ] **F16.** In iOS Safari, Share starts after a download, which Safari refuses on slow connections, and Save
       goes to Files. Load the photo when the viewer opens, and make Share the main way to save on iOS.
-- [ ] **F17.** In-app browsers (Instagram, Facebook) report no camera. Tell guests to open the link in Safari or
+- [x] **F17.** In-app browsers (Instagram, Facebook) report no camera. Tell guests to open the link in Safari or
       Chrome.
+      Done 2026-12-20, Playwright tests with Instagram's iPhone and Android user agents in Chromium
+      and WebKit: in an app's own browser the join sheet says "Open this page in Safari" (or
+      Chrome, on Android), shows the link with a Copy link button and doesn't ask for the camera.
+      A guest who already joined there gets the camera if it opens, and the same line if it
+      doesn't. A site added to the iPhone Home Screen keeps its camera, and a copy the browser
+      refuses says so. Real apps on a phone wait for F64.
 
 **Operations**
 
@@ -643,6 +704,11 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
 - [ ] **S2.** Render: `REVIEW_EMAIL` and `REVIEW_CODE`, then `pnpm --filter api review-seed` after the
       first deploy. EAS secrets: the RevenueCat public key, the Expo access token; Render secrets: the
       RevenueCat webhook secret, Stripe, R2, email.
+      2026-12-20: `review-seed` had stopped working, because RVW4PP used a photo removed from
+      `brand/photos`; it uses `p-couch.jpg` now, an API test seeds all three events, and the seed
+      was rehearsed locally. The join site's `EXPO_PUBLIC_APP_STORE_URL` and
+      `EXPO_PUBLIC_PLAY_STORE_URL` are in both blueprints; set them once the listings exist, and
+      until then the store buttons on /new and /settings go to `/support/#get-the-app`.
 - [ ] **S3.** App Store Connect products for every tier and Unlimited shots, as consumables.
 - [x] **S4.** Privacy nutrition labels: email, name, photos, user and device ids, purchase
       history. Age rating answered for user-generated content.
@@ -674,7 +740,7 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
 Nothing has run on Render or R2 yet. Unchecked: R2's CORS behaviour, whether it enforces a signed
 content length, the WAF token rule on the zone's plan, what Render puts in `X-Forwarded-For`,
 develop time and memory on a Render CPU, and Expo's push rate limit. Not checked on a phone: Safari
-sharing and storage clearing, the camera in in-app browsers, and whether the photo picker returns
+sharing and storage clearing, the camera in in-app browsers (F64), and whether the photo picker returns
 HEIC. No App Store Connect upload has run, so the binary checks and the privacy report are
 unconfirmed. The Android camera has only run on the emulator, and no Android phone has had the quiet
 push that drops a deleted event's reminder. The keyboard on the create screens and sheets has only
@@ -702,6 +768,13 @@ unchecked.
 - 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
   icon fixed, the Android flow run still to do.
 
+- 2026-12-20: the guest web camera taken through QA in simulator Safari, WebKit and Chromium (the
+  Android emulator wouldn't boot, F65). F17 done; F59 to F68 added, F59 to F62 and F67 done; S2
+  notes the review seed fix and the store link settings. Code review fixes: Home Screen sites,
+  members in an app's browser, refused copies and the camera's count. A second review fixed a
+  count read before a reservation arriving after it (F61), a busy camera reported as missing
+  (F60) and the flash state that browsers drop from a button (F62).
+- 2026-12-21. LCM-11 checks capture persistence and thumbnail accessibility.
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.

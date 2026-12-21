@@ -253,6 +253,17 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 - 2026-12-17. Main requires the CI check on a current pull request. The hook and CI check strict project coverage, generated routes, lint directives and focused tests. The join deployment validates signed associations. Account deletion now returns owned codes on request. Gallery renewal uses server time and locally hidden photographers no longer conceal later pages. Signed devices, live push and purchases still need release verification.
 
+- 2026-12-20: in an app's own browser (Instagram, Facebook, Messenger, WhatsApp on Android,
+  TikTok, Snapchat and other web views), the join sheet doesn't ask for the camera. It says "Open
+  this page in Safari" on iPhone or "in Chrome" on Android, shows the link and a Copy link button,
+  and joining waits until the guest opens the link there. A guest who already joined in that
+  browser keeps it: the camera is tried, and only if it fails does the same line appear. A site
+  added to the iPhone Home Screen isn't taken for an app's browser. A browser that has no camera,
+  or can't start it, is no longer reported as having blocked it. F17.
+- 2026-12-20: a development-only route, `POST /v1/dev/limits/reset` (behind `DEV_ROUTES`),
+  clears the API's request limits, and each browser test file calls it first, so the suite's
+  joins from one address don't run into the per-address join limit. F67.
+
 - 2026-12-17. The iOS management flow reproduced a missing event when a host opened a new link before the list refreshed. The app now checks the host role and reloads a missing event. The optional iOS invitation test uses the simulator QR, two Chromium guests and the original link after deletion. Both browsers check keyboard focus and submission at 320 px.
 
 - 2026-12-19: LingerCam's own shutter sound replaces the system one (Q11). A local native module,

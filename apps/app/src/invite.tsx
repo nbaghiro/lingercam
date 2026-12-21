@@ -29,6 +29,7 @@ import {
     haptic,
     icons,
     radius,
+    showToast,
     space,
     useReduceMotion,
 } from "@/ui";
@@ -101,7 +102,31 @@ export async function shareLink(
 }
 
 export async function copyLink(url: string): Promise<void> {
-    await Clipboard.setStringAsync(url);
+    if (Platform.OS !== "web") {
+        await Clipboard.setStringAsync(url);
+        return;
+    }
+    if (!(await copyInBrowser(url))) throw new Error("The link didn't copy.");
+}
+
+// expo-clipboard's fallback reports a copy the browser refused as done, so check it here.
+async function copyInBrowser(text: string): Promise<boolean> {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        const field = document.createElement("textarea");
+        field.value = text;
+        document.body.appendChild(field);
+        field.select();
+        try {
+            return document.execCommand("copy");
+        } catch {
+            return false;
+        } finally {
+            field.remove();
+        }
+    }
 }
 
 export function CopyLinkButton({ url, style }: { url: string; style?: StyleProp<ViewStyle> }) {
@@ -123,7 +148,7 @@ export function CopyLinkButton({ url, style }: { url: string; style?: StyleProp<
                         haptic("light");
                         setCopied(true);
                     })
-                    .catch(() => null);
+                    .catch(() => showToast(t("common.copyFailed")));
             }}
         />
     );

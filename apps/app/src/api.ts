@@ -648,11 +648,13 @@ function fetchKey(key: string): Promise<void> {
             ? previous.error
             : null;
     setEntry(key, { loading: true, error: deleted });
+    // The data is as old as the request: the server may have read it before a later change.
+    const asked = Date.now();
     const run: Promise<void> = load()
         .then(
             (data) => {
                 if (inFlight.get(key) === run)
-                    setEntry(key, { data, loadedAt: Date.now(), error: null, loading: false });
+                    setEntry(key, { data, loadedAt: asked, error: null, loading: false });
             },
             (error: unknown) => {
                 if (inFlight.get(key) === run)
@@ -725,6 +727,9 @@ export interface Loaded<T> {
     data: T | undefined;
     error: ApiError | null;
     loading: boolean;
+    // When the request for the data went out; a copy restored from an earlier visit counts as
+    // older than anything since.
+    loadedAt: number;
     reload: () => void;
 }
 
@@ -784,6 +789,7 @@ export function useLoad<T>(
         data: entry.data as T | undefined,
         error: entry.error,
         loading: key !== null && (entry.loading || (entry.loadedAt === 0 && !entry.error)),
+        loadedAt: entry.loadedAt,
         reload: () => {
             if (key !== null) fetchKey(key).catch(() => null);
         },

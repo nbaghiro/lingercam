@@ -349,9 +349,10 @@ These need a physical iPhone (the device pass, decision Q16):
   photos stand in and the frame processor never runs.
 - G17: universal links from `join.lingercam.app`. The AASA file still has the placeholder team
   id.
-- G21: the shutter row above Safari's floating toolbar. Simulator Safari has no camera and refuses
-  `getUserMedia` as not allowed, so the web camera never opens there; the join and name sheets do
-  sit clear of the toolbar.
+- G21: the shutter row above Safari's floating toolbar. Simulator Safari has no camera device
+  (`getUserMedia` fails with `OverconstrainedError`, not as not allowed), so a development build
+  falls back to the sample photos. Checked that way on 2026-12-20: the join and name sheets and
+  the shutter row sit clear of the toolbar. The live preview with the look waits for a phone.
 - G55 (the flash firing), G134 (the front screen flash), G135 (pinch zoom and tap to focus).
 - G216: the volume-button shutter moved to Later (plan Results, W3).
 
@@ -359,7 +360,9 @@ These wait for the Android pass (decision Q9):
 
 - G191: the app has not run on Android. Its parts written in this run are untested there: the
   upload foreground service (G12), App Links (G17), Android back on create (G68), and
-  `ImageCapture.takePhoto()` in Android Chrome (G239).
+  `ImageCapture.takePhoto()` in Android Chrome (G239). For G239, desktop Chromium with a Pixel
+  profile and a fake camera took stills through `takePhoto()` on 2026-12-20; the fake camera has
+  no torch, so the flash itself waits for a phone.
 
 ## Hand-off, 2026-11-02
 

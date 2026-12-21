@@ -18,6 +18,7 @@ import {
     api,
     cached,
     invalidate,
+    joinLink,
     serverNow,
     setCached,
     storage,
@@ -27,9 +28,10 @@ import {
     type EventSummary,
     type GuestResponse,
 } from "@/api";
-import { useCameraAccess } from "@/camera";
+import { useCameraAccess, type CameraAccess } from "@/camera";
 import { formatWhen, momentsFromPeople, problem, revealWhen, t } from "@/copy";
 import { LegalLine } from "@/home";
+import { CopyLinkButton } from "@/invite";
 import { CodeEntry } from "@/joined";
 import { MissingScreen } from "@/missing";
 import {
@@ -339,6 +341,7 @@ export function JoinScreen() {
                 revealed={revealed}
                 full={full}
                 storedName={storedName}
+                openIn={access.openIn}
                 busy={join.busy || asking || restore.busy}
                 problemLine={
                     restore.error
@@ -402,6 +405,7 @@ interface InviteProps {
     revealed: boolean;
     full: boolean;
     storedName: string | undefined;
+    openIn: CameraAccess["openIn"];
     busy: boolean;
     problemLine: string | null;
     restoring: boolean;
@@ -420,6 +424,7 @@ function Invite({
     revealed,
     full,
     storedName,
+    openIn,
     busy,
     problemLine,
     restoring,
@@ -472,6 +477,11 @@ function Invite({
         title = t("join.fullTitle", { title: event.title });
         line = t("join.fullBody");
         action = <Button label={t("common.retry")} variant="dark" onPress={onRetry} />;
+    } else if (openIn && !member) {
+        title = t("camera.inAppTitle", { browser: openIn });
+        line = t("camera.inAppBody", { browser: openIn });
+        rulesLine = joinLink(event.code);
+        action = <CopyLinkButton url={joinLink(event.code)} />;
     } else if (phase === "before") {
         title = t("join.invited", { title: event.title });
         line = t("join.opensWhen", {
