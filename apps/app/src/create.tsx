@@ -429,7 +429,7 @@ function Create() {
     const [prices, setPrices] = useState<Record<string, StorePrice>>({});
     const creating = useRef<Promise<Event> | null>(null);
     const coverJob = useRef<Promise<void> | null>(null);
-    const latestCover = useRef<string | null>(null);
+    const latestCover = useRef<string | null>(initial.draft.cover?.uri ?? null);
     const queuedCover = useRef<string | null>(null);
     const savedCover = useRef<Cover | null>(null);
     const coverUnseen = useRef(false);
@@ -586,16 +586,21 @@ function Create() {
         return creating.current;
     };
 
+    const restoreCover = () => {
+        const cover = savedCover.current;
+        latestCover.current = cover?.uri ?? null;
+        coverUnseen.current = true;
+        setCoverState("failed");
+        setDraft((d) => ({ ...d, cover }));
+    };
+
     const sendLatest = async (cover: Cover, eventId: string) => {
         if (latestCover.current !== cover.uri) return;
         try {
             await sendCover(eventId, cover.uri);
         } catch {
             if (latestCover.current !== cover.uri) return;
-            latestCover.current = savedCover.current?.uri ?? null;
-            coverUnseen.current = true;
-            setCoverState("failed");
-            setDraft((d) => (d.cover?.uri === cover.uri ? { ...d, cover: savedCover.current } : d));
+            restoreCover();
             return;
         }
         savedCover.current = cover;
@@ -633,7 +638,9 @@ function Create() {
                             savedCover.current = null;
                             invalidateHostEvents();
                         },
-                        () => undefined,
+                        () => {
+                            if (latestCover.current === null) restoreCover();
+                        },
                     );
             }
             return;
@@ -641,7 +648,9 @@ function Create() {
         if (event) uploadCover(cover, event.id);
         else if (canCreate(draft)) {
             ensureEvent()
-                .then((e) => uploadCover(cover, e.id))
+                .then((e) => {
+                    if (latestCover.current === cover.uri) uploadCover(cover, e.id);
+                })
                 .catch(() => null);
         }
     };
@@ -652,7 +661,8 @@ function Create() {
             const cover = draft.cover;
             ensureEvent()
                 .then((e) => {
-                    if (cover && coverState === "idle") uploadCover(cover, e.id);
+                    if (cover && coverState === "idle" && latestCover.current === cover.uri)
+                        uploadCover(cover, e.id);
                 })
                 .catch(() => null);
         }

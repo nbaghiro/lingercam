@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -164,6 +165,36 @@ describe("creating and editing", () => {
         expect((await servedCover(event.code)).equals(other)).toBe(true);
         const again = await call("POST", `/v1/events/${event.id}/cover/done`, { token });
         expect(again.body.code).toBe("no-cover");
+    });
+
+    test("only the selected upload is published and stale confirmations cannot undo a change", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token);
+        const path = `/v1/events/${event.id}/cover`;
+        const begin = async (photo: Buffer) => {
+            const uploadId = randomUUID();
+            const signed = await call("POST", path, { token, json: { uploadId } });
+            expect(await upload(field(signed, "uploadUrl"), photo)).toBe(200);
+            return () =>
+                call("POST", `${path}/done`, {
+                    token,
+                    json: { uploadId, version: signed.body.version },
+                });
+        };
+        const first = await begin(await samplePhoto());
+        const second = await begin(
+            await sharp(await samplePhoto())
+                .resize(64)
+                .jpeg()
+                .toBuffer(),
+        );
+        expect((await first()).status).toBe(200);
+        expect((await servedCover(event.code)).equals(await samplePhoto())).toBe(true);
+        expect((await second()).body.code).toBe("cover-changed");
+        const pending = await begin(await samplePhoto());
+        expect((await call("DELETE", path, { token })).status).toBe(200);
+        expect((await pending()).body.code).toBe("cover-changed");
+        expect((await call("GET", `/v1/e/${event.code}/cover`)).body.code).toBe("no-cover");
     });
 
     test("a refused cover upload keeps the confirmed cover, for that host only", async () => {

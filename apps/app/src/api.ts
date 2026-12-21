@@ -72,7 +72,11 @@ export type Reservation = z.infer<typeof Reservation>;
 
 const LikeResponse = z.object({ liked: z.boolean(), likes: z.number().int() });
 
-const CoverUpload = z.object({ uploadUrl: z.string(), coverUrl: z.string().nullable() });
+const CoverUpload = z.object({
+    version: z.int().nonnegative(),
+    uploadUrl: z.string(),
+    coverUrl: z.string().nullable(),
+});
 
 const Checkout = z.object({ url: z.string() });
 
@@ -399,13 +403,16 @@ export const api = {
             request("POST", "/v1/events", { body: settings, schema: EventEnvelope }),
         update: (id: string, patch: EventSettingsPatch) =>
             request("PATCH", `/v1/events/${id}`, { body: patch, schema: EventEnvelope }),
-        cover: (id: string) =>
+        cover: (id: string, uploadId: string) =>
             request("POST", `/v1/events/${id}/cover`, {
-                body: { contentType: "image/jpeg" },
+                body: { contentType: "image/jpeg", uploadId },
                 schema: CoverUpload,
             }),
-        coverDone: (id: string) =>
-            request("POST", `/v1/events/${id}/cover/done`, { schema: EventEnvelope }),
+        coverDone: (id: string, uploadId: string, version: number) =>
+            request("POST", `/v1/events/${id}/cover/done`, {
+                body: { uploadId, version },
+                schema: EventEnvelope,
+            }),
         removeCover: (id: string) =>
             request("DELETE", `/v1/events/${id}/cover`, { schema: EventEnvelope }),
         live: (id: string) => request("POST", `/v1/events/${id}/live`, { schema: EventEnvelope }),

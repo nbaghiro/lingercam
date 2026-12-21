@@ -534,49 +534,91 @@ eventRoutes.post("/v1/dev/refuse-covers", async (c) => {
 eventRoutes.post("/v1/events/:id/cover", async (c) => {
     const host = await requireHost(c);
     const event = await ownedEvent(host, c.req.param("id"));
-    if (c.req.header("content-type")?.includes("json")) {
-        await body(c, z.object({ contentType: z.literal("image/jpeg").default("image/jpeg") }));
-    }
-    const signed = new URL(await uploadUrl(keys.coverUpload(event.id), "image/jpeg"));
+    assertCoverEditable(event);
+    const input = c.req.header("content-type")?.includes("json")
+        ? await body(
+              c,
+              z.object({
+                  contentType: z.literal("image/jpeg").default("image/jpeg"),
+                  uploadId: z.uuid().optional(),
+              }),
+          )
+        : undefined;
+    const uploadId = input?.uploadId;
+    if (uploadId) await removeLater(keys.coverFolder(event.id, uploadId), afterUploadsExpire());
+    const signed = new URL(await uploadUrl(keys.coverUpload(event.id, uploadId), "image/jpeg"));
     if (devRoutes && refusingCovers.has(host.id)) {
         signed.searchParams.set("X-Amz-Signature", "0".repeat(64));
     }
-    return c.json({ uploadUrl: signed.toString(), coverUrl: coverUrl(event) });
+    return c.json({
+        uploadUrl: signed.toString(),
+        coverUrl: coverUrl(event),
+        version: event.coverVersion,
+    });
 });
+
+function assertCoverEditable(event: EventRow): void {
+    if (dueState(event.state, event.settings, event.revealedAt, new Date()) === "archived") {
+        throw new ApiError(409, "locked", "This event is in the past.");
+    }
+}
+
+async function changeCover(
+    event: EventRow,
+    upload: string | null,
+    version?: number,
+): Promise<EventRow> {
+    return db.transaction(async (tx) => {
+        const [current] = await tx
+            .select()
+            .from(events)
+            .where(eq(events.id, event.id))
+            .for("update");
+        if (!current) throw notFound();
+        assertCoverEditable(current);
+        if (version !== undefined && version !== current.coverVersion) {
+            throw new ApiError(
+                409,
+                "cover-changed",
+                "The cover has changed. Choose a photo again.",
+            );
+        }
+        if (upload) await copy(upload, keys.cover(event.id));
+        else await remove(keys.cover(event.id));
+        const [updated] = await tx
+            .update(events)
+            .set({ hasCover: upload !== null, coverVersion: current.coverVersion + 1 })
+            .where(eq(events.id, current.id))
+            .returning();
+        if (!updated) throw notFound();
+        return updated;
+    });
+}
 
 eventRoutes.post("/v1/events/:id/cover/done", async (c) => {
     const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    // Uploads land beside the cover, so one that is never confirmed is never served.
-    const upload = keys.coverUpload(event.id);
+    const input = c.req.header("content-type")?.includes("json")
+        ? await body(c, z.object({ uploadId: z.uuid(), version: z.int().nonnegative() }))
+        : undefined;
+    const upload = keys.coverUpload(event.id, input?.uploadId);
     const size = await objectSize(upload);
-    if (size === null) {
+    if (size === null || size === 0) {
         throw new ApiError(409, "no-cover", "The cover photo hasn't arrived yet.");
     }
     if (size > COVER_MAX_BYTES) {
         await remove(upload);
         throw new ApiError(413, "too-large", "That photo is too large for a cover.");
     }
-    await copy(upload, keys.cover(event.id));
-    await remove(upload);
-    const [updated] = await db
-        .update(events)
-        .set({ hasCover: true, coverVersion: sql`${events.coverVersion} + 1` })
-        .where(eq(events.id, event.id))
-        .returning();
-    if (!updated) throw notFound();
+    const updated = await changeCover(event, upload, input?.version);
+    await remove(upload).catch((error: unknown) =>
+        log("warn", "cover cleanup failed", { error: errorDetail(error) }),
+    );
     return c.json({ event: await hostEventJson(updated) });
 });
 
 eventRoutes.delete("/v1/events/:id/cover", async (c) => {
     const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    const [updated] = await db
-        .update(events)
-        .set({ hasCover: false, coverVersion: sql`${events.coverVersion} + 1` })
-        .where(eq(events.id, event.id))
-        .returning();
-    if (!updated) throw notFound();
-    await remove(keys.cover(event.id));
-    return c.json({ event: await hostEventJson(updated) });
+    return c.json({ event: await hostEventJson(await changeCover(event, null)) });
 });
 
 eventRoutes.post("/v1/events/:id/live", async (c) => {
