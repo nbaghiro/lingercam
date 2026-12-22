@@ -1,5 +1,5 @@
 import { shootingPhase, type GalleryItem } from "@linger/core/shots";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -211,11 +211,12 @@ export function EventScreen() {
           : photos && shooting
             ? POLL_MS
             : null;
+    const focused = useIsFocused();
     useEffect(() => {
-        if (pollMs === null) return;
+        if (pollMs === null || !focused) return;
         const id = setInterval(tick, pollMs);
         return () => clearInterval(id);
-    }, [pollMs]);
+    }, [pollMs, focused]);
 
     useEffect(() => {
         if (!Number.isFinite(revealsAt) || photos) return;
@@ -264,10 +265,12 @@ export function EventScreen() {
         }
     }
 
+    // A replace acts on the top screen, so a screen under others would swap out whatever the guest
+    // opened last; it waits until it's shown again.
     useEffect(() => {
-        if (gallery.error?.code === "not-joined")
+        if (focused && gallery.error?.code === "not-joined")
             router.replace({ pathname: "/j/[code]", params: { code } });
-    }, [code, gallery.error, router]);
+    }, [code, focused, gallery.error, router]);
 
     const remind = useEffectEvent(() => {
         if (event && developing) remindAtReveal(event).catch(() => null);

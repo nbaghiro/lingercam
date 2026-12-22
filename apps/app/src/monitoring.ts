@@ -15,3 +15,7 @@ if (dsn) {
 export function withTracking(root: ComponentType): ComponentType {
     return dsn ? Sentry.wrap(root) : root;
 }
+
+export function report(error: unknown): void {
+    if (dsn) Sentry.captureException(error);
+}

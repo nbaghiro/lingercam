@@ -178,4 +178,58 @@ describe("seed", () => {
             await leaveSeedGuests(device);
         },
     );
+
+    test(
+        "signing out a device that joined on its own while the demo guest's place was free",
+        { timeout: 120_000 },
+        async () => {
+            await seed(undefined, { crowds: false });
+            const device = "own-join-test-device";
+            const [maya] = await db.select().from(events).where(eq(events.code, "MAYA3X"));
+            if (!maya) throw new Error("MAYA3X wasn't seeded");
+            await db.insert(guests).values({ eventId: maya.id, device, name: "Robin" });
+            await leaveSeedGuests(device);
+            expect(await db.select().from(guests).where(eq(guests.device, device))).toEqual([]);
+            const seat = await db
+                .select()
+                .from(guests)
+                .where(eq(guests.device, "seed-maya3x-guest-0"));
+            expect(seat).toHaveLength(1);
+        },
+    );
+
+    test(
+        "signing out a device that joined on its own while another device held the demo guest's place",
+        { timeout: 120_000 },
+        async () => {
+            await seed(undefined, { crowds: false });
+            const [maya] = await db.select().from(events).where(eq(events.code, "MAYA3X"));
+            if (!maya) throw new Error("MAYA3X wasn't seeded");
+            const [before] = await db
+                .select()
+                .from(guests)
+                .where(eq(guests.device, "seed-maya3x-guest-0"));
+            await adoptSeedGuests("seat-holder-test-device");
+            await db
+                .insert(guests)
+                .values({ eventId: maya.id, device: "own-join-test-device", name: "Robin" });
+
+            await leaveSeedGuests("own-join-test-device");
+            expect(
+                await db.select().from(guests).where(eq(guests.device, "own-join-test-device")),
+            ).toEqual([]);
+            const held = await db
+                .select()
+                .from(guests)
+                .where(eq(guests.device, "seat-holder-test-device"));
+            expect(held.map((row) => row.id)).toContain(before?.id);
+
+            await leaveSeedGuests("seat-holder-test-device");
+            const seat = await db
+                .select()
+                .from(guests)
+                .where(eq(guests.device, "seed-maya3x-guest-0"));
+            expect(seat.map((row) => row.id)).toEqual([before?.id]);
+        },
+    );
 });

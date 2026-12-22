@@ -23,7 +23,7 @@ export function CameraScreen() {
 }
 
 export interface CameraAccess {
-    granted: boolean | undefined;
+    granted: boolean;
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;

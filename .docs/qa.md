@@ -100,7 +100,10 @@ Hosting a live event
 - [ ] `linger://j/MAYA3X` opens the join sheet over the blurred cover: "You're invited to shoot
       Maya turns thirty", the rules line and "Open camera".
 - [ ] "What should we call you?" accepts a name; the system camera prompt follows, with no
-      screen of Linger's own before it.
+      screen of LingerCam's own before it.
+- [ ] Refuse the camera: "LingerCam needs the camera to take photos. Turn it on in Settings." with
+      Open Settings (on Android also Try again while the system can still ask). Allowing it in
+      Settings and coming back opens the camera.
 - [ ] On the simulator the camera says it's using sample photos. Taking a photo flashes, gives a
       haptic, rolls the counter down by one and shows the last shot thumbnail with the look.
 - [ ] Flash, 0.5 (where the device has it) and flip respond. The top bar shows the time left.
@@ -111,7 +114,9 @@ Hosting a live event
 - [ ] Turn off the network (stop the API), take two photos, turn it back on: both upload and the
       event's count goes up.
 - [ ] Use every shot on a small allowance: "That's your roll" appears and the shutter stops.
-- [ ] Join an ended event (JNHSWM) from a new device: "The camera has closed. Photos appear ...".
+- [ ] An event that ended within the hour (KRK2NT, for about 40 minutes after a seed) lets a new
+      device join: "The camera has closed" with Join now. One that ended earlier (JNHSWM) says
+      "These photos are for the people who were there" with I joined on another device.
 - [ ] A bad code (`linger://j/AAAAAA`) shows "There's no event with that code."
 
 ## Reveal and gallery
@@ -210,10 +215,31 @@ On Android (2026-12-15, emulator `linger_pixel`, Android 16), `signin.yaml`, `si
 and `screens/signin.yaml` pass with `adb reverse` for 8171, 8173, 8174 and 8176 and the dev
 client opened from `exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A8173&__expo_disable_fab=1`.
 Android reports a title's last two words joined by a no-break space, so the flows match titles
-with a dot ("Your.events"). The other flows still match plain spaces and haven't run there.
+with a dot ("Your.events"). `guest.yaml` and `join-edges.yaml` pass there too (2026-12-19, again
+twice each from a fresh seed on 2026-12-21); the other flows still match plain spaces and haven't
+run there (F35). `join-edges.yaml` clears the app's state, so the camera prompt shows again. To
+ask again by hand on Android, revoking the camera isn't enough: also clear its flags and
+VisionCamera's memory of asking:
+
+```sh
+adb shell pm revoke app.lingercam android.permission.CAMERA
+adb shell pm clear-permission-flags app.lingercam android.permission.CAMERA user-set user-fixed
+adb shell run-as app.lingercam rm -f shared_prefs/visioncamera.permissions.xml
+```
 The link's `__expo_disable_fab=1` didn't hide the dev client's Tools button there: it sat on top of
 Settings, so a tap meant for Settings opened the dev menu. Turn it off once per emulator (Tools,
 then the "Tools button" switch in the menu) before running flows that open Settings.
+
+Three things that stopped Android runs on 2026-12-21. A phone plugged in by USB that hadn't
+allowed debugging (`adb devices` lists it as "unauthorized") made Maestro say the emulator "is not
+connected"; unplug the phone or allow it. Maestro's `setClipboard` doesn't reach the emulator's
+clipboard, so to test pasting a link, type it into a text field in the app, select it and Copy,
+then long-press the code boxes and Paste. With the Mac's swap nearly full, two emulators running
+at once kept restarting their system server, links took seconds to land and Maestro's driver timed
+out at startup; run one emulator, and close what you can before trusting a failure there. RustFS
+(`linger-s3`) went from 0.4 to 4 GB during one seed and kept it; after a few reseeds Docker's VM
+killed it (exit 137, out of memory) and the next seed failed. `docker restart linger-s3` before a
+reseed frees the memory and keeps the files.
 
 While Maestro polls the screen, the "Send a new code in 24s" countdown falls behind on both
 platforms (about 2.5 times slower); left alone it keeps time. Waits on it allow 40 seconds.

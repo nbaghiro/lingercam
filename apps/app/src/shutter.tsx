@@ -4,7 +4,7 @@ import { shootingPhase, type ShootingPhase } from "@linger/core/shots";
 import { useNetInfo } from "@react-native-community/netinfo";
 import { File } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -213,10 +213,12 @@ export function useCameraEvent(): CameraEvent {
         if (me.data && !gone) setShotsLeft(code, me.data.shotsLeft);
     }, [code, me.data, gone]);
 
+    // A replace acts on the top screen, so only the camera on screen sends the guest to the sheet.
+    const focused = useIsFocused();
     useEffect(() => {
-        if (me.error?.code === "not-joined")
+        if (focused && me.error?.code === "not-joined")
             router.replace({ pathname: "/j/[code]", params: { code } });
-    }, [code, me.error, router]);
+    }, [code, focused, me.error, router]);
 
     const refused = shots.failed + shots.keptInPhotos + shots.refused;
     const lastRefused = useRef(refused);

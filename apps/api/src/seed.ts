@@ -945,11 +945,27 @@ export async function leaveSeedGuests(device: string): Promise<void> {
         );
     for (const spec of mine) {
         const event = rows.find((row) => row.code === spec.code);
-        if (!event) continue;
+        if (!event || spec.you === undefined) continue;
+        const seat = `seed-${spec.code.toLowerCase()}-guest-${spec.you}`;
+        const [free] = await db
+            .select({ id: guests.id })
+            .from(guests)
+            .where(and(eq(guests.eventId, event.id), eq(guests.device, seat)));
+        // A device that joined on its own while the seat was still free keeps a row of its own,
+        // which the delete below removes.
+        if (free) continue;
+        // Only the row adopted from the seat goes back to it, known by the seat's seeded name: a
+        // device that joined on its own while another device held the seat keeps its row apart.
         await db
             .update(guests)
-            .set({ device: `seed-${spec.code.toLowerCase()}-guest-${spec.you}` })
-            .where(and(eq(guests.eventId, event.id), eq(guests.device, device)));
+            .set({ device: seat })
+            .where(
+                and(
+                    eq(guests.eventId, event.id),
+                    eq(guests.device, device),
+                    eq(guests.name, spec.guests[spec.you] ?? ""),
+                ),
+            );
     }
     await db.delete(guests).where(and(eq(guests.device, device), eq(guests.isHost, false)));
 }

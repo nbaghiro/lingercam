@@ -10,5 +10,6 @@ declare function json(text: string): {
     session: string;
     event: MaestroEvent;
     events: MaestroEvent[];
+    people: { id: string; host: boolean }[];
     total: number;
 };

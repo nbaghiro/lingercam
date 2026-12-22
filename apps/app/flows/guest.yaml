@@ -29,12 +29,12 @@ onFlowComplete:
       - tapOn: "Join code"
       - inputText: "maya3x"
       - extendedWaitUntil:
-          visible: "You're invited to shoot Maya turns thirty"
+          visible: "You're invited to shoot Maya turns.thirty"
           timeout: 20000
 
 - openLink: linger://j/MAYA3X
 - extendedWaitUntil:
-    visible: "You're invited to shoot Maya turns thirty"
+    visible: "You're invited to shoot Maya turns.thirty"
     timeout: 20000
 - assertVisible: "Alex invited you"
 - assertVisible: "Photos come from this camera only."
@@ -42,12 +42,12 @@ onFlowComplete:
 - tapOn: "Open camera|Join as .*"
 - runFlow:
     when:
-      visible: "What should we call you?"
+      visible: "What should we call.you."
     commands:
       - tapOn: "Your name"
       - inputText: "Robin"
       - tapOn: "Continue"
-- assertNotVisible: "Allow the camera"
+- assertNotVisible: "Allow the.camera"
 - extendedWaitUntil:
     visible: "\\d+ shots? left"
     timeout: 20000
@@ -55,9 +55,9 @@ onFlowComplete:
 - evalScript: ${output.before = parseInt(maestro.copiedText, 10)}
 
 - assertVisible:
-    text: "Flash"
-- tapOn: "Flash"
-- tapOn: "Flash"
+    text: "Flash.*"
+- tapOn: "Flash.*"
+- tapOn: "Flash.*"
 
 - tapOn: "Take photo"
 - waitForAnimationToEnd
@@ -75,7 +75,7 @@ onFlowComplete:
     visible: "\\d+ shots? left"
     timeout: 20000
 - assertVisible: "That was your last photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
-- assertVisible: "Flash"
+- assertVisible: "Flash.*"
 
 - openLink: linger://j/SATWED
 - extendedWaitUntil:
@@ -84,22 +84,72 @@ onFlowComplete:
 - assertVisible: "Join now|Join as .*|See the event"
 - openLink: linger://j/BRNCH5
 - extendedWaitUntil:
-    visible: "You're invited to shoot Sunday brunch"
+    visible: "You're invited to shoot Sunday.brunch"
     timeout: 20000
 - openLink: linger://j/TFNWKD
 - extendedWaitUntil:
-    visible: ".* isn't open yet"
+    visible: ".* isn't open.yet"
     timeout: 20000
 - assertVisible: "Try again"
 - runScript:
     file: event.js
     env: { STEP: closed }
+# An event's link opened before joining shows the sheet; joining from it lands on the event.
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "The camera has.closed"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Join now|Join as .*"
+- extendedWaitUntil:
+    visible: "Your roll: .*"
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: "The camera has.closed"
 - openLink: linger://j/${output.code}
 - extendedWaitUntil:
-    visible: "The camera has closed"
+    visible: "The camera has.closed"
     timeout: 20000
 - assertVisible: "Join now|Join as .*|See the event"
 - openLink: linger://j/EMMADN
 - extendedWaitUntil:
-    visible: "The photos are ready|These photos are for the people who were there"
+    visible: "The photos are.ready|These photos are for the people who were.there"
+    timeout: 20000
+
+# Removed while the event and its camera sit under another screen: when the app comes back and
+# they find out, the screen on top stays, and the event shows its sheet once it's shown again.
+- runScript:
+    file: event.js
+    env: { STEP: cleanup }
+- runScript:
+    file: event.js
+    env: { STEP: create }
+- openLink: linger://j/${output.code}
+- extendedWaitUntil:
+    visible: "You're invited to shoot Upload.check"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Open camera|Join as .*"
+- extendedWaitUntil:
+    visible: "\\d+ shots? left"
+    timeout: 20000
+- openLink: linger://no/such
+- extendedWaitUntil:
+    visible: "This page doesn't.exist"
+    timeout: 20000
+- runScript:
+    file: event.js
+    env: { STEP: removeGuests }
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- tapOn: "Go to LingerCam"
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: "You're invited to shoot Upload.check"
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "You're invited to shoot Upload.check"
     timeout: 20000

@@ -7,9 +7,16 @@ import {
 } from "@linger/core/events";
 import { shootingPhase } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+    BackHandler,
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    StyleSheet,
+    View,
+} from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -29,6 +36,7 @@ import {
 } from "@/api";
 import { useCameraAccess } from "@/camera";
 import { formatWhen, momentsFromPeople, problem, revealWhen, t } from "@/copy";
+import { forgetGallery } from "@/gallery";
 import { LegalLine } from "@/home";
 import { CodeEntry } from "@/joined";
 import { MissingScreen } from "@/missing";
@@ -131,6 +139,8 @@ export function JoinScreen() {
         setCached(`me:${code}`, result);
         setShotsLeft(code, result.shotsLeft);
         invalidate(`summary:${code}`);
+        // The event screen redirects on the gallery's "not joined" error, which outlives the join.
+        forgetGallery(code);
     };
 
     const restoring = useRef(false);
@@ -150,6 +160,23 @@ export function JoinScreen() {
         restoreFrom(params.restore);
     }, [params.restore]);
 
+    const onStep = step !== "invite" && event !== undefined && !gone;
+    useFocusEffect(
+        useCallback(() => {
+            if (!onStep || Platform.OS !== "android") return undefined;
+            const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+                setStep("invite");
+                return true;
+            });
+            return () => sub.remove();
+        }, [onStep]),
+    );
+
+    const allowedLater = useEffectEvent(() => go(phase === "open"));
+    useEffect(() => {
+        if (step === "camera" && access.granted && Platform.OS !== "web") allowedLater();
+    }, [step, access.granted]);
+
     const openCamera = async () => {
         if (access.granted === true && Platform.OS !== "web") {
             go(true);
@@ -162,8 +189,9 @@ export function JoinScreen() {
         setAsking(true);
         const granted = await access.request().catch(() => false);
         setAsking(false);
-        if (granted) go(true);
-        else setStep("camera");
+        if (!granted) setStep("camera");
+        // On the camera step in the app, the effect above leaves once access shows the grant.
+        else if (step !== "camera" || Platform.OS === "web") go(true);
     };
 
     const afterJoin = () => {
@@ -271,16 +299,18 @@ export function JoinScreen() {
                 </View>
                 <Title>{t("join.cameraTitle")}</Title>
                 <Line>{web ? t("camera.webDenied") : t("join.cameraDenied")}</Line>
+                {web ? null : (
+                    <Button label={t("join.openSettings")} onPress={access.openSettings} />
+                )}
                 {web || access.canAsk ? (
                     <Button
                         label={t("common.retry")}
                         icon={icons.camera}
+                        variant={web ? "primary" : "dark"}
                         loading={asking}
                         onPress={run(openCamera)}
                     />
-                ) : (
-                    <Button label={t("join.openSettings")} onPress={access.openSettings} />
-                )}
+                ) : null}
             </>
         );
     } else if (step === "restore") {

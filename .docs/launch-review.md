@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-17. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-22. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -21,7 +21,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
 | 5. Remaining fixes (F8 to F17) | In progress: F8, F9, F13, F14 done |
-| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list checked on both simulators (F34), F33, F35 and F36 open |
+| 6. Device pass, TestFlight, App Store Connect | In progress: S4 done, S7 and S8 drafted; the events list (F34) and joining (F47, F48, F54, F55) checked on both simulators; F33, F35, F36 and F49 to F53 open |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -210,6 +210,14 @@ These stop submission or break a promise the product makes.
       still match some titles with plain spaces, which Android's no-break space between a title's
       last two words doesn't match (`guest.yaml`'s "What should we call you?" fails there). Found
       2026-12-16. Run each flow on the emulator and match titles with a dot, as `host.yaml` does.
+      2026-12-19: `guest.yaml` (dotted titles, and "Flash.*" for Android's "Flash, Auto") and the
+      new `join-edges.yaml` pass on the emulator, twice each from a fresh seed. `uploads.yaml`
+      still matches "What should we call you?" and "Upload check" with plain spaces (found in the
+      joining code review); it and the other flows are still to run. 2026-12-22: both pass twice
+      each from a fresh seed on the emulator again, `guest.yaml` with its new removal and
+      join-after-link checks (F54, F55). `join-edges.yaml` now signs out from the missing page, so
+      its wait for Welcome shows the sign-out ran; before, a dropped sign-out link passed that
+      wait and failed later as a false offline result.
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -219,6 +227,72 @@ These stop submission or break a promise the product makes.
       simulator from a fresh seed, with `events-offline.yaml`, and the coverless card was checked
       at the largest size on both platforms. Left: run both flows on the Android emulator, which
       Maestro couldn't reach that day.
+
+### Joining: links, codes, the join sheet and camera access
+
+- [x] **F47.** The join sheet in every state, the name step, the camera permission, Have a code?,
+      `/<code>`, `linger://j/<code>` and the missing page, checked on the iOS simulator, the Android
+      emulator and in Chromium. Found and fixed 2026-12-19: iOS never showed the camera prompt,
+      because the simulator's missing camera counted as permission; on Android a refusal offered
+      only Try again, the hardware Back button left the sheet from the name, camera and Find your
+      photos steps, the code boxes offered no Paste, and an unsupported frame format showed a red
+      box; join sheets and event screens kept polling under the screens stacked on them; signing a
+      demo guest out failed with a duplicate key when the device had joined on its own. After a
+      refusal the sheet now goes on to the camera by itself once the camera is allowed in Settings.
+      Checked by `guest.yaml` and the new `join-edges.yaml` (an unknown `linger://` link, a code
+      loaded offline with Try again, the camera refused at the system prompt with Open Settings,
+      and Android Back), each passing twice from a fresh seed on both platforms; the browser tests;
+      an API test for the sign-out; every QA step by hand on both. The 10-second scan-to-photo
+      target and the camera prompt on a real phone are F51. Every step checked again on
+      2026-12-22 on both platforms and in the browser, which found F54 and F55.
+- [x] **F48.** Four faults in the F47 work, found in its code review on 2026-12-19 and fixed the
+      same day: on Android, Try again then Allow could open the camera twice; every camera error,
+      not only the format one, switched the preview to YUV and went unreported; Back on the name
+      step was caught while the sheet showed a missing or deleted event; and allowing the camera
+      later opened the camera of an event that had closed meanwhile. Also signing out a demo guest
+      handed a device's own row to the demo seat while another device held it (API test). Checked
+      again on both platforms and in the browser.
+- [ ] **F49.** A tap on the join sheet just after the app launches can miss: twice in nine tries
+      on Open camera in the first run, and on the name step's Back every time after a relaunch,
+      because the sheet is still sliding over the first keyboard when Maestro taps. A person sees
+      the button move, so this is likely only a test timing issue. Found 2026-12-19 on the iOS
+      simulator; check on a phone.
+- [ ] **F50.** Development builds log two warnings that hide real ones: Reanimated's "The view has
+      some undefined ... LayoutMetrics" when screens stack (the app never calls `measure`; it comes
+      from inside Reanimated) and React Native's "Sending `onAnimatedValueUpdate` with no listeners
+      registered" (react-native-screens' transition progress). Neither shows in a release build or
+      on screen. Found 2026-12-19.
+- [ ] **F51.** By hand on phones with signal: scan a code to the first photo in under 10 seconds,
+      in the app and in Safari, and see the camera prompt on a real iPhone and Android phone.
+- [ ] **F52.** Android: once the camera has been refused, VisionCamera calls it refused for good
+      when the system no longer flags it, so a guest who sets the camera to "Ask every time" in
+      Settings sees only Open Settings although the app could ask again. Not a dead end. Found
+      2026-12-19 on the emulator; an upstream heuristic.
+- [ ] **F53.** The Android build asks for more than LingerCam uses. `app.config.ts` lists only the
+      camera, but the plugins add `READ_MEDIA_AUDIO`, `READ_MEDIA_VIDEO`, `RECORD_AUDIO`,
+      `SYSTEM_ALERT_WINDOW` and `WRITE_SETTINGS` (seen in the local development prebuild's
+      manifest; check a release build's). Google Play asks apps to justify photo, video and audio
+      access, and the install page lists them. Block the unused ones with
+      `android.blockedPermissions`, then check that saving and picking photos still work. The
+      manifest also has `READ_MEDIA_IMAGES` and `READ_MEDIA_VISUAL_USER_SELECTED`, which Play's
+      photo policy is about: block them too if the system photo picker and saving still work
+      without them, or else write Play's photo justification. Found 2026-12-21.
+- [x] **F54.** A guest taken off an event lost the app's navigation. The event screen and the
+      camera send a guest who isn't joined to the event's sheet, but they did it even while other
+      screens sat on top, and a replace swaps the top screen. Coming back to the app reloads every
+      open screen, so the next screen the guest opened, and on Android every link (Android counts
+      opening a link as coming back), turned into that event's sheet, even "Go to LingerCam" and
+      the missing page. Found 2026-12-21 on the Android emulator (leave MAYA3X, reopen it, then
+      the `/MAYA3X` and `/no/such` links); fixed the same day in `event.tsx` and `shutter.tsx`,
+      which now redirect only while on screen. `guest.yaml` removes its guest from a fresh event
+      while the camera sits under the missing page, leaves the app and comes back; it failed on
+      both platforms without each half of the fix and passes with it.
+- [x] **F55.** Joining from the sheet that an event's link had redirected to sent the guest back
+      to the sheet when the event had closed or the join was restored, because the gallery kept
+      its "not joined" error after the join. `join.tsx` now forgets the event's gallery when the
+      guest joins. Found in the code review on 2026-12-21 and fixed the same day; `guest.yaml`
+      opens a closed event's link, joins and expects the event, failing on both platforms without
+      the fix.
 
 ### Remaining launch review
 
@@ -411,7 +485,11 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       HardwareBuffer path out (now API 26, D6), and the camera handle kept the screen re-rendering
       without end (now a ref). Still blank on the emulator, whose camera can't give the PRIVATE
       frame format at 1280x720. Check on an Android phone; if it's blank there too, the camera
-      needs a frame format it can fall back to.
+      needs a frame format it can fall back to. 2026-12-19: that fallback is in. The "format not
+      supported" error moves the preview to YUV once, other camera errors go to Sentry instead of
+      a red box, and photos are taken on the emulator (`guest.yaml` passes there and fails without
+      the fallback). The Skia preview is still black on the emulator although VisionCamera's plain
+      preview shows the scene, so the phone check stands.
 - [x] **F39.** Android: after creating an event, the hardware Back button does nothing on the event
       screen, because the create flow's back handler stays registered while that screen stays
       mounted underneath. Fixed 2026-12-17 by scoping the handler to focus.
@@ -515,6 +593,11 @@ quiet push that drops a deleted event's reminder.
   outage route (`POST /v1/dev/outage`) isolates network failures to one Maestro run.
 - 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
   icon fixed, the Android flow run still to do.
+- 2026-12-19: joining QA on both simulators and the browser, then its code review. F47 and F48
+  done; F49 to F52 added; F35 and F38 updated. New flow `join-edges.yaml`.
+- 2026-12-22: joining QA again on both simulators and the browser, then its code review. F54
+  and F55 found and fixed, F53 added, F35 updated. `guest.yaml` checks a removed guest and joining
+  after an event's link; `join-edges.yaml` waits on the sign-out it depends on.
 
 - 2026-12-17. Both local native builds, seven iOS flows, the two-browser QR test and the hosted Android build passed. Two hosted iOS jobs expired in the queue. The manual workflow now offers both Mac runner pools for the same arm64 simulator target.
 

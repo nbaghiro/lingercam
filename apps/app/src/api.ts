@@ -11,7 +11,7 @@ import type { TierId } from "@linger/core/pricing";
 import { GalleryPage, Highlights, Shot, type HighlightsFor } from "@linger/core/shots";
 import { randomUUID } from "expo-crypto";
 import * as Notifications from "expo-notifications";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
@@ -722,6 +722,7 @@ export function useLoad<T>(
         };
     }, [key]);
 
+    const focused = useIsFocused();
     useFocusEffect(
         useCallback(() => {
             if (key !== null) refreshIfOld(key);
@@ -729,12 +730,12 @@ export function useLoad<T>(
     );
 
     useEffect(() => {
-        if (key === null || !intervalMs) return;
+        if (key === null || !intervalMs || !focused) return;
         const id = setInterval(() => {
             if (AppState.currentState === "active") fetchKey(key).catch(() => null);
         }, intervalMs);
         return () => clearInterval(id);
-    }, [key, intervalMs]);
+    }, [key, intervalMs, focused]);
 
     return {
         data: entry.data as T | undefined,

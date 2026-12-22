@@ -72,6 +72,10 @@ if (["create", "manage", "closed", "draft", "other"].includes(STEP)) {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
 } else if (STEP === "end") {
     send("POST", "/v1/events/" + output.id + "/end");
+} else if (STEP === "removeGuests") {
+    send("GET", "/v1/e/" + output.code + "/people").people.forEach(function (person) {
+        if (!person.host) send("DELETE", "/v1/events/" + output.id + "/guests/" + person.id);
+    });
 } else if (STEP === "arrived") {
     var want = parseInt(COUNT, 10);
     var deadline = Date.now() + 30000;

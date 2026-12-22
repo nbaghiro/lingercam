@@ -5,7 +5,7 @@ import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import {
@@ -25,11 +25,13 @@ import {
 import { t } from "@/copy";
 import { DEMO_PHOTOS } from "@/demo";
 import { LookImage } from "@/look";
+import { report } from "@/monitoring";
 import { CameraFrame, useCameraEvent, type Capture, type FlashMode, type Lens } from "@/shutter";
 
 const MAX_EDGE = 2048;
 const THUMB_EDGE = 192;
 const MAX_PINCH_ZOOM = 8;
+const UNSUPPORTED_FORMAT = /format .*not supported/i;
 
 const effect = Skia.RuntimeEffect.Make(FILM_SHADER);
 const paint = Skia.Paint();
@@ -66,7 +68,7 @@ function useHasCamera(): boolean | undefined {
 }
 
 export interface CameraAccess {
-    granted: boolean | undefined;
+    granted: boolean;
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;
@@ -74,9 +76,8 @@ export interface CameraAccess {
 
 export function useCameraAccess(): CameraAccess {
     const permission = useCameraPermission();
-    const hasCamera = useHasCamera();
     return {
-        granted: hasCamera === undefined ? undefined : !hasCamera || permission.hasPermission,
+        granted: permission.hasPermission,
         canAsk: permission.canRequestPermission,
         request: permission.requestPermission,
         openSettings: () => {
@@ -124,8 +125,13 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     });
     const [wide, setWide] = useState(false);
     const [sample, setSample] = useState(0);
+    // Android's native format is the zero-copy path, but some cameras can't analyse frames in it
+    // (the emulator refuses PRIVATE at 1280x720), so that error moves the preview to YUV once.
+    const [format, setFormat] = useState<"native" | "yuv">(
+        Platform.OS === "android" ? "native" : "yuv",
+    );
 
-    const demo = hasCamera === false && __DEV__;
+    const demo = hasCamera === false && __DEV__ && access.granted;
     const normalZoom = device?.zoomLensSwitchFactors[0] ?? 1;
     const minZoom = device?.minZoom ?? 1;
     const maxZoom = Math.min(device?.maxZoom ?? 1, normalZoom * MAX_PINCH_ZOOM);
@@ -209,9 +215,9 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     }
 
     const blocked: Lens["blocked"] =
-        hasCamera === false
+        hasCamera === false && access.granted
             ? { message: t("camera.none") }
-            : access.granted === false
+            : !access.granted
               ? access.canAsk
                   ? {
                         message: t("join.cameraBody"),
@@ -243,6 +249,12 @@ function useNativeLens(look: LookId, active: boolean): Lens {
                             outputs={[photos]}
                             zoom={zoom}
                             onFrame={onFrame}
+                            onError={(error) => {
+                                if (format === "native" && UNSUPPORTED_FORMAT.test(error.message)) {
+                                    setFormat("yuv");
+                                } else report(error);
+                            }}
+                            pixelFormat={format}
                             enablePreviewSizedOutputBuffers
                         />
                     </View>
