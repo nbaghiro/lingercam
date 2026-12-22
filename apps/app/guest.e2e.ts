@@ -155,15 +155,34 @@ test.describe("the join sheet", () => {
     });
 
     test("ended: someone new can join for an hour after the camera closes", async ({ page }) => {
-        await page.goto("/j/KRK2NT");
+        const event = await makeEvent({ title: "Karaoke night" });
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+        await page.goto(`/j/${event.code}`);
         await expect(sheetTitle(page, "The camera has closed")).toBeVisible();
         await expect(page.getByText(/^Photos appear .+\.$/)).toBeVisible();
         await page.getByRole("button", { name: "Join now" }).click();
         await page.getByLabel("Your name").fill("Robin");
         await page.getByRole("button", { name: "Continue" }).click();
-        await expect(page).toHaveURL(/\/e\/KRK2NT$/);
-        await page.goto("/j/KRK2NT");
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        await page.goto(`/j/${event.code}`);
         await expect(page.getByRole("button", { name: "See the event" })).toBeVisible();
+    });
+
+    test("ended and full: the sheet says so, and opens up when the host makes room", async ({
+        page,
+    }) => {
+        const event = await makeEvent({ title: "Karaoke night" });
+        for (let i = 0; i < 10; i++) await joinByApi(event.code, `Guest ${i}`);
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+        await page.goto(`/j/${event.code}`);
+        await expect(sheetTitle(page, "Karaoke night is full")).toBeVisible();
+        await expect(page.getByText("Ask the host to make room.")).toBeVisible();
+        await call("POST", "/v1/billing/dev-claim", {
+            token: event.token,
+            body: { eventId: event.id, productId: "linger.tier.30" },
+        });
+        await expect(sheetTitle(page, "The camera has closed")).toBeVisible({ timeout: 25_000 });
+        await expect(page.getByRole("button", { name: "Join now" })).toBeVisible();
     });
 
     test("ended over an hour ago: someone new is treated as after the reveal", async ({ page }) => {
@@ -375,6 +394,14 @@ test.describe("the camera", () => {
         await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
     });
 
+    test("the camera stops once it has closed", async ({ page }) => {
+        const event = await makeEvent({ endsIn: 15_000 });
+        await joinInBrowser(page, event.code, "Noa");
+        await expect.poll(() => cameraLive(page)).toBe(true);
+        await expect(page.getByText(/^The camera has closed\./)).toBeVisible({ timeout: 20_000 });
+        await expect.poll(() => cameraLive(page)).toBe(false);
+    });
+
     test("the end passing with the camera open closes it on time", async ({ page }) => {
         const event = await makeEvent({ endsIn: 15_000 });
         await joinInBrowser(page, event.code, "Ivy");
@@ -430,16 +457,54 @@ test.describe("the camera", () => {
     test("offline with nothing cached: Try again loads the camera", async ({ page }) => {
         const event = await makeEvent();
         await joinInBrowser(page, event.code, "Vic");
-        await page.evaluate(() => localStorage.clear());
+        await page.evaluate((code) => {
+            for (const key of Object.keys(localStorage)) {
+                if (key.endsWith(`summary:${code}`)) localStorage.removeItem(key);
+            }
+        }, event.code);
         await page.route(`${API}/v1/e/${event.code}`, (route) => route.abort());
         await page.reload();
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}/camera$`));
         await expect(page.getByText("This event couldn't be loaded")).toBeVisible();
+        await expect.poll(() => cameraLive(page)).toBe(false);
         await page.unroute(`${API}/v1/e/${event.code}`);
-        await page
-            .getByRole("button", { name: "Try again" })
-            .click({ timeout: 5_000 })
-            .catch(() => null);
-        await expect(page.getByText("This event couldn't be loaded")).toHaveCount(0);
+        await page.getByRole("button", { name: "Try again" }).click();
+        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+        await expect.poll(() => cameraLive(page)).toBe(true);
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}/camera$`));
+    });
+
+    test("a camera the browser can't start says so and opens on Try again", async ({ page }) => {
+        await page.addInitScript(() => {
+            const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+            Object.assign(window, { cameraBusy: true });
+            navigator.mediaDevices.getUserMedia = (constraints) =>
+                (window as unknown as { cameraBusy: boolean }).cameraBusy
+                    ? Promise.reject(
+                          new DOMException("Could not start video source", "NotReadableError"),
+                      )
+                    : open(constraints);
+        });
+        const event = await makeEvent();
+        await page.goto(`/j/${event.code}`);
+        await page.getByRole("button", { name: "Open camera" }).click();
+        await page.getByLabel("Your name").fill("Noor");
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}/camera$`));
+        await expect(
+            page.getByText(
+                "LingerCam couldn't start the camera. Close any other app that's using it, then try again.",
+            ),
+        ).toBeVisible();
+        await expect(page.getByText(/blocked the camera|couldn't find a camera/)).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
+
+        await page.evaluate(() => Object.assign(window, { cameraBusy: false }));
+        await page.getByRole("button", { name: "Try again" }).click();
+        await expect
+            .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth))
+            .toBeGreaterThan(0);
+        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
     });
 
     test("tools: flash cycles and is remembered, a single lens has no zoom pill", async ({
@@ -449,7 +514,25 @@ test.describe("the camera", () => {
         await joinInBrowser(page, event.code, "Wen");
         await expect(page.getByRole("radio", { name: "Zoom 0.5" })).toHaveCount(0);
         await expect(page.getByRole("radio", { name: "Zoom 1×" })).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Flash" })).toBeDisabled();
+        const flash = page.getByRole("button", { name: "Flash" });
+        await expect(flash).toBeDisabled();
+
+        await page.addInitScript(() => {
+            const capabilities = MediaStreamTrack.prototype.getCapabilities;
+            MediaStreamTrack.prototype.getCapabilities = function () {
+                return Object.assign(capabilities.call(this), { torch: true });
+            };
+        });
+        await page.reload();
+        await expect(flash).toBeEnabled();
+        await expect(flash).toHaveAccessibleName("Flash, Auto");
+        await flash.click();
+        await expect(flash).toHaveAccessibleName("Flash, On");
+        await flash.click();
+        await expect(flash).toHaveAccessibleName("Flash, Off");
+        await page.reload();
+        await expect(flash).toBeEnabled();
+        await expect(flash).toHaveAccessibleName("Flash, Off");
     });
 
     test("the last shot survives leaving and reopening the camera", async ({ page }) => {
@@ -462,7 +545,7 @@ test.describe("the camera", () => {
         await page.goto(`/e/${event.code}/camera`);
         await expect(
             page.getByRole("button", {
-                name: /^(That was your last photo\. See the event|See the event\. 1)/,
+                name: /^(Most recent photo\. See the event|See the event\. 1)/,
             }),
         ).toBeVisible();
     });
@@ -488,11 +571,7 @@ test.describe("the camera", () => {
             )
             .toContain("request");
 
-        const live = () =>
-            page.evaluate(() => {
-                const stream = document.querySelector("video")?.srcObject as MediaStream | null;
-                return stream?.getVideoTracks().some((t) => t.readyState === "live") ?? false;
-            });
+        const live = () => cameraLive(page);
         await expect.poll(live).toBe(true);
         await setHidden(page, true);
         await expect.poll(live).toBe(false);
@@ -578,6 +657,127 @@ test.describe("the camera", () => {
     });
 });
 
+const INSTAGRAM_IPHONE =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 410.0.0.30.120 (iPhone17,1; iOS 26_5; en_US; en; scale=3.00; 1206x2622; 812345678)";
+const HOME_SCREEN_IPHONE =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const INSTAGRAM_ANDROID =
+    "Mozilla/5.0 (Linux; Android 16; Pixel 9 Build/BP2A.250605.031; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36 Instagram 410.0.0.30.120 Android (36/16; 420dpi; 1080x2424; Google; Pixel 9; tokay; tokay; en_US; 812345678)";
+
+test.describe("in-app browsers", () => {
+    const inAppLine = (app: string) =>
+        `The camera can't open in this app's browser. Copy the link, then paste it into ${app} to take photos.`;
+
+    test("Instagram's browser tells the guest to open the link in Safari or Chrome", async ({
+        browser,
+    }) => {
+        const event = await makeEvent();
+        const link = new RegExp(`/(j/)?${event.code}$`);
+        for (const [userAgent, app] of [
+            [INSTAGRAM_IPHONE, "Safari"],
+            [INSTAGRAM_ANDROID, "Chrome"],
+        ] as const) {
+            const context = await browser.newContext({ userAgent });
+            const member = await joinByApi(event.code, `Guest in ${app}`);
+            // An app's web view refuses the camera, as Instagram's does.
+            await context.addInitScript(() => {
+                const seen = { cameras: 0, copied: [] as string[] };
+                (window as unknown as { seen: typeof seen }).seen = seen;
+                MediaDevices.prototype.getUserMedia = () => {
+                    seen.cameras += 1;
+                    return Promise.reject(new DOMException("No camera here.", "NotAllowedError"));
+                };
+                Object.defineProperty(navigator, "clipboard", {
+                    value: {
+                        writeText: (text: string) => {
+                            seen.copied.push(text);
+                            return Promise.resolve();
+                        },
+                    },
+                });
+            });
+            const page = await context.newPage();
+            const seen = () =>
+                page.evaluate(
+                    () =>
+                        (window as unknown as { seen: { cameras: number; copied: string[] } }).seen,
+                );
+
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, `Open this page in ${app}`)).toBeVisible();
+            await expect(page.getByText(inAppLine(app))).toBeVisible();
+            await expect(page.getByText(link)).toBeVisible();
+            await expect(page.getByRole("button", { name: "Open camera" })).toHaveCount(0);
+            await page.getByRole("button", { name: "Copy link" }).click();
+            await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+            expect(await seen()).toEqual({ cameras: 0, copied: [expect.stringMatching(link)] });
+
+            await page.evaluate((id) => localStorage.setItem("linger\\device", id), member);
+            await page.goto(`/e/${event.code}/camera`);
+            await expect(page.getByText(inAppLine(app))).toBeVisible();
+            await expect(page.getByText(link)).toBeVisible();
+            await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
+            expect((await seen()).cameras).toBeGreaterThan(0);
+            await context.close();
+        }
+    });
+
+    test("a guest whose app browser does open the camera keeps shooting", async ({ browser }) => {
+        const event = await makeEvent();
+        const context = await browser.newContext({
+            userAgent: INSTAGRAM_ANDROID,
+            permissions: ["camera"],
+        });
+        const member = await joinByApi(event.code, "Guest with a camera");
+        await context.addInitScript((id) => localStorage.setItem("linger\\device", id), member);
+        const page = await context.newPage();
+        await page.goto(`/e/${event.code}/camera`);
+        await expect
+            .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth))
+            .toBeGreaterThan(0);
+        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+        await expect(page.getByText(inAppLine("Chrome"))).toHaveCount(0);
+        await context.close();
+    });
+
+    test("a site added to the iPhone Home Screen isn't taken for an app's browser", async ({
+        browser,
+    }) => {
+        const event = await makeEvent();
+        const context = await browser.newContext({ userAgent: HOME_SCREEN_IPHONE });
+        await context.addInitScript(() =>
+            Object.defineProperty(navigator, "standalone", { value: true }),
+        );
+        const page = await context.newPage();
+        await page.goto(`/j/${event.code}`);
+        await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
+        await expect(page.getByText(inAppLine("Safari"))).toHaveCount(0);
+        await context.close();
+    });
+
+    test("a copy the app's browser refuses says so and leaves the link to copy", async ({
+        browser,
+    }) => {
+        const event = await makeEvent();
+        const context = await browser.newContext({ userAgent: INSTAGRAM_ANDROID });
+        await context.addInitScript(() => {
+            Object.defineProperty(navigator, "clipboard", {
+                value: { writeText: () => Promise.reject(new Error("Refused.")) },
+            });
+            document.execCommand = () => false;
+        });
+        const page = await context.newPage();
+        await page.goto(`/j/${event.code}`);
+        await page.getByRole("button", { name: "Copy link" }).click();
+        await expect(
+            page.getByText("The link didn't copy. Press and hold it to copy it instead."),
+        ).toBeVisible();
+        await expect(page.getByRole("button", { name: "Link copied" })).toHaveCount(0);
+        await expect(page.getByText(new RegExp(`/(j/)?${event.code}$`))).toBeVisible();
+        await context.close();
+    });
+});
+
 test.describe("the guest home", () => {
     test("events this browser joined are listed, and a deleted one drops out", async ({ page }) => {
         const kept = await makeEvent({ title: "Kept party" });
@@ -603,6 +803,13 @@ test.describe("the guest home", () => {
         await expect(page).toHaveURL(/\/j\/MAYA3X$/);
     });
 });
+
+function cameraLive(page: Page): Promise<boolean> {
+    return page.evaluate(() => {
+        const stream = document.querySelector("video")?.srcObject as MediaStream | null;
+        return stream?.getVideoTracks().some((t) => t.readyState === "live") ?? false;
+    });
+}
 
 async function setHidden(page: Page, hidden: boolean): Promise<void> {
     await page.evaluate((value) => {

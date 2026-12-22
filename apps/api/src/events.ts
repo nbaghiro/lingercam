@@ -1,6 +1,7 @@
 import {
     canTransition,
     dueState,
+    endLimits,
     joinsOpen,
     EventSettings,
     EventSettingsPatch,
@@ -47,6 +48,7 @@ import {
     body,
     clientIp,
     deviceOf,
+    devRoutes,
     errorDetail,
     issueMessage,
     limiter,
@@ -57,14 +59,22 @@ import {
     emailReveal,
     emailRestore,
     hashToken,
-    notifyFull,
+    queueFull,
     notifyQuietly,
     RESTORE_DAYS,
     revealLine,
 } from "./notify.ts";
 import { afterUploadsExpire, deleteEvent, removeLater } from "./deletion.ts";
 import { advance, revealedCounts, scheduleReveal } from "./reveal.ts";
-import { downloadUrl, keys, MAX_UPLOAD_BYTES, objectSize, remove, uploadUrl } from "./storage.ts";
+import {
+    copy,
+    downloadUrl,
+    keys,
+    MAX_UPLOAD_BYTES,
+    objectSize,
+    remove,
+    uploadUrl,
+} from "./storage.ts";
 
 export type EventRow = typeof events.$inferSelect;
 export type GuestRow = typeof guests.$inferSelect;
@@ -469,13 +479,30 @@ eventRoutes.patch("/v1/events/:id", async (c) => {
             .where(eq(events.id, before.id))
             .for("update");
         if (!event) throw notFound();
-        const locked = lockedSettings(event, patch);
+        // The stored state moves on only when the reveal job runs, a little after the end.
+        const now = new Date();
+        const state = dueState(event.state, event.settings, event.revealedAt, now);
+        const locked = lockedSettings({ state, settings: event.settings }, patch);
         if (locked.length > 0) {
             throw new ApiError(
                 409,
                 "locked",
-                `These can't change once the event is ${event.state}: ${locked.join(", ")}.`,
+                `These can't change once the event is ${state}: ${locked.join(", ")}.`,
             );
+        }
+        if (state === "live" && patch.endsAt && Date.parse(patch.endsAt) <= now.getTime()) {
+            throw new ApiError(
+                409,
+                "already-over",
+                "That end time has passed. Pick a later one, or end the event now.",
+            );
+        }
+        if (
+            state === "live" &&
+            patch.endsAt &&
+            Date.parse(patch.endsAt) < endLimits(event.settings, now).earliest.getTime()
+        ) {
+            throw new ApiError(409, "too-soon", "Pick a later end time, or end the event now.");
         }
         const next = { ...event.settings, ...patch };
         if (patch.revealMode !== undefined && patch.revealMode !== "custom") delete next.revealAt;
@@ -510,47 +537,106 @@ eventRoutes.delete("/v1/events/:id", async (c) => {
 
 const COVER_MAX_BYTES = 3 * 1024 * 1024;
 
+// Hosts whose cover uploads storage should refuse, so a local UI test sees a failed upload.
+const refusingCovers = new Set<string>();
+
+eventRoutes.post("/v1/dev/refuse-covers", async (c) => {
+    if (!devRoutes) throw new ApiError(404, "not-found", "Not found.");
+    const host = await requireHost(c);
+    const { refuse } = await body(c, z.object({ refuse: z.boolean() }));
+    if (refuse) refusingCovers.add(host.id);
+    else refusingCovers.delete(host.id);
+    return c.body(null, 204);
+});
+
 eventRoutes.post("/v1/events/:id/cover", async (c) => {
-    const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    if (c.req.header("content-type")?.includes("json")) {
-        await body(c, z.object({ contentType: z.literal("image/jpeg").default("image/jpeg") }));
+    const host = await requireHost(c);
+    const event = await ownedEvent(host, c.req.param("id"));
+    assertCoverEditable(event);
+    const input = c.req.header("content-type")?.includes("json")
+        ? await body(
+              c,
+              z.object({
+                  contentType: z.literal("image/jpeg").default("image/jpeg"),
+                  uploadId: z.uuid().optional(),
+              }),
+          )
+        : undefined;
+    const uploadId = input?.uploadId;
+    if (uploadId) await removeLater(keys.coverFolder(event.id, uploadId), afterUploadsExpire());
+    const signed = new URL(await uploadUrl(keys.coverUpload(event.id, uploadId), "image/jpeg"));
+    if (devRoutes && refusingCovers.has(host.id)) {
+        signed.searchParams.set("X-Amz-Signature", "0".repeat(64));
     }
     return c.json({
-        uploadUrl: await uploadUrl(keys.cover(event.id), "image/jpeg"),
+        uploadUrl: signed.toString(),
         coverUrl: coverUrl(event),
+        version: event.coverVersion,
     });
 });
 
+function assertCoverEditable(event: EventRow): void {
+    if (dueState(event.state, event.settings, event.revealedAt, new Date()) === "archived") {
+        throw new ApiError(409, "locked", "This event is in the past.");
+    }
+}
+
+async function changeCover(
+    event: EventRow,
+    upload: string | null,
+    version?: number,
+): Promise<EventRow> {
+    return db.transaction(async (tx) => {
+        const [current] = await tx
+            .select()
+            .from(events)
+            .where(eq(events.id, event.id))
+            .for("update");
+        if (!current) throw notFound();
+        assertCoverEditable(current);
+        if (version !== undefined && version !== current.coverVersion) {
+            throw new ApiError(
+                409,
+                "cover-changed",
+                "The cover has changed. Choose a photo again.",
+            );
+        }
+        if (upload) await copy(upload, keys.cover(event.id));
+        else await remove(keys.cover(event.id));
+        const [updated] = await tx
+            .update(events)
+            .set({ hasCover: upload !== null, coverVersion: current.coverVersion + 1 })
+            .where(eq(events.id, current.id))
+            .returning();
+        if (!updated) throw notFound();
+        return updated;
+    });
+}
+
 eventRoutes.post("/v1/events/:id/cover/done", async (c) => {
     const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    const size = await objectSize(keys.cover(event.id));
-    if (size === null) {
+    const input = c.req.header("content-type")?.includes("json")
+        ? await body(c, z.object({ uploadId: z.uuid(), version: z.int().nonnegative() }))
+        : undefined;
+    const upload = keys.coverUpload(event.id, input?.uploadId);
+    const size = await objectSize(upload);
+    if (size === null || size === 0) {
         throw new ApiError(409, "no-cover", "The cover photo hasn't arrived yet.");
     }
     if (size > COVER_MAX_BYTES) {
-        await remove(keys.cover(event.id));
-        await db.update(events).set({ hasCover: false }).where(eq(events.id, event.id));
+        await remove(upload);
         throw new ApiError(413, "too-large", "That photo is too large for a cover.");
     }
-    const [updated] = await db
-        .update(events)
-        .set({ hasCover: true, coverVersion: sql`${events.coverVersion} + 1` })
-        .where(eq(events.id, event.id))
-        .returning();
-    if (!updated) throw notFound();
+    const updated = await changeCover(event, upload, input?.version);
+    await remove(upload).catch((error: unknown) =>
+        log("warn", "cover cleanup failed", { error: errorDetail(error) }),
+    );
     return c.json({ event: await hostEventJson(updated) });
 });
 
 eventRoutes.delete("/v1/events/:id/cover", async (c) => {
     const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    const [updated] = await db
-        .update(events)
-        .set({ hasCover: false, coverVersion: sql`${events.coverVersion} + 1` })
-        .where(eq(events.id, event.id))
-        .returning();
-    if (!updated) throw notFound();
-    await remove(keys.cover(event.id));
-    return c.json({ event: await hostEventJson(updated) });
+    return c.json({ event: await hostEventJson(await changeCover(event, null)) });
 });
 
 eventRoutes.post("/v1/events/:id/live", async (c) => {
@@ -615,21 +701,29 @@ eventRoutes.delete("/v1/events/:id/guests/:guestId", async (c) => {
 });
 
 eventRoutes.post("/v1/events/:id/end", async (c) => {
-    const event = await ownedEvent(await requireHost(c), c.req.param("id"));
-    if (event.state !== "live")
-        throw new ApiError(409, "wrong-state", "Only a live event can end.");
-    const now = new Date();
-    let settings = event.settings;
-    if (Date.parse(settings.endsAt) > now.getTime()) {
-        settings = { ...settings, endsAt: now.toISOString() };
-        if (Date.parse(settings.startsAt) >= now.getTime()) {
-            settings = { ...settings, startsAt: new Date(now.getTime() - 60_000).toISOString() };
+    const owned = await ownedEvent(await requireHost(c), c.req.param("id"));
+    const { event, now } = await db.transaction(async (tx) => {
+        const [event] = await tx.select().from(events).where(eq(events.id, owned.id)).for("update");
+        if (!event) throw notFound();
+        if (event.state !== "live")
+            throw new ApiError(409, "wrong-state", "Only a live event can end.");
+        const now = new Date();
+        let settings = event.settings;
+        if (Date.parse(settings.endsAt) > now.getTime()) {
+            settings = { ...settings, endsAt: now.toISOString() };
+            if (Date.parse(settings.startsAt) >= now.getTime()) {
+                settings = {
+                    ...settings,
+                    startsAt: new Date(now.getTime() - 60_000).toISOString(),
+                };
+            }
+            if (settings.revealAt !== undefined && Date.parse(settings.revealAt) < now.getTime()) {
+                settings = { ...settings, revealAt: settings.endsAt };
+            }
         }
-        if (settings.revealAt !== undefined && Date.parse(settings.revealAt) < now.getTime()) {
-            settings = { ...settings, revealAt: settings.endsAt };
-        }
-    }
-    await db.update(events).set({ settings }).where(eq(events.id, event.id));
+        await tx.update(events).set({ settings }).where(eq(events.id, event.id));
+        return { event, now };
+    });
     const updated = await advance(event.id, now);
     if (updated) {
         await scheduleReveal(updated);
@@ -716,6 +810,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     const input = await body(c, JoinRequest);
     const ip = clientIp(c);
     let result: { guest: GuestRow; added: boolean };
+    let fullAt: number | null = null;
     try {
         result = await db.transaction(async (tx) => {
             const [locked] = await tx
@@ -767,7 +862,9 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .select({ n: count() })
                 .from(guests)
                 .where(and(eq(guests.eventId, event.id), eq(guests.isHost, false)));
-            if ((row?.n ?? 0) >= locked.guestLimit) {
+            const taken = row?.n ?? 0;
+            if (taken >= locked.guestLimit) {
+                if (locked.fullNoticeLimit !== locked.guestLimit) fullAt = locked.guestLimit;
                 throw new ApiError(
                     409,
                     "event-full",
@@ -779,10 +876,13 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .values({ eventId: event.id, device: input.device, name: input.name })
                 .returning();
             if (!created) throw new Error("Guest insert returned nothing");
+            if (taken + 1 >= locked.guestLimit) fullAt = locked.guestLimit;
             return { guest: created, added: true };
         });
     } catch (error) {
-        if (error instanceof ApiError && error.code === "event-full") await notifyFull(event);
+        if (error instanceof ApiError && error.code === "event-full" && fullAt !== null) {
+            await queueFull(event.id, fullAt);
+        }
         throw error;
     }
     const { added, guest } = result;
@@ -790,6 +890,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
         placesPerAddressEvent.hit(`${ip}:${event.id}`);
         placesPerAddress.hit(ip);
     }
+    if (fullAt !== null) await queueFull(event.id, fullAt);
     return c.json({ guest: guestJson(guest), shotsLeft: shotsLeft(event, guest) });
 });
 

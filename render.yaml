@@ -153,6 +153,12 @@ services:
         value: https://join.lingercam.app
       - key: EXPO_PUBLIC_SITE_URL
         value: https://lingercam.app
+      # The store buttons on /new and /settings; until a listing exists they go to the site's
+      # /support/#get-the-app.
+      - key: EXPO_PUBLIC_APP_STORE_URL
+        sync: false
+      - key: EXPO_PUBLIC_PLAY_STORE_URL
+        sync: false
       # Optional: the app project's DSN, for errors in the guest web app.
       - key: EXPO_PUBLIC_SENTRY_DSN
         sync: false

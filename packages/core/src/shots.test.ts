@@ -7,6 +7,7 @@ import {
     canReserve,
     canShoot,
     Highlights,
+    JOIN_CLOCK_SLACK_MS,
     lateUploadsUntil,
     photoAccess,
     shootingPhase,
@@ -192,18 +193,21 @@ describe("canReserve", () => {
     const dayMs = 86_400_000;
     const late = new Date(Date.parse(revealsAt) + (LATE_UPLOAD_DAYS - 1) * dayMs);
     const tooLate = new Date(Date.parse(revealsAt) + LATE_UPLOAD_DAYS * dayMs + 60_000);
+    const joined = new Date(startsAt);
 
     test("anything while the camera is open, nothing before it opens", () => {
-        expect(canReserve({ state: "live", ...window }, during, during)).toBe(true);
-        expect(canReserve({ state: "live", ...window }, beforeStart, beforeStart)).toBe(false);
+        expect(canReserve({ state: "live", ...window }, during, during, joined)).toBe(true);
+        expect(canReserve({ state: "live", ...window }, beforeStart, beforeStart, joined)).toBe(
+            false,
+        );
     });
 
     test("a photo from the shooting window, until 7 days after the reveal", () => {
         for (const state of ["live", "ended", "revealed"] as const) {
-            expect(canReserve({ state, ...window }, takenBefore, late)).toBe(true);
-            expect(canReserve({ state, ...window }, takenBefore, tooLate)).toBe(false);
-            expect(canReserve({ state, ...window }, takenAfter, late)).toBe(false);
-            expect(canReserve({ state, ...window }, takenBeforeStart, late)).toBe(false);
+            expect(canReserve({ state, ...window }, takenBefore, late, joined)).toBe(true);
+            expect(canReserve({ state, ...window }, takenBefore, tooLate, joined)).toBe(false);
+            expect(canReserve({ state, ...window }, takenAfter, late, joined)).toBe(false);
+            expect(canReserve({ state, ...window }, takenBeforeStart, late, joined)).toBe(false);
         }
     });
 
@@ -217,7 +221,27 @@ describe("canReserve", () => {
 
     test("never for drafts or archived events", () => {
         for (const state of ["draft", "archived"] as const) {
-            expect(canReserve({ state, ...window }, takenBefore, late)).toBe(false);
+            expect(canReserve({ state, ...window }, takenBefore, late, joined)).toBe(false);
+        }
+    });
+
+    test("a late photo only from after its guest joined", () => {
+        const joinedLate = new Date(end + 30 * 60_000);
+        const takenJustAfter = new Date(Date.parse(startsAt) + 60_000);
+        for (const state of ["live", "ended", "revealed"] as const) {
+            expect(canReserve({ state, ...window }, takenBefore, late, joinedLate)).toBe(false);
+            expect(canReserve({ state, ...window }, takenJustAfter, late, takenBefore)).toBe(false);
+            expect(canReserve({ state, ...window }, takenBefore, late, takenBefore)).toBe(true);
+            expect(canReserve({ state, ...window }, new Date(end - 1), late, new Date(end))).toBe(
+                false,
+            );
+            const joinedJustAfter = new Date(takenBefore.getTime() + 5_000);
+            expect(canReserve({ state, ...window }, takenBefore, late, joinedJustAfter)).toBe(true);
+            const earlier = new Date(end - 120_000);
+            const aMinuteAfter = new Date(earlier.getTime() + JOIN_CLOCK_SLACK_MS);
+            expect(canReserve({ state, ...window }, earlier, late, aMinuteAfter)).toBe(true);
+            const pastTheMinute = new Date(aMinuteAfter.getTime() + 1);
+            expect(canReserve({ state, ...window }, earlier, late, pastTheMinute)).toBe(false);
         }
     });
 });

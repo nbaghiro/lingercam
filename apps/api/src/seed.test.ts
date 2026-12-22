@@ -1,8 +1,10 @@
+import { MAKE_ROOM_AT } from "@linger/core/pricing";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { db, events, guests, shots, stopQueue } from "./db.ts";
 import { adoptSeedGuests, leaveSeedGuests, seed } from "./seed.ts";
 import { list } from "./storage.ts";
+import { revealTime } from "@linger/core/reveal";
 
 afterAll(stopQueue);
 
@@ -51,7 +53,7 @@ describe("seed", () => {
                 },
                 "Jun's housewarming": {
                     state: "ended",
-                    guests: 4,
+                    guests: 8,
                     hosts: 1,
                     developed: 6,
                     objects: 13,
@@ -103,7 +105,7 @@ describe("seed", () => {
                     developed: 6,
                     objects: 13,
                 },
-                "Karaoke night": { state: "ended", guests: 3, hosts: 1, developed: 4, objects: 9 },
+                "Karaoke night": { state: "ended", guests: 8, hosts: 1, developed: 4, objects: 9 },
                 "Priya & Sam's wedding": {
                     state: "live",
                     guests: 150,
@@ -139,6 +141,22 @@ describe("seed", () => {
             const left = await db.select().from(events).where(eq(events.hostId, first.hostId));
             expect(left.map((e) => e.code).sort()).toEqual([...second.codes].sort());
             expect(await snapshot(second.codes)).toEqual(before);
+        },
+    );
+
+    test(
+        "Make room shows at the events that offer it, so a closed one hides it for that reason",
+        { timeout: 120_000 },
+        async () => {
+            await seed(undefined, { crowds: false });
+            const codes = ["GAMENT", "SPPR6C", "KRK2NT", "JNHSWM"];
+            const rows = await db.select().from(events).where(inArray(events.code, codes));
+            for (const e of rows) {
+                const people = await db.select().from(guests).where(eq(guests.eventId, e.id));
+                const joined = people.filter((g) => !g.isHost).length;
+                expect(joined / e.guestLimit, e.code).toBeGreaterThanOrEqual(MAKE_ROOM_AT);
+            }
+            expect(rows).toHaveLength(codes.length);
         },
     );
 
@@ -180,11 +198,25 @@ describe("seed", () => {
     );
 
     test(
-        "signing out a device that joined on its own while the demo guest's place was free",
+        "Friday office drinks closes 9 minutes after the seed and shows its photos later",
+        { timeout: 120_000 },
+        async () => {
+            const at = new Date();
+            await seed(at, { crowds: false });
+            const [drinks] = await db.select().from(events).where(eq(events.code, "FFCE7D"));
+            if (!drinks) throw new Error("FFCE7D wasn't seeded");
+            const endsAt = Date.parse(drinks.settings.endsAt);
+            expect(endsAt - at.getTime()).toBe(9 * 60_000);
+            expect(revealTime(drinks.settings).getTime()).toBeGreaterThan(endsAt);
+        },
+    );
+
+    test(
+        "a device that joined a demo event on its own leaves the demo guest's places cleanly",
         { timeout: 120_000 },
         async () => {
             await seed(undefined, { crowds: false });
-            const device = "own-join-test-device";
+            const device = "joined-on-its-own-device";
             const [maya] = await db.select().from(events).where(eq(events.code, "MAYA3X"));
             if (!maya) throw new Error("MAYA3X wasn't seeded");
             await db.insert(guests).values({ eventId: maya.id, device, name: "Robin" });

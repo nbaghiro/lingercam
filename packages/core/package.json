@@ -8,7 +8,8 @@
         "./shots": "./src/shots.ts",
         "./reveal": "./src/reveal.ts",
         "./pricing": "./src/pricing.ts",
-        "./film": "./src/film.ts"
+        "./film": "./src/film.ts",
+        "./zones": "./src/zones.ts"
     },
     "scripts": {
         "typecheck": "tsc",

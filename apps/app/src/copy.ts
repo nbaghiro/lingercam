@@ -20,6 +20,7 @@ const en = {
     "common.turnOn": "Turn on",
     "common.stop": "Stop",
     "common.copied": "Link copied",
+    "common.copyFailed": "The link didn't copy. Press and hold it to copy it instead.",
 
     "welcome.title": "Every guest gets a camera. Everyone gets the night.",
     "welcome.body":
@@ -181,6 +182,7 @@ const en = {
     "create.deleteDraftBody": "The draft and its cover photo are deleted. This can't be undone.",
     "create.name.zoneChange": "Change time zone",
     "create.name.zoneSearch": "Search by city",
+    "create.name.zoneNone": "No time zone matches that. Try the nearest big city.",
     "create.rules.revealBefore": "The reveal needs to be at or after the end.",
 
     "reveal.right-away": "Right away",
@@ -272,12 +274,20 @@ const en = {
     "camera.out": "That's your roll",
     "camera.outBody": "You've used every shot. The photos appear {when}.",
     "camera.flip": "Switch camera",
+    "camera.didntStart": "The camera didn't start. Please try again.",
     "camera.shutter": "Take photo",
     "camera.zoom": "Zoom {level}",
     "camera.webDenied":
-        "The browser blocked the camera. Allow it from the address bar, then try again.",
+        "The browser blocked the camera. Allow it in this site's settings, then try again.",
+    "camera.inAppTitle":
+        "Open this page in {browser, select, safari {Safari} chrome {Chrome} other {your browser}}",
+    "camera.inAppBody":
+        "The camera can't open in this app's browser. Copy the link, then paste it into {browser, select, safari {Safari} chrome {Chrome} other {your browser}} to take photos.",
+    "camera.copyLink": "Copy link",
     "camera.failed": "The photo didn't take. Please try again.",
     "camera.none": "LingerCam couldn't find a camera on this device.",
+    "camera.busy":
+        "LingerCam couldn't start the camera. Close any other app that's using it, then try again.",
     "camera.seeEvent": "See the event",
     "camera.closesIn": "Closes in {minutes, number} min",
     "camera.closed": "The camera has closed. Photos appear {when}.",
@@ -285,11 +295,12 @@ const en = {
     "camera.offline": "You're offline. Your photos will send when you're back online.",
     "camera.usingSamples": "Using sample photos",
     "camera.flash": "Flash",
+    "camera.flashNamed": "Flash, {mode}",
     "camera.flashAuto": "Auto",
     "camera.flashOnValue": "On",
     "camera.flashOffValue": "Off",
     "camera.opensIn": "Opens in {time}",
-    "camera.lastShot": "That was your last photo. See the event",
+    "camera.lastShot": "Most recent photo. See the event",
     "camera.lastSending":
         "{count, plural, one {See the event. # photo is still sending} other {See the event. # photos are still sending}}",
     "camera.noLastShot": "See the event",
@@ -391,7 +402,6 @@ const en = {
 
     "uploads.pending":
         "{count, plural, one {# photo waiting to upload} other {# photos waiting to upload}}",
-    "uploads.retrying": "Photos will upload when you have signal again.",
     "uploads.failed":
         "{count, plural, one {# photo couldn't be sent} other {# photos couldn't be sent}} because the camera had closed or your shots had run out.",
     "uploads.kept":
@@ -470,6 +480,7 @@ const en = {
     "problem.bad-cursor": "This event couldn't be loaded.",
     "problem.wrong-state": "The event has changed. Pull to refresh and try again.",
     "problem.locked": "That can't be changed at this stage of the event.",
+    "problem.too-soon": "Pick a later end time, or end the event now.",
     "problem.already-over": "The end time has passed. Pick a new end time.",
     "problem.already-covered": "This event already has that.",
     "problem.joins-closed": "No one new can join now, so there's no need for more room.",
@@ -514,6 +525,13 @@ const en = {
     "manage.saved": "Saved",
     "manage.save": "Save",
     "manage.whoLocked": "Photos can't go back to every guest once the event is live.",
+    "manage.endsLocked": "The camera has closed, so the end stays where it is.",
+    "manage.endsTooSoon":
+        "That's too soon. The camera can close {when} at the earliest, or right away with End now.",
+    "manage.endsAfterReveal":
+        "The photos appear {when}, so the camera has to close by then. Move the reveal later first.",
+    "manage.revealDone": "The photos are already out.",
+    "manage.pastLocked": "Past events keep their settings.",
 
     "code.title": "Have a code?",
     "code.body": "Enter the 6-character code from the card or the link.",
@@ -572,6 +590,7 @@ const PROBLEMS: Record<string, MessageKey> = {
     "not-found": "problem.not-found",
     gone: "problem.gone",
     "not-joined": "problem.not-joined",
+    removed: "problem.removed",
     "event-full": "problem.event-full",
     "not-open": "problem.not-open",
     "no-shots-left": "problem.no-shots-left",
@@ -591,6 +610,7 @@ const PROBLEMS: Record<string, MessageKey> = {
     "wrong-state": "problem.wrong-state",
     locked: "problem.locked",
     "already-over": "problem.already-over",
+    "too-soon": "problem.too-soon",
     "already-covered": "problem.already-covered",
     "joins-closed": "problem.joins-closed",
     "needs-unlimited": "problem.needs-unlimited",
@@ -709,8 +729,7 @@ export function zoneName(timeZone: string): string {
     return (timeZone.split("/").pop() ?? timeZone).replace(/_/g, " ");
 }
 
-export function formatWhen(now: Date, at: Date): string {
-    const timeZone = deviceZone();
+export function formatWhen(now: Date, at: Date, timeZone = deviceZone()): string {
     const when = revealCountdown(now, at, timeZone);
     let phrase: string;
     switch (when.kind) {

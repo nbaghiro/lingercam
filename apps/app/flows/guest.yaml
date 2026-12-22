@@ -14,7 +14,7 @@ onFlowComplete:
           element: "Sign out"
       - tapOn: "Sign out"
 - extendedWaitUntil:
-    visible: "Continue with email"
+    visible: "Continue with email|Events you.joined"
     timeout: 20000
 
 - runFlow:
@@ -42,7 +42,7 @@ onFlowComplete:
 - tapOn: "Open camera|Join as .*"
 - runFlow:
     when:
-      visible: "What should we call.you."
+      visible: "What should we call.you\\?"
     commands:
       - tapOn: "Your name"
       - inputText: "Robin"
@@ -54,6 +54,7 @@ onFlowComplete:
 - copyTextFrom: "\\d+ shots? left"
 - evalScript: ${output.before = parseInt(maestro.copiedText, 10)}
 
+# Android reads the flash button with its value, as "Flash, Auto".
 - assertVisible:
     text: "Flash.*"
 - tapOn: "Flash.*"
@@ -66,7 +67,7 @@ onFlowComplete:
 - copyTextFrom: "\\d+ shots? left"
 - assertTrue: ${parseInt(maestro.copiedText, 10) === output.before - 2}
 
-- tapOn: "That was your last photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
+- tapOn: "Most recent photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
 - extendedWaitUntil:
     visible: "\\d+ photos? developing"
     timeout: 20000
@@ -74,7 +75,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "\\d+ shots? left"
     timeout: 20000
-- assertVisible: "That was your last photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
+- assertVisible: "Most recent photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
 - assertVisible: "Flash.*"
 
 - openLink: linger://j/SATWED
@@ -108,7 +109,7 @@ onFlowComplete:
 - assertNotVisible: "The camera has.closed"
 - openLink: linger://j/${output.code}
 - extendedWaitUntil:
-    visible: "The camera has.closed"
+    visible: "The camera has.closed.*"
     timeout: 20000
 - assertVisible: "Join now|Join as .*|See the event"
 - openLink: linger://j/EMMADN
@@ -139,7 +140,7 @@ onFlowComplete:
     timeout: 20000
 - runScript:
     file: event.js
-    env: { STEP: removeGuests }
+    env: { STEP: remove, NAME: Robin }
 - pressKey: Home
 - launchApp:
     stopApp: false
