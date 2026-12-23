@@ -2,7 +2,7 @@ import { revealCountdown } from "@linger/core/reveal";
 import { requireOptionalNativeModule } from "expo";
 
 import type { EventSummary } from "@/api";
-import { deviceZone, formatTime, revealLabel, t } from "@/copy";
+import { deviceZone, formatClosed, formatTime, revealLabel, t } from "@/copy";
 
 interface ActivityState {
     left: string;
@@ -48,9 +48,7 @@ function stateFor(summary: EventSummary, left: number | null, count: number): Ac
             shotsLeft !== null && total !== null && total > 0 ? (total - shotsLeft) / total : null,
         moments: t("activity.moments", { count }),
         reveal: revealPhrase(summary, new Date()),
-        closed: t("activity.closed", {
-            time: formatTime(new Date(summary.revealsAt), deviceZone()),
-        }),
+        closed: formatClosed(new Date(summary.endsAt), new Date(summary.revealsAt), deviceZone()),
         endsAt: Date.parse(summary.endsAt),
         revealsAt: Date.parse(summary.revealsAt),
     };
@@ -66,10 +64,11 @@ export async function trackShot(summary: EventSummary, left: number | null): Pro
 }
 
 export async function closeActivity(summary: EventSummary): Promise<void> {
-    const state = lastState.get(summary.code);
-    if (!native || !state) return;
+    const last = lastState.get(summary.code);
+    if (!native || !last) return;
     lastState.delete(summary.code);
-    await native.close(summary.code, { ...state, reveal: revealPhrase(summary, new Date()) });
+    const { left, progress, moments } = last;
+    await native.close(summary.code, { ...stateFor(summary, null, 0), left, progress, moments });
 }
 
 export async function endActivity(code: string): Promise<void> {

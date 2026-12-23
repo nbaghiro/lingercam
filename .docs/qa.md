@@ -340,7 +340,9 @@ scratchpad screens (`design-*.png`) and `product.md`. They match unless a line s
 Left as they are, for Naib to decide:
 
 - The Live Activity's reveal line truncates ("Reveals tomorrow at 11:00 am Va…") when the device's
-  time zone differs from the event's, because the zone name is added.
+  time zone differs from the event's, because the zone name is added. Fixed 2026-12-23: times no
+  longer name a zone (plan, 2026-11-04), and the line wraps under the moments when it doesn't fit
+  (`LingerActivity.swift`), checked up to the largest text size.
 - Body lines can end on a single word ("…from this camera / only."); the orphan rule (G65)
   covers titles only.
 - Right after a host creates an event it sat under "Coming up", above the list's scroll

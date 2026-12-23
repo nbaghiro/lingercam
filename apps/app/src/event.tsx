@@ -142,6 +142,13 @@ export function EventScreen() {
     const saveRun = useSaveAll(code);
     const [refreshing, setRefreshing] = useState(false);
     const [headerHeight, setHeaderHeight] = useState(0);
+    const coverHeight = useRef(0);
+    const scrollY = useRef(0);
+    const [underStatusBar, setUnderStatusBar] = useState(false);
+    const placeShade = () =>
+        setUnderStatusBar(
+            coverHeight.current > 0 && scrollY.current > coverHeight.current - insets.top,
+        );
     const [momentSeen, setMomentSeen] = useState(
         () => storage.getBoolean(`moment:${code}`) ?? false,
     );
@@ -476,9 +483,16 @@ export function EventScreen() {
               ? t("join.opensWhen", { when: formatWhen(now, new Date(startsAt)) })
               : revealed
                 ? t("event.revealed")
-                : revealsAt > now.getTime()
+                : revealsAt - now.getTime() >= 60_000
                   ? revealLabel(now, new Date(revealsAt))
-                  : t("revealLabel.future", { when: t("revealWhen.past") });
+                  : t("revealLabel.future", {
+                        when:
+                            revealsAt > now.getTime()
+                                ? t("revealWhen.seconds", {
+                                      seconds: Math.ceil((revealsAt - now.getTime()) / 1000),
+                                  })
+                                : t("revealWhen.past"),
+                    });
 
     const shareEvent = () => {
         const url = joinLink(code);
@@ -492,25 +506,32 @@ export function EventScreen() {
 
     const header = (
         <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
-            <Cover source={event.coverUrl} title={event.title}>
-                <Stats
-                    items={[
-                        {
-                            value: formatCount(momentCount),
-                            label: t("event.moments", { count: momentCount }),
-                        },
-                        time,
-                        {
-                            value: formatCount(peopleCount),
-                            label: t("event.people"),
-                            onPress: () => {
-                                people.reload();
-                                setShowPeople(true);
+            <View
+                onLayout={(e) => {
+                    coverHeight.current = e.nativeEvent.layout.height;
+                    placeShade();
+                }}
+            >
+                <Cover source={event.coverUrl} title={event.title}>
+                    <Stats
+                        items={[
+                            {
+                                value: formatCount(momentCount),
+                                label: t("event.moments", { count: momentCount }),
                             },
-                        },
-                    ]}
-                />
-            </Cover>
+                            time,
+                            {
+                                value: formatCount(peopleCount),
+                                label: t("event.people"),
+                                onPress: () => {
+                                    people.reload();
+                                    setShowPeople(true);
+                                },
+                            },
+                        ]}
+                    />
+                </Cover>
+            </View>
             <IconButton
                 icon={icons.back}
                 variant="glass"
@@ -633,7 +654,7 @@ export function EventScreen() {
             ) : null}
             {first && rows.length === 0 && !(roll && rollGallery.loading) ? (
                 <Text variant="small" tone="ash" align="center" style={styles.empty}>
-                    {photos
+                    {photos && !shooting
                         ? t("event.emptyRevealed")
                         : shooting
                           ? t("event.empty")
@@ -747,7 +768,18 @@ export function EventScreen() {
                         )
                     }
                     showsVerticalScrollIndicator={false}
+                    onScroll={(e) => {
+                        scrollY.current = e.nativeEvent.contentOffset.y;
+                        placeShade();
+                    }}
+                    scrollEventThrottle={32}
                 />
+                {underStatusBar ? (
+                    <View
+                        style={[styles.statusShade, { height: insets.top }]}
+                        pointerEvents="none"
+                    />
+                ) : null}
             </View>
             {momentCandidate && first?.kind === "photos" ? (
                 <MomentOver
@@ -900,6 +932,7 @@ function Gap() {
 
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: color.night },
+    statusShade: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.night },
     center: { flex: 1, justifyContent: "center", gap: 12 },
     back: { position: "absolute", left: 16 },
     night: { paddingHorizontal: gutter, paddingTop: space.m, paddingBottom: space.xs },

@@ -747,3 +747,11 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-16: the review login allows 20 wrong codes a day for its address. It may ask for codes
   without limit, and each new code reset its five tries, so the fixed code could be worked through
   from enough addresses. F31 in `launch-review.md`.
+- 2026-12-23: times in a 24-hour clock keep the hour's zero ("02:00"), as the phone's own clock
+  does. The Live Activity's text stops growing at the largest standard size, because the Lock
+  Screen gives an activity a fixed height, and its reveal line wraps under the moments rather
+  than being cut off. Its closed card names the reveal's weekday or date when the reveal is on a
+  later day than the end ("Photos Saturday at 10:00"), never "tomorrow", which would be wrong
+  after midnight. The event screen's line in place of the camera counts the last minute in
+  seconds, as the stat does. Times still read in the viewer's clock with no zone named, per
+  2026-11-04, although the ticket asked for the zone where it differs. F81 in `launch-review.md`.
