@@ -36,7 +36,7 @@ export default defineConfig({
         {
             name: "webkit",
             testMatch: /\/(site|home|guest|uploads)\.e2e\.ts$/,
-            grep: /site\.e2e|home\.e2e|keyboard join|live and open:|an unknown code|offline with nothing cached: a line|an email link moves|Instagram's browser|IndexedDB refuses Blobs|from its first visit|whatever its last retry|reservation reply was lost|does open the camera|Home Screen|browser refuses|event screen fetched|server read before a reservation/,
+            grep: /site\.e2e|home\.e2e|closed event link|keyboard join|live and open:|an unknown code|offline with nothing cached: a line|an email link moves|Instagram's browser|IndexedDB refuses Blobs|from its first visit|whatever its last retry|reservation reply was lost|does open the camera|Home Screen|browser refuses|event screen fetched|server read before a reservation/,
             use: { browserName: "webkit" },
         },
     ],

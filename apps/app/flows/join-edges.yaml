@@ -164,3 +164,22 @@ onFlowComplete:
           visible: "Join as Robin|Open camera"
           timeout: 10000
       - assertVisible: "You're invited to shoot Maya turns.thirty"
+      - tapOn: "Join as Robin|Open camera"
+      - extendedWaitUntil:
+          visible: "Open Settings"
+          timeout: 20000
+      - tapOn: "Open Settings"
+      - extendedWaitUntil:
+          visible: "Permissions"
+          timeout: 20000
+      - setPermissions:
+          permissions:
+            camera: allow
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "\\d+ shots? left"
+          timeout: 20000
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your roll: .*"
+          timeout: 20000

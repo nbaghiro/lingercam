@@ -1,5 +1,9 @@
 # Demo accounts
 
+Run `pnpm --filter api seed` once on local demo databases created before 2026-12-24.
+The demo guest now has a stable ID even after a rename. Reseeding replaces the demo events.
+
+
 Linger has two kinds of test account. Demo accounts exist only in development builds against the
 local API, and the seed resets them. The App Review account is set by environment and works in
 production. Real email sign-ins use the same code paths as production, with the local Mailpit

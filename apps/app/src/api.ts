@@ -431,7 +431,7 @@ export const api = {
         join: (code: string, name: string) =>
             request("POST", `/v1/e/${code}/join`, {
                 body: { name, device: deviceId() },
-                schema: GuestResponse,
+                schema: GuestResponse.extend({ event: EventSummary.optional() }),
             }),
         me: (code: string) => request("GET", `/v1/e/${code}/me`, { schema: GuestResponse }),
         gallery: (code: string, cursor?: string, guest?: string) =>
@@ -677,7 +677,16 @@ export function cached<T>(key: string): T | undefined {
 }
 
 export function setCached<T>(key: string, data: T): void {
-    setEntry(key, { data, loadedAt: Date.now(), error: null });
+    inFlight.delete(key);
+    setEntry(key, { data, loadedAt: Date.now(), error: null, loading: false });
+}
+
+export async function refreshSummary(code: string): Promise<EventSummary | undefined> {
+    const key = `summary:${code}`;
+    inFlight.delete(key);
+    await fetchKey(key);
+    const entry = entryOf(key);
+    return entry.error || entry.loading ? undefined : cached<EventSummary>(key);
 }
 
 export function invalidate(prefix: string): void {

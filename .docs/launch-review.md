@@ -296,6 +296,14 @@ These stop submission or break a promise the product makes.
       opens a closed event's link, joins and expects the event, failing on both platforms without
       the fix.
 
+- [x] **F90.** 2026-12-24, API tests. A demo guest who changed their name could lose their
+      photos when switching accounts. The guest place now uses the event's UUID as its stable
+      guest ID. The API tests cover a rename, another guest with the same name and both exit orders.
+- [x] **F91.** 2026-12-24, Chromium and WebKit. When the host ended an event during name entry
+      the join sheet still asked for camera access. Joining now returns the event state from
+      the join transaction. A permission return checks the current membership and shooting window.
+      Only the focused step can finish navigation. The device checks in F85 still apply.
+
 ### Manage: edit, end early and delete
 
 - [x] **F69.** The Manage sheet, checked on the iOS simulator and the Android emulator. Found and
@@ -862,6 +870,8 @@ been checked on Android 16, where every window draws edge to edge; Android 14 an
 unchecked.
 
 ## Change log
+
+- 2026-12-24: F90 and F91 cover demo guest ownership and camera access during joining.
 
 - 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
   F38 tracked by LCM-9; F55 to F58 added, F56 done. The event screen shows the waiting count while

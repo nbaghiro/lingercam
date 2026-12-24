@@ -7,7 +7,13 @@ import {
 } from "@linger/core/events";
 import { shootingPhase } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+    Redirect,
+    useFocusEffect,
+    useIsFocused,
+    useLocalSearchParams,
+    useRouter,
+} from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import {
     BackHandler,
@@ -26,6 +32,7 @@ import {
     cached,
     invalidate,
     joinLink,
+    refreshSummary,
     serverNow,
     setCached,
     storage,
@@ -141,7 +148,21 @@ export function JoinScreen() {
     const revealed = event !== undefined && isRevealed(event, now) && phase === "closed";
     const full = event !== undefined && event.full && !member && takesNewGuests(event, now);
 
+    const focused = useIsFocused();
+    const visit = useRef<{ code: string; step: Step; busy: boolean } | null>(null);
+    useFocusEffect(
+        useCallback(() => {
+            visit.current = { code, step, busy: false };
+            setAsking(false);
+            return () => {
+                visit.current = null;
+            };
+        }, [code, step]),
+    );
+
     const go = (camera: boolean) => {
+        if (!visit.current) return;
+        visit.current = null;
         router.replace({ pathname: "/e/[code]", params: { code } });
         if (camera) router.push({ pathname: "/e/[code]/camera", params: { code } });
     };
@@ -150,8 +171,6 @@ export function JoinScreen() {
         haptic("success");
         setCached(`me:${code}`, result);
         setShotsLeft(code, result.shotsLeft);
-        invalidate(`summary:${code}`);
-        // The event screen redirects on the gallery's "not joined" error, which outlives the join.
         forgetGallery(code);
     };
 
@@ -162,15 +181,16 @@ export function JoinScreen() {
             .then((result) => {
                 if (!result) return;
                 joined(result);
-                go(false);
+                invalidate(`summary:${code}`);
+                if (visit.current?.code === code) go(false);
             })
             .catch(() => null);
     });
     useEffect(() => {
-        if (!params.restore || restoring.current) return;
+        if (!focused || !params.restore || restoring.current) return;
         restoring.current = true;
         restoreFrom(params.restore);
-    }, [params.restore]);
+    }, [focused, params.restore]);
 
     const onStep = step !== "invite" && event !== undefined && !gone;
     useFocusEffect(
@@ -184,46 +204,67 @@ export function JoinScreen() {
         }, [onStep]),
     );
 
-    const allowedLater = useEffectEvent(() => go(phase === "open"));
-    useEffect(() => {
-        if (step === "camera" && access.granted && Platform.OS !== "web") allowedLater();
-    }, [step, access.granted]);
-
-    const openCamera = async () => {
-        if (access.granted === true && Platform.OS !== "web") {
-            go(true);
-            return;
-        }
-        if (!access.canAsk) {
-            setStep("camera");
-            return;
-        }
+    const enter = async (name?: string) => {
+        const current = visit.current;
+        if (!current || current.code !== code || current.step !== step || current.busy) return;
+        current.busy = true;
         setAsking(true);
-        const granted = await access.request().catch(() => false);
-        setAsking(false);
-        if (!granted) setStep("camera");
-        // On the camera step in the app, the effect above leaves once access shows the grant.
-        else if (step !== "camera" || Platform.OS === "web") go(true);
+        try {
+            let confirmed: EventSummary | undefined;
+            if (name !== undefined) {
+                const result = await join.run(name);
+                if (!result) return;
+                storage.set(NAME_KEY, name);
+                const { event: fresh, ...response } = result;
+                joined(response);
+                confirmed = fresh;
+                if (confirmed) setCached(`summary:${code}`, confirmed);
+                if (current !== visit.current) {
+                    invalidate(`summary:${code}`);
+                    return;
+                }
+            }
+            const canShoot = async (known?: EventSummary) => {
+                const latest = known ?? (await refreshSummary(code));
+                if (current !== visit.current) return false;
+                if (!latest || latest.viewer.role === "none") {
+                    setStep("invite");
+                    return false;
+                }
+                if (shootingPhase(latest, serverNow()) === "open") return true;
+                go(false);
+                return false;
+            };
+            if (!(await canShoot(confirmed))) return;
+            if (access.granted && Platform.OS !== "web") {
+                go(true);
+                return;
+            }
+            const granted = access.canAsk && (await access.request().catch(() => false));
+            if (current !== visit.current) return;
+            if (access.canAsk && !access.granted && !(await canShoot())) return;
+            if (granted) go(true);
+            else setStep("camera");
+        } finally {
+            current.busy = false;
+            if (visit.current === current) setAsking(false);
+        }
     };
 
-    const afterJoin = () => {
-        if (phase === "open") return openCamera();
-        go(false);
-        return Promise.resolve();
-    };
+    const allowedLater = useEffectEvent(() => {
+        enter().catch(() => null);
+    });
+    useEffect(() => {
+        if (focused && step === "camera" && access.granted && Platform.OS !== "web") allowedLater();
+    }, [focused, step, access.granted]);
 
-    const joinAs = async (as: string) => {
+    const joinAs = (as: string) => {
         const trimmed = as.trim();
-        if (!trimmed) return;
-        const result = await join.run(trimmed);
-        if (!result) return;
-        storage.set(NAME_KEY, trimmed);
-        joined(result);
-        await afterJoin();
+        return trimmed ? enter(trimmed) : Promise.resolve();
     };
 
     const primary = () => {
-        if (member) return afterJoin();
+        if (member) return enter();
         if (storedName) return joinAs(storedName);
         setStep("name");
         return Promise.resolve();
@@ -234,10 +275,6 @@ export function JoinScreen() {
         if (!trimmed) return;
         const result = await sendRestore.run(trimmed);
         if (result !== undefined) setSent(true);
-    };
-
-    const run = (task: () => Promise<unknown>) => () => {
-        task().catch(() => null);
     };
 
     let content: ReactNode;
@@ -289,7 +326,9 @@ export function JoinScreen() {
                     autoComplete="given-name"
                     textContentType="givenName"
                     returnKeyType="go"
-                    onSubmitEditing={run(() => joinAs(name))}
+                    onSubmitEditing={() => {
+                        joinAs(name).catch(() => null);
+                    }}
                     style={{ textAlign: "center", marginBottom: 6 }}
                     accessibilityLabel={t("join.namePlaceholder")}
                 />
@@ -298,7 +337,9 @@ export function JoinScreen() {
                     label={t("common.continue")}
                     loading={join.busy || asking}
                     disabled={name.trim().length === 0}
-                    onPress={run(() => joinAs(name))}
+                    onPress={() => {
+                        joinAs(name).catch(() => null);
+                    }}
                 />
             </>
         );
@@ -320,7 +361,9 @@ export function JoinScreen() {
                         icon={icons.camera}
                         variant={web ? "primary" : "dark"}
                         loading={asking}
-                        onPress={run(openCamera)}
+                        onPress={() => {
+                            enter().catch(() => null);
+                        }}
                     />
                 ) : null}
             </>
@@ -344,7 +387,9 @@ export function JoinScreen() {
                             keyboardType="email-address"
                             textContentType="emailAddress"
                             returnKeyType="send"
-                            onSubmitEditing={run(sendLink)}
+                            onSubmitEditing={() => {
+                                sendLink().catch(() => null);
+                            }}
                             style={{ textAlign: "center", marginBottom: 6 }}
                             accessibilityLabel={t("join.restoreEmail")}
                         />
@@ -355,7 +400,9 @@ export function JoinScreen() {
                             label={t("join.restoreSend")}
                             loading={sendRestore.busy}
                             disabled={email.trim().length === 0}
-                            onPress={run(sendLink)}
+                            onPress={() => {
+                                sendLink().catch(() => null);
+                            }}
                         />
                     </>
                 )}
@@ -381,7 +428,9 @@ export function JoinScreen() {
                           : null
                 }
                 restoring={restore.busy}
-                onPrimary={run(primary)}
+                onPrimary={() => {
+                    primary().catch(() => null);
+                }}
                 onSeeEvent={() => go(false)}
                 onRetry={summary.reload}
                 onNotMe={() => {
