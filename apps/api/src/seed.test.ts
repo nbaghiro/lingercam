@@ -229,4 +229,42 @@ describe("seed", () => {
             expect(seat).toHaveLength(1);
         },
     );
+
+    test(
+        "only the demo guest gets the place back after a rename or a same-name join",
+        { timeout: 120_000 },
+        async () => {
+            await seed(undefined, { crowds: false });
+            const seat = "seed-maya3x-guest-0";
+            const [before] = await db.select().from(guests).where(eq(guests.device, seat));
+            if (!before) throw new Error("MAYA3X wasn't seeded");
+            const photos = () =>
+                db
+                    .select({ id: shots.id })
+                    .from(shots)
+                    .where(eq(shots.guestId, before.id))
+                    .orderBy(shots.id);
+            const original = await photos();
+            expect(original.length).toBeGreaterThan(0);
+            const holder = "seat-holder-test-device";
+            const other = "own-join-test-device";
+            for (const order of [
+                [other, holder],
+                [holder, other],
+            ]) {
+                expect(await adoptSeedGuests(holder)).toContain("MAYA3X");
+                expect(await adoptSeedGuests(other)).not.toContain("MAYA3X");
+                await db.update(guests).set({ name: "Renamed" }).where(eq(guests.id, before.id));
+                await db
+                    .insert(guests)
+                    .values({ eventId: before.eventId, device: other, name: before.name });
+                for (const device of order) await leaveSeedGuests(device);
+                expect(await db.select().from(guests).where(eq(guests.device, other))).toEqual([]);
+                expect(await db.select().from(guests).where(eq(guests.device, seat))).toMatchObject(
+                    [{ id: before.id, name: "Renamed" }],
+                );
+                expect(await photos()).toEqual(original);
+            }
+        },
+    );
 });

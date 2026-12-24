@@ -3,7 +3,14 @@ import { shootingPhase } from "@linger/core/shots";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import {
+    Platform,
+    Pressable,
+    StyleSheet,
+    TextInput,
+    View,
+    type TextInputInstance,
+} from "react-native";
 
 import { api, useLoad, type EventSummary } from "@/api";
 import { formatWhen, revealWhen, t } from "@/copy";
@@ -151,7 +158,9 @@ export function CodeEntry({ initialCode, onSubmit }: CodeEntryProps) {
                         if (complete) onSubmit(complete);
                     }}
                     accessibilityLabel={t("code.label")}
-                    caretHidden
+                    // Android offers Paste on a long press only while the cursor is on.
+                    caretHidden={Platform.OS !== "android"}
+                    cursorColor="transparent"
                     selectionColor="transparent"
                     style={styles.hidden}
                 />

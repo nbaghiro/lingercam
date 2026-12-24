@@ -47,7 +47,7 @@ onFlowComplete:
       - tapOn: "Your name"
       - inputText: "Robin"
       - tapOn: "Continue"
-- assertNotVisible: "Allow the camera"
+- assertNotVisible: "Allow the.camera"
 - extendedWaitUntil:
     visible: "\\d+ shots? left"
     timeout: 20000
@@ -67,7 +67,7 @@ onFlowComplete:
 - copyTextFrom: "\\d+ shots? left"
 - assertTrue: ${parseInt(maestro.copiedText, 10) === output.before - 2}
 
-- tapOn: "That was your last photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
+- tapOn: "Most recent photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
 - extendedWaitUntil:
     visible: "\\d+ photos? developing"
     timeout: 20000
@@ -75,7 +75,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "\\d+ shots? left"
     timeout: 20000
-- assertVisible: "That was your last photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
+- assertVisible: "Most recent photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
 - assertVisible: "Flash.*"
 
 - openLink: linger://j/SATWED
@@ -95,6 +95,18 @@ onFlowComplete:
 - runScript:
     file: event.js
     env: { STEP: closed }
+# An event's link opened before joining shows the sheet; joining from it lands on the event.
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "The camera has.closed"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Join now|Join as .*"
+- extendedWaitUntil:
+    visible: "Your roll: .*"
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: "The camera has.closed"
 - openLink: linger://j/${output.code}
 - extendedWaitUntil:
     visible: "The camera has.closed.*"
@@ -103,4 +115,42 @@ onFlowComplete:
 - openLink: linger://j/EMMADN
 - extendedWaitUntil:
     visible: "The photos are.ready|These photos are for the people who were.there"
+    timeout: 20000
+
+# Removed while the event and its camera sit under another screen: when the app comes back and
+# they find out, the screen on top stays, and the event shows its sheet once it's shown again.
+- runScript:
+    file: event.js
+    env: { STEP: cleanup }
+- runScript:
+    file: event.js
+    env: { STEP: create }
+- openLink: linger://j/${output.code}
+- extendedWaitUntil:
+    visible: "You're invited to shoot Upload.check"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Open camera|Join as .*"
+- extendedWaitUntil:
+    visible: "\\d+ shots? left"
+    timeout: 20000
+- openLink: linger://no/such
+- extendedWaitUntil:
+    visible: "This page doesn't.exist"
+    timeout: 20000
+- runScript:
+    file: event.js
+    env: { STEP: remove, NAME: Robin }
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- tapOn: "Go to LingerCam"
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: "You're invited to shoot Upload.check"
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "You're invited to shoot Upload.check"
     timeout: 20000

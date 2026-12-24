@@ -154,18 +154,42 @@ test.describe("the join sheet", () => {
         });
     });
 
-    test("ended: someone new can join for an hour after the camera closes", async ({ page }) => {
+    test("closed event link: someone new can join for an hour after the camera closes", async ({
+        page,
+    }) => {
         const event = await makeEvent({ title: "Karaoke night" });
         await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-        await page.goto(`/j/${event.code}`);
+        await page.goto(`/e/${event.code}`);
         await expect(sheetTitle(page, "The camera has closed")).toBeVisible();
         await expect(page.getByText(/^Photos appear .+\.$/)).toBeVisible();
         await page.getByRole("button", { name: "Join now" }).click();
         await page.getByLabel("Your name").fill("Robin");
         await page.getByRole("button", { name: "Continue" }).click();
         await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        await expect(page.getByText(/Your roll:/)).toBeVisible();
         await page.goto(`/j/${event.code}`);
         await expect(page.getByRole("button", { name: "See the event" })).toBeVisible();
+    });
+
+    test("closed event link: the host ends the event during name entry", async ({ page }) => {
+        const event = await makeEvent({ revealMode: "custom", revealIn: 120 * MINUTE });
+        await page.goto(`/j/${event.code}`);
+        await page.getByRole("button", { name: "Open camera" }).click();
+        await page.getByLabel("Your name").fill("Robin");
+        await page.evaluate(() => {
+            const media = navigator.mediaDevices;
+            if (!media) return;
+            const capture = media.getUserMedia.bind(media);
+            media.getUserMedia = (options) => {
+                sessionStorage.setItem("requestedCamera", "yes");
+                return capture(options);
+            };
+        });
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByText(/Your roll:/)).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        expect(await page.evaluate(() => sessionStorage.getItem("requestedCamera"))).toBeNull();
     });
 
     test("ended and full: the sheet says so, and opens up when the host makes room", async ({

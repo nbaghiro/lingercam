@@ -12,7 +12,7 @@ import { GalleryPage, Highlights, Shot, type HighlightsFor } from "@linger/core/
 import { randomUUID } from "expo-crypto";
 import { File } from "expo-file-system";
 import * as Notifications from "expo-notifications";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
@@ -431,7 +431,7 @@ export const api = {
         join: (code: string, name: string) =>
             request("POST", `/v1/e/${code}/join`, {
                 body: { name, device: deviceId() },
-                schema: GuestResponse,
+                schema: GuestResponse.extend({ event: EventSummary.optional() }),
             }),
         me: (code: string) => request("GET", `/v1/e/${code}/me`, { schema: GuestResponse }),
         gallery: (code: string, cursor?: string, guest?: string) =>
@@ -677,7 +677,16 @@ export function cached<T>(key: string): T | undefined {
 }
 
 export function setCached<T>(key: string, data: T): void {
-    setEntry(key, { data, loadedAt: Date.now(), error: null });
+    inFlight.delete(key);
+    setEntry(key, { data, loadedAt: Date.now(), error: null, loading: false });
+}
+
+export async function refreshSummary(code: string): Promise<EventSummary | undefined> {
+    const key = `summary:${code}`;
+    inFlight.delete(key);
+    await fetchKey(key);
+    const entry = entryOf(key);
+    return entry.error || entry.loading ? undefined : cached<EventSummary>(key);
 }
 
 export function invalidate(prefix: string): void {
@@ -771,6 +780,7 @@ export function useLoad<T>(
         };
     }, [key]);
 
+    const focused = useIsFocused();
     useFocusEffect(
         useCallback(() => {
             if (key !== null) refreshIfOld(key);
@@ -778,12 +788,12 @@ export function useLoad<T>(
     );
 
     useEffect(() => {
-        if (key === null || !intervalMs) return;
+        if (key === null || !intervalMs || !focused) return;
         const id = setInterval(() => {
             if (AppState.currentState === "active") fetchKey(key).catch(() => null);
         }, intervalMs);
         return () => clearInterval(id);
-    }, [key, intervalMs]);
+    }, [key, intervalMs, focused]);
 
     return {
         data: entry.data as T | undefined,

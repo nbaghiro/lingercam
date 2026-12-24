@@ -213,11 +213,12 @@ export function EventScreen() {
           : photos && shooting
             ? POLL_MS
             : null;
+    const focused = useIsFocused();
     useEffect(() => {
-        if (pollMs === null) return;
+        if (pollMs === null || !focused) return;
         const id = setInterval(tick, pollMs);
         return () => clearInterval(id);
-    }, [pollMs]);
+    }, [pollMs, focused]);
 
     useEffect(() => {
         if (!Number.isFinite(revealsAt) || photos) return;
@@ -274,7 +275,6 @@ export function EventScreen() {
 
     // Only the screen on top moves on: one further down the stack would replace the join
     // screen each time it polls, and close the name step under the guest's fingers.
-    const focused = useIsFocused();
     useEffect(() => {
         if (focused && gallery.error?.code === "not-joined")
             router.replace({ pathname: "/j/[code]", params: { code } });

@@ -818,6 +818,8 @@ async function seedEvent(
                   .insert(guests)
                   .values(
                       spec.guests.map((name, i) => ({
+                          // One transferable demo place per event, independent of name and device.
+                          ...(i === spec.you ? { id: event.id } : {}),
                           eventId: event.id,
                           device: `seed-${spec.code.toLowerCase()}-guest-${i}`,
                           name,
@@ -919,63 +921,62 @@ export async function seed(
     return { hostId, codes: specs.map((s) => s.code) };
 }
 
-export async function adoptSeedGuests(device: string): Promise<string[]> {
-    const mine = plan(new Date()).filter((spec) => spec.you !== undefined);
-    const rows = await db
-        .select({ id: events.id, code: events.code })
-        .from(events)
-        .where(
-            inArray(
-                events.code,
-                mine.map((spec) => spec.code),
-            ),
-        );
-    const adopted: string[] = [];
-    for (const spec of mine) {
-        const event = rows.find((row) => row.code === spec.code);
-        if (!event) continue;
-        const seat = and(
-            eq(guests.eventId, event.id),
-            eq(guests.device, `seed-${spec.code.toLowerCase()}-guest-${spec.you}`),
-        );
-        const [open] = await db.select({ id: guests.id }).from(guests).where(seat);
-        if (open) {
-            await db
-                .delete(guests)
-                .where(and(eq(guests.eventId, event.id), eq(guests.device, device)));
-            await db.update(guests).set({ device }).where(eq(guests.id, open.id));
-        }
-        adopted.push(spec.code);
+async function moveSeedGuests(device: string, leaving: boolean): Promise<string[]> {
+    const places = new Map<string, string>();
+    for (const { code, you } of plan(new Date())) {
+        if (you !== undefined) places.set(code, `seed-${code.toLowerCase()}-guest-${you}`);
     }
-    return adopted;
+    return db.transaction(async (tx) => {
+        const rows = await tx
+            .select({ id: events.id, code: events.code })
+            .from(events)
+            .where(inArray(events.code, [...places.keys()]))
+            .orderBy(events.id)
+            .for("update");
+        const adopted: string[] = [];
+        for (const { id, code } of rows) {
+            const seat = places.get(code);
+            if (!seat) continue;
+            const identity = and(eq(guests.eventId, id), eq(guests.id, id));
+            if (leaving) {
+                await tx
+                    .update(guests)
+                    .set({ device: seat })
+                    .where(and(identity, eq(guests.device, device)));
+                continue;
+            }
+            const [guest] = await tx
+                .select({ device: guests.device })
+                .from(guests)
+                .where(identity)
+                .for("update");
+            if (!guest || (guest.device !== seat && guest.device !== device)) continue;
+            if (guest.device === seat) {
+                await tx
+                    .delete(guests)
+                    .where(
+                        and(
+                            eq(guests.eventId, id),
+                            eq(guests.device, device),
+                            eq(guests.isHost, false),
+                        ),
+                    );
+                await tx.update(guests).set({ device }).where(identity);
+            }
+            adopted.push(code);
+        }
+        if (leaving)
+            await tx.delete(guests).where(and(eq(guests.device, device), eq(guests.isHost, false)));
+        return adopted;
+    });
+}
+
+export function adoptSeedGuests(device: string): Promise<string[]> {
+    return moveSeedGuests(device, false);
 }
 
 export async function leaveSeedGuests(device: string): Promise<void> {
-    const mine = plan(new Date()).filter((spec) => spec.you !== undefined);
-    const rows = await db
-        .select({ id: events.id, code: events.code })
-        .from(events)
-        .where(
-            inArray(
-                events.code,
-                mine.map((spec) => spec.code),
-            ),
-        );
-    for (const spec of mine) {
-        const event = rows.find((row) => row.code === spec.code);
-        if (!event) continue;
-        const seat = `seed-${spec.code.toLowerCase()}-guest-${spec.you}`;
-        const [free] = await db
-            .select({ id: guests.id })
-            .from(guests)
-            .where(and(eq(guests.eventId, event.id), eq(guests.device, seat)));
-        if (free) continue;
-        await db
-            .update(guests)
-            .set({ device: seat })
-            .where(and(eq(guests.eventId, event.id), eq(guests.device, device)));
-    }
-    await db.delete(guests).where(and(eq(guests.device, device), eq(guests.isHost, false)));
+    await moveSeedGuests(device, true);
 }
 
 if (import.meta.main && isProduction) {

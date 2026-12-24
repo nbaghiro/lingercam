@@ -1,6 +1,7 @@
 appId: app.lingercam
 env:
   METRO_PORT: ${METRO_PORT || "8173"}
+  CAMERA: ${CAMERA || "allow"}
   NOTIFICATIONS: ${NOTIFICATIONS || "allow"}
   PHOTOS: ${PHOTOS || "allow"}
 ---
@@ -8,6 +9,7 @@ env:
     stopApp: true
     permissions:
       all: allow
+      camera: ${CAMERA}
       notifications: ${NOTIFICATIONS}
       photos: ${PHOTOS}
 - openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1

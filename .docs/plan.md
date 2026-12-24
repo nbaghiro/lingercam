@@ -252,6 +252,13 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
   dialog has no limits and a moved time is one the host never saw. `PATCH /v1/events/:id` checks
   its locks against the state the event is due to be in, not the stored one.
 
+- 2026-12-19: joining. When the camera is refused, the sheet's main button is Open Settings; on
+  Android, while the system can still ask, Try again sits under it. Once the camera is allowed in
+  Settings, the sheet goes on to the camera by itself, or to the event if it has closed. Camera
+  errors go to Sentry (`report` in `monitoring.ts`). Screens poll only while they're in focus. The
+  sheet keeps the LingerCam name in "LingerCam needs the camera" (the 2026-11-07 brand decision),
+  where the joining ticket said Linger.
+
 - 2026-12-16: on Android the events list's long-press menu is a sheet, because Android's alert holds
   three buttons at most and Back doesn't close it; iOS keeps the action sheet. A development-only
   route, `POST /v1/dev/outage` (behind `DEV_ROUTES`), drops requests for one Maestro run for up to five minutes so

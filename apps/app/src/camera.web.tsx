@@ -41,7 +41,7 @@ export function CameraScreen() {
 export type Browser = "safari" | "chrome" | "other";
 
 export interface CameraAccess {
-    granted: boolean | undefined;
+    granted: boolean;
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;

@@ -4,6 +4,7 @@ flows:
   - host.yaml
   - create-included.yaml
   - guest.yaml
+  - join-edges.yaml
   - camera.yaml
   - uploads.yaml
   - gallery.yaml
@@ -21,6 +22,7 @@ executionOrder:
     - host
     - create-included
     - guest
+    - join-edges
     - camera
     - uploads
     - gallery
