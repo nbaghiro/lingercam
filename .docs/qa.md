@@ -131,6 +131,10 @@ Hosting a live event
       "These photos are for the people who were there" with I joined on another device.
 - [ ] A bad code (`linger://j/AAAAAA`) shows "There's no event with that code."
 
+- [ ] On an iPhone, leave the camera after a shot, keep the event open and end it early on
+      another device. Check the closed card on the Lock Screen and Dynamic Island. Repeat after
+      restarting with a later reveal and verify the time, count and dismissal at the reveal.
+
 ## Reveal and gallery
 
 - [ ] `linger://e/EMMADN` on a device that hasn't seen it shows the reveal moment "It's all here."

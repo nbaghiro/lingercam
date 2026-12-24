@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-23. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-24. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; the event screen before the reveal done 2026-12-23 (F81). |
-| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F82). |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95). |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -340,7 +340,7 @@ These stop submission or break a promise the product makes.
 
 ### Before the reveal: event screen, countdown and Live Activity
 
-- [x] **F81.** The event screen before the reveal and the Live Activity, checked on the iOS
+- [x] **F92.** The event screen before the reveal and the Live Activity, checked on the iOS
       simulator and the Android emulator (the Live Activity on the iOS simulator). Found and fixed
       2026-12-22 and 2026-12-23: the line in place of the camera said "Reveals in 1m" through the
       reveal's last minute while the stat above it counted seconds; times in a 24-hour clock dropped
@@ -365,17 +365,23 @@ These stop submission or break a promise the product makes.
       module. A right-away event with no photos yet said "No photos were taken at this event."
       under the camera button; it now asks for the first photo, checked by a new browser test in
       `guest.e2e.ts`.
-- [ ] **F82.** On a physical iPhone, with a development build and then the `pnpm device:prod` build:
+- [ ] **F93.** On a physical iPhone, with a development build and then the `pnpm device:prod` build:
       the Live Activity and Dynamic Island through a shooting window (shots left, the Candle bar,
       moments, the reveal line, "Your roll is done", the closed card, gone after the reveal), at the
       default and the largest text size, and in a time zone other than the event's. On the
       simulator, the first change of text size kept the card's old height, clipping it until the
       next update; check whether a phone does the same. Found 2026-12-23.
-- [ ] **F83.** An activity whose app isn't opened again after the camera closes stays on the Lock
+- [ ] **F94.** An activity whose app isn't opened again after the camera closes stays on the Lock
       Screen, showing the closed card, past the reveal, until iOS takes it away. Without Live
       Activity pushes (plan, 2026-11-01) only the app can end it, and it does on its next launch.
-      Found 2026-12-23 at step 5 of the QA. Decide whether to set its dismissal to the reveal when
-      the camera closes, or wait for pushes.
+      When the app observes closure it now requests dismissal by the reveal. A server change
+      while the app stays suspended still requires an ActivityKit push.
+- [x] **F95.** 2026-12-24. The activity could keep its last shot count and original deadline
+      after the guest left the camera or restarted the app. The camera and event screen now apply
+      fresh summaries. Launch and foreground recovery find existing activities by code. The app
+      tests exercise the native calls for early closure, schedule edits, retries, lost access,
+      offline fallback and the reveal. Chromium uploads 41 photos and counts 40 developing tiles.
+      See F93 for device verification.
 
 ### Remaining launch review
 
@@ -1053,6 +1059,8 @@ unchecked.
 - 2026-12-21. LCM-5 queues full notices for retry and handles full events before their start.
 - 2026-12-23: the event screen before the reveal, its countdown and the Live Activity taken
   through QA on the iOS simulator and the Android emulator against the local stack, four runs and
-  a code review. F81 done; F82 and F83 added. `developing.yaml` joins the Maestro suite. A second
+  a code review. F92 done; F93 and F94 added. `developing.yaml` joins the Maestro suite. A second
   review fixed the closed card's day, the Live Activity after an early end and the right-away empty
   state.
+- 2026-12-24. LCM-14 now uses F92 to F95 to keep the joining records distinct. Added
+  automated lifecycle and developing grid checks. The time tests end events through the host API.

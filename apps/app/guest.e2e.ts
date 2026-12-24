@@ -454,13 +454,31 @@ test.describe("the camera", () => {
     test("the line in place of the camera counts the reveal's last minute in seconds", async ({
         page,
     }) => {
-        const event = await makeEvent({ endsIn: 8000, revealMode: "custom", revealIn: 50_000 });
+        const event = await makeEvent({ endsIn: 45_000, revealMode: "custom", revealIn: 58_000 });
         await joinInBrowser(page, event.code, "Ivy");
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
         await page.goto(`/e/${event.code}`);
         const line = page.getByText(/^Reveals in \d{1,2}s$/);
         await expect(line).toBeVisible({ timeout: 20_000 });
         const first = await line.textContent();
         await expect.poll(() => line.textContent(), { timeout: 5000 }).not.toBe(first);
+    });
+
+    test("the developing grid renders forty tiles and counts the remaining photos", async ({
+        page,
+    }) => {
+        const event = await makeEvent({ shots: 24 });
+        const jpeg = await readFile("brand/photos/b-cake.jpg");
+        await Promise.all([
+            shoot(event.code, device(), "Ana", 21, jpeg),
+            shoot(event.code, device(), "Ben", 20, jpeg),
+        ]);
+        await joinInBrowser(page, event.code, "Ivy");
+        await page.setViewportSize({ width: 430, height: 6500 });
+        await page.goto(`/e/${event.code}`);
+        await expect(page.getByLabel("41 photos developing")).toBeAttached();
+        await expect(page.getByText("Developing", { exact: true })).toHaveCount(40);
+        await expect(page.getByText("1 more developing", { exact: true })).toBeVisible();
     });
 
     test("a right-away event with no photos yet asks for the first one", async ({ page }) => {
@@ -487,11 +505,12 @@ test.describe("the camera", () => {
                 5,
             );
             const event = await makeEvent({
-                endsIn: 8000,
+                endsIn: 60 * MINUTE,
                 revealMode: "custom",
                 revealIn: at - Date.now(),
             });
             await joinInBrowser(page, event.code, "Ivy");
+            await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
             await page.goto(`/e/${event.code}`);
             await expect(page.getByText(/^Reveals \w+ at 03:05$/)).toBeVisible({ timeout: 20_000 });
         });

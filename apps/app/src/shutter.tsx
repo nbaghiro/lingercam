@@ -17,7 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { closeActivity, trackShot } from "@/activity";
+import { trackShot, useLiveActivity } from "@/activity";
 import {
     useCode,
     devChrome,
@@ -265,6 +265,7 @@ export function useCameraEvent(): CameraEvent {
     // Only the screen on top moves on: one further down the stack would replace the join
     // screen each time it polls, and close the name step under the guest's fingers.
     const focused = useIsFocused();
+    useLiveActivity(summary, now, focused);
     useEffect(() => {
         if (focused && me.error?.code === "not-joined")
             router.replace({ pathname: "/j/[code]", params: { code } });
@@ -348,14 +349,6 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
         const id = setTimeout(() => setFailed(0), 3000);
         return () => clearTimeout(id);
     }, [failed]);
-
-    const closedOnce = useRef(false);
-    useEffect(() => {
-        if (summary && phase === "closed" && !closedOnce.current) {
-            closedOnce.current = true;
-            closeActivity(summary).catch(() => null);
-        }
-    }, [phase, summary]);
 
     const leave = () => {
         if (router.canGoBack()) router.back();

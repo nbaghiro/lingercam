@@ -754,4 +754,8 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   later day than the end ("Photos Saturday at 10:00"), never "tomorrow", which would be wrong
   after midnight. The event screen's line in place of the camera counts the last minute in
   seconds, as the stat does. Times still read in the viewer's clock with no zone named, per
-  2026-11-04, although the ticket asked for the zone where it differs. F81 in `launch-review.md`.
+  2026-11-04, although the ticket asked for the zone where it differs. F92 in `launch-review.md`.
+- 2026-12-24. Only taking a shot starts a Live Activity. Opening an event, returning to the app
+  or receiving a fresh summary updates an existing activity, including after a restart. A closed
+  event uses its latest reveal deadline and photo count. Devices need a rebuilt iOS app for the
+  native module changes. F95 in `launch-review.md`.

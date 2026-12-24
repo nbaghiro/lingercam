@@ -14,6 +14,7 @@ import {
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useLiveActivity } from "@/activity";
 import {
     api,
     joinLink,
@@ -292,6 +293,7 @@ export function EventScreen() {
         if (focused) reloadAll();
     });
 
+    useLiveActivity(summary, now, focused);
     const remind = useEffectEvent(() => {
         if (event && developing) remindAtReveal(event).catch(() => null);
     });

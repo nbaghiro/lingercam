@@ -12,6 +12,7 @@
         "check:links": "node links.mjs --release",
         "flows": "maestro test flows",
         "typecheck": "tsc",
+        "test": "vitest run",
         "routes": "node routes.ts"
     },
     "dependencies": {
@@ -74,6 +75,7 @@
     "devDependencies": {
         "@expo/router-server": "58.0.20",
         "@types/react": "catalog:",
-        "typescript": "catalog:"
+        "typescript": "catalog:",
+        "vitest": "catalog:"
     }
 }
