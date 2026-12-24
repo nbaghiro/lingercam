@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area. |
-| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below. |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95). |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -337,6 +337,51 @@ These stop submission or break a promise the product makes.
       again: a pick before the earliest end shows "That's too soon" and saves nothing, and a valid
       pick saves. On 2026-12-21 the emulator couldn't start the app under the machine's load (ANR at
       start, Maestro's driver failing); the fix passed `manage.yaml` and the Ends steps on iOS.
+
+### Before the reveal: event screen, countdown and Live Activity
+
+- [x] **F92.** The event screen before the reveal and the Live Activity, checked on the iOS
+      simulator and the Android emulator (the Live Activity on the iOS simulator). Found and fixed
+      2026-12-22 and 2026-12-23: the line in place of the camera said "Reveals in 1m" through the
+      reveal's last minute while the stat above it counted seconds; times in a 24-hour clock dropped
+      the hour's zero ("0:23", "2:00"); the closed Live Activity said "Photos appear at" where the
+      product says "Photos at"; the Live Activity cut its reveal line off at larger text sizes, and
+      at the largest the card outgrew the Lock Screen's fixed height and lost its title (the line
+      now wraps under the moments, and the activity's text stops growing at the largest standard
+      size); and the event screen scrolled under the status bar with nothing behind it. Checked by
+      the new `developing.yaml` (PRYA5M's 40 tiles and "1,460 more developing", then a live event's
+      empty state and its closed one, reached through the screen's poll), passing twice from a fresh
+      seed on both platforms, two new browser tests in `guest.e2e.ts` (the line's last minute in
+      seconds; a 24-hour reveal time keeps its zero), and every QA step by hand on both. Code review
+      2026-12-23: the closed card named only a time when the reveal was on a later day; it now names
+      the weekday or date ("The camera has closed. Photos Saturday at 02:30."), checked on the
+      simulator for a reveal later the same day, the next day and three days out. The status bar's
+      shade now also follows the cover when it changes height. Second code review 2026-12-23: the
+      closed card still named only a time for a next-morning reveal less than 12 hours after a late
+      end ("Photos at 10:00."); it now compares the two days, checked by running `formatClosed` in
+      Node. A camera that closed early or after an edit gave the Live Activity the end and reveal
+      from the last shot, so the Lock Screen kept "3 of 5 shots left" until the old end; it now
+      takes them from the closing summary, checked by running `activity.ts` against a stand-in
+      module. A right-away event with no photos yet said "No photos were taken at this event."
+      under the camera button; it now asks for the first photo, checked by a new browser test in
+      `guest.e2e.ts`.
+- [ ] **F93.** On a physical iPhone, with a development build and then the `pnpm device:prod` build:
+      the Live Activity and Dynamic Island through a shooting window (shots left, the Candle bar,
+      moments, the reveal line, "Your roll is done", the closed card, gone after the reveal), at the
+      default and the largest text size, and in a time zone other than the event's. On the
+      simulator, the first change of text size kept the card's old height, clipping it until the
+      next update; check whether a phone does the same. Found 2026-12-23.
+- [ ] **F94.** An activity whose app isn't opened again after the camera closes stays on the Lock
+      Screen, showing the closed card, past the reveal, until iOS takes it away. Without Live
+      Activity pushes (plan, 2026-11-01) only the app can end it, and it does on its next launch.
+      When the app observes closure it now requests dismissal by the reveal. A server change
+      while the app stays suspended still requires an ActivityKit push.
+- [x] **F95.** 2026-12-24. The activity could keep its last shot count and original deadline
+      after the guest left the camera or restarted the app. The camera and event screen now apply
+      fresh summaries. Launch and foreground recovery find existing activities by code. The app
+      tests exercise the native calls for early closure, schedule edits, retries, lost access,
+      offline fallback and the reveal. Chromium uploads 41 photos and counts 40 developing tiles.
+      See F93 for device verification.
 
 ### Remaining launch review
 
@@ -1012,3 +1057,10 @@ unchecked.
   browser test for late joins makes its own event, so it no longer uses up Karaoke night's two
   free places.
 - 2026-12-21. LCM-5 queues full notices for retry and handles full events before their start.
+- 2026-12-23: the event screen before the reveal, its countdown and the Live Activity taken
+  through QA on the iOS simulator and the Android emulator against the local stack, four runs and
+  a code review. F92 done; F93 and F94 added. `developing.yaml` joins the Maestro suite. A second
+  review fixed the closed card's day, the Live Activity after an early end and the right-away empty
+  state.
+- 2026-12-24. LCM-14 now uses F92 to F95 to keep the joining records distinct. Added
+  automated lifecycle and developing grid checks. The time tests end events through the host API.

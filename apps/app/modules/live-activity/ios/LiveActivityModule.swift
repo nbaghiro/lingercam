@@ -58,6 +58,16 @@ public class LiveActivityModule: Module {
             _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
         }
 
+        AsyncFunction("codes") { () -> [String] in
+            Activity<LingerActivityAttributes>.activities.map { $0.attributes.code }
+        }
+
+        AsyncFunction("update") { (code: String, record: ActivityStateRecord) in
+            guard let current = Self.activity(code) else { return }
+            let state = contentState(record)
+            await current.update(ActivityContent(state: state, staleDate: state.endsAt))
+        }
+
         AsyncFunction("close") { (code: String, record: ActivityStateRecord) in
             guard let current = Self.activity(code) else { return }
             await Self.close(current, state: contentState(record))
@@ -67,17 +77,15 @@ public class LiveActivityModule: Module {
             await Self.activity(code)?.end(nil, dismissalPolicy: .immediate)
         }
 
-        // On launch: an activity whose camera closed reads the closed line until the system
-        // removes it, and one whose reveal has passed goes at once.
-        AsyncFunction("endPast") {
+        AsyncFunction("expire") { (code: String) in
+            guard let activity = Self.activity(code) else { return }
+            let state = activity.content.state
             let now = Date()
-            for activity in Activity<LingerActivityAttributes>.activities {
-                let state = activity.content.state
-                if state.revealsAt <= now {
-                    await activity.end(nil, dismissalPolicy: .immediate)
-                } else if state.endsAt <= now {
-                    await Self.close(activity, state: state)
-                }
+            guard state.endsAt <= now else { return }
+            if state.revealsAt <= now {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            } else {
+                await Self.close(activity, state: state)
             }
         }
     }

@@ -13,6 +13,7 @@ flows:
   - signin-limits.yaml
   - create-cover.yaml
   - create-past-end.yaml
+  - developing.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -31,4 +32,5 @@ executionOrder:
     - signin-limits
     - create-cover
     - create-past-end
+    - developing
     - manage

@@ -1,0 +1,50 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your.events"
+    timeout: 20000
+
+# The developing cap: PRYA5M has 1,500 photos developing, the grid shows 40 of them.
+- openLink: linger://e/PRYA5M
+- extendedWaitUntil:
+    visible: "Priya & Sam's.wedding"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "1,500 photos developing"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "1,460 more developing"
+    direction: DOWN
+    timeout: 90000
+
+# The empty states: a live event with no photos, then the same event once its camera closes.
+# The screen finds out on its own, through its poll.
+- runScript:
+    file: event.js
+    env: { STEP: closing }
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "Closing camera.check"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "No photos yet. Open the camera to take the first one."
+    timeout: 20000
+- assertVisible: "Open camera"
+- runScript:
+    file: event.js
+    env: { STEP: end }
+- extendedWaitUntil:
+    visible: "No photos were taken before the camera closed."
+    timeout: 45000
+- assertVisible: "Reveals in .*"
+- assertNotVisible: "No photos yet. Open the camera to take the first one."

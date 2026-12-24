@@ -427,6 +427,7 @@ const en = {
     "revealLabel.future": "Reveals {when}",
 
     "revealWhen.past": "now",
+    "revealWhen.seconds": "in {seconds}s",
     "revealWhen.minutes": "in {minutes}m",
     "revealWhen.hours": "in {hours}h",
     "revealWhen.hoursMinutes": "in {hours}h {minutes}m",
@@ -438,7 +439,8 @@ const en = {
     "activity.shotsLeft": "{left} of {total, plural, one {# shot} other {# shots}} left",
     "activity.moments": "{count, plural, one {# moment} other {# moments}} so far",
     "activity.revealsAt": "Reveals at {time}",
-    "activity.closed": "The camera has closed. Photos appear at {time}.",
+    "activity.closed": "The camera has closed. Photos at {time}.",
+    "activity.closedOn": "The camera has closed. Photos {when}.",
     "activity.rollDone": "Your roll is done",
 
     "duration.days": "{days}d {hours}h",
@@ -671,7 +673,7 @@ export function formatTime(at: Date, timeZone: string): string {
     }).formatToParts(at);
     const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
     const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
-    if (uses24HourClock()) return `${hour}:${minute}`;
+    if (uses24HourClock()) return `${String(hour).padStart(2, "0")}:${minute}`;
     const period = t(hour < 12 ? "time.am" : "time.pm");
     return `${hour % 12 === 0 ? 12 : hour % 12}:${minute} ${period}`;
 }
@@ -763,6 +765,23 @@ export function formatWhen(now: Date, at: Date, timeZone = deviceZone()): string
         }
     }
     return phrase;
+}
+
+export function formatClosed(end: Date, at: Date, timeZone: string): string {
+    const day = (date: Date) =>
+        format(zoneAt(date, timeZone), {
+            year: "numeric",
+            month: "numeric",
+            day: "numeric",
+        }).format(date);
+    const time = formatTime(at, timeZone);
+    if (day(end) === day(at)) return t("activity.closed", { time });
+    if (revealCountdown(end, at, timeZone).kind === "date") {
+        return t("activity.closedOn", { when: formatWhen(end, at, timeZone) });
+    }
+    // The closed card is read after midnight too, where "tomorrow" would point a day late.
+    const weekday = format(zoneAt(at, timeZone), { weekday: "long" }).format(at);
+    return t("activity.closedOn", { when: t("revealWhen.weekday", { weekday, time }) });
 }
 
 export function revealWhen(now: Date, at: Date): string {

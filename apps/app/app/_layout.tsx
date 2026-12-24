@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { endPastActivities } from "@/activity";
-import { loadSession } from "@/api";
+import { resumeActivities } from "@/activity";
+import { api, loadSession, useOnForeground } from "@/api";
 import { withTracking } from "@/monitoring";
 import { resyncReminders, useNotificationTaps, usePushOwner } from "@/notify";
 import { claimPending } from "@/purchase";
@@ -42,7 +42,6 @@ function RootLayout() {
             .catch(() => null)
             .finally(() => setSessionLoaded(true));
         resumeUploads();
-        endPastActivities().catch(() => null);
         resyncReminders().catch(() => null);
         return () => clearTimeout(timer);
     }, []);
@@ -51,6 +50,12 @@ function RootLayout() {
         if (ready) SplashScreen.hideAsync().catch(() => null);
     }, [ready]);
 
+    useEffect(() => {
+        if (sessionLoaded) resumeActivities(api.guest.summary).catch(() => null);
+    }, [sessionLoaded]);
+    useOnForeground(() => {
+        if (sessionLoaded) resumeActivities(api.guest.summary).catch(() => null);
+    });
     useNotificationTaps(ready);
     usePushOwner();
 
