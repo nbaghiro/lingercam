@@ -33,6 +33,10 @@ const origins = (process.env.CORS_ORIGINS ?? "http://localhost:8173,http://local
     .filter(Boolean);
 
 const Outage = z.object({ seconds: z.number().int().min(0).max(300), run: z.string().uuid() });
+const SeedShots = z.object({
+    code: z.string().length(6),
+    names: z.array(z.string().min(1).max(40)).min(1).max(10),
+});
 
 function reachable(): Promise<boolean> {
     return sql`select 1`.then(
@@ -65,6 +69,15 @@ export function createApp(): Hono {
             if (seconds === 0) outages.delete(run);
             else outages.set(run, now + seconds * 1000);
             return c.body(null, 204);
+        });
+        // Device flows can't upload a photo, so this stands in for other guests shooting.
+        app.post("/v1/dev/shots", async (c) => {
+            const { code, names } = await body(c, SeedShots);
+            const { addSeedShots } = await import("./seed.ts");
+            const added = await addSeedShots(code, names);
+            if (added === null)
+                throw new ApiError(404, "not-found", "There's no event with that code.");
+            return c.json({ added });
         });
         // Browser test files each start with fresh limits, as each would on its own server.
         app.post("/v1/dev/limits/reset", (c) => {

@@ -241,6 +241,13 @@ The offline flow gives its own development client a temporary run ID. Only reque
 with that ID lose their connection. The flow restores connectivity on exit and the outage
 expires after five minutes even if the flow is interrupted.
 
+`reveal.yaml` (2026-12-23) makes an at-end event that reveals `REVEAL_IN` seconds after it starts
+(100 by default), gives it a developed photo each from Ana Lopez and Ben through the
+development-only `POST /v1/dev/shots`, and takes the third on the device. With the event screen
+open it waits for the moment and fails if it showed more than `WITHIN` seconds (10) after the
+reveal, then checks the counts, the personal line, See every moment and that reopening shows the
+grid. It passes on iOS 26.5 and Android 16 twice in a row from a fresh seed, in about 160 seconds.
+
 On Android, `uploads.yaml` also turns on airplane mode for about a minute with a photo waiting,
 then expects it sent within 15 seconds of the network coming back, before the next retry would
 have sent it. It turns airplane mode off first thing when it ends, even after a failure. Leave

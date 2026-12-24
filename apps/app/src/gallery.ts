@@ -222,7 +222,8 @@ async function fetchPages(
     return { first, items, cursor };
 }
 
-async function renewGallery(code: string, guest?: string): Promise<void> {
+/** Loads the gallery again without losing the pages already scrolled through. */
+export async function renewGallery(code: string, guest?: string): Promise<void> {
     const key = keyOf(code, guest);
     const before = read(key);
     if (!before.first) return refreshGallery(code, guest);

@@ -1,4 +1,5 @@
-import { shootingPhase, type GalleryItem } from "@linger/core/shots";
+import { HIGHLIGHT_COUNTS, shootingPhase, type GalleryItem } from "@linger/core/shots";
+import { useNetInfo } from "@react-native-community/netinfo";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -39,6 +40,7 @@ import {
 import {
     loadMoreGallery,
     refreshGallery,
+    renewGallery,
     saveAllLine,
     saveWholeGallery,
     showRoll,
@@ -87,6 +89,7 @@ const CATCH_UP_POLL_MS = 4_000;
 const CATCH_UP_MS = 30_000;
 const REVEAL_POLL_MS = 5_000;
 const REVEAL_GRACE_MS = 3_000;
+const STILL_DEVELOPING_MS = 60_000;
 const ALL_IN_MS = 3_000;
 const MAX_DEVELOPING = 40;
 const STATUS_HEIGHT = 40;
@@ -119,7 +122,7 @@ interface Spell {
     allIn: number | null;
 }
 
-type Row =
+type Cell =
     | { kind: "developing"; key: string; index: number; name: string | undefined }
     | { kind: "photo"; item: GalleryItem };
 
@@ -129,6 +132,8 @@ export function EventScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const reduceMotion = useReduceMotion();
+    const [shownTiles] = useState(() => new Set<string>());
+    const net = useNetInfo();
     const tileWidth = useTileWidth();
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
     const gallery = useGallery(code);
@@ -142,6 +147,7 @@ export function EventScreen() {
     const saveRun = useSaveAll(code);
     const [refreshing, setRefreshing] = useState(false);
     const [headerHeight, setHeaderHeight] = useState(0);
+    const list = useRef<FlatList<Cell[]>>(null);
     const [momentSeen, setMomentSeen] = useState(
         () => storage.getBoolean(`moment:${code}`) ?? false,
     );
@@ -170,6 +176,27 @@ export function EventScreen() {
         photos && !shooting
             ? true
             : first === undefined && (event?.state === "revealed" || event?.state === "archived");
+
+    // Photos taken in the last seconds can still be developing when the event reveals, so the
+    // count from before says how many to wait for. Some may never come (one can fail to develop,
+    // and a guest may only see their own), so the wait ends.
+    const [expected, setExpected] = useState(0);
+    if (first?.kind === "developing" && first.total !== expected) setExpected(first.total);
+    const [waitedLong, setWaitedLong] = useState(false);
+    const stillDeveloping = photos && !waitedLong ? Math.max(0, expected - first.total) : 0;
+    const awaiting = stillDeveloping > 0;
+    useEffect(() => {
+        if (!awaiting) return;
+        const id = setTimeout(() => setWaitedLong(true), STILL_DEVELOPING_MS);
+        return () => clearTimeout(id);
+    }, [awaiting]);
+    useEffect(() => {
+        if (!awaiting) return;
+        const id = setInterval(() => {
+            if (AppState.currentState === "active") renewGallery(code).catch(() => null);
+        }, CATCH_UP_POLL_MS);
+        return () => clearInterval(id);
+    }, [awaiting, code]);
 
     const reloadAll = () => {
         refreshGallery(code).catch(() => null);
@@ -292,7 +319,9 @@ export function EventScreen() {
         remind();
     }, [event?.revealsAt, developing]);
 
-    const offline = gallery.error?.code === "network" || gallery.error?.code === "timeout";
+    const unreachable = gallery.error?.code === "network" || gallery.error?.code === "timeout";
+    // The request failing says nothing about which side is down; the phone's own connection does.
+    const offline = unreachable && net.isConnected === false;
     const gone =
         event !== undefined &&
         (summary.error?.code === "not-found" || gallery.error?.code === "not-found");
@@ -357,7 +386,7 @@ export function EventScreen() {
     const shown = roll ? rollGallery.items : items;
     const developingCount = first?.kind === "developing" ? first.total : 0;
     const names = first?.kind === "developing" ? first.names : [];
-    const rows: Row[] = photos
+    const cells: Cell[] = photos
         ? shown.map((item) => ({ kind: "photo", item }))
         : Array.from({ length: Math.min(developingCount, MAX_DEVELOPING) }, (_, index) => ({
               kind: "developing",
@@ -365,6 +394,10 @@ export function EventScreen() {
               index,
               name: names[index],
           }));
+    // FlatList's numColumns keys a row by the photos in it, so a row would mount again, images and
+    // all, whenever a second photo joined it. Rows keyed by position keep the first one in place.
+    const rows: Cell[][] = [];
+    for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
 
     const saving = saveRun.state === "saving";
     const saveLine = saveAllLine(saveRun);
@@ -634,7 +667,9 @@ export function EventScreen() {
             {first && rows.length === 0 && !(roll && rollGallery.loading) ? (
                 <Text variant="small" tone="ash" align="center" style={styles.empty}>
                     {photos
-                        ? t("event.emptyRevealed")
+                        ? awaiting
+                            ? t("event.developingAll", { count: stillDeveloping })
+                            : t("event.emptyRevealed")
                         : shooting
                           ? t("event.empty")
                           : phase === "before"
@@ -642,15 +677,17 @@ export function EventScreen() {
                             : t("event.emptyClosed")}
                 </Text>
             ) : null}
-            {gallery.error && offline && !gallery.loading && revealsAt > now.getTime() ? (
+            {gallery.error && unreachable && !gallery.loading && revealsAt > now.getTime() ? (
                 <View style={styles.error}>
-                    <Notice>{t("camera.offline")}</Notice>
+                    <Notice>{t(offline ? "camera.offline" : "event.unreachable")}</Notice>
                 </View>
             ) : gallery.error && gallery.error.code !== "not-joined" && !gallery.loading ? (
                 <View style={styles.error}>
                     <Notice>
-                        {offline
-                            ? t("event.readyOffline")
+                        {unreachable
+                            ? photos
+                                ? t(offline ? "event.staleOffline" : "event.staleUnreachable")
+                                : t(offline ? "event.readyOffline" : "event.readyUnreachable")
                             : first
                               ? problem(gallery.error.code)
                               : t("event.loadFailed")}
@@ -680,9 +717,19 @@ export function EventScreen() {
     const fadeNew = rightAway && shooting && !reduceMotion;
     const tileHeight = (tileWidth * 4) / 3;
     const targets: TileTarget[] = [
-        { x: grid.side, y: headerHeight, width: tileWidth },
-        { x: grid.side + tileWidth + grid.gap, y: headerHeight, width: tileWidth },
-        { x: grid.side, y: headerHeight + tileHeight + grid.gap, width: tileWidth },
+        { x: grid.side, y: headerHeight, width: tileWidth, item: items[0] },
+        {
+            x: grid.side + tileWidth + grid.gap,
+            y: headerHeight,
+            width: tileWidth,
+            item: items[1],
+        },
+        {
+            x: grid.side,
+            y: headerHeight + tileHeight + grid.gap,
+            width: tileWidth,
+            item: items[2],
+        },
     ];
 
     return (
@@ -693,10 +740,9 @@ export function EventScreen() {
                 importantForAccessibility={momentCandidate ? "no-hide-descendants" : "auto"}
             >
                 <FlatList
+                    ref={list}
                     data={rows}
-                    keyExtractor={(row) => (row.kind === "photo" ? row.item.id : row.key)}
-                    numColumns={2}
-                    columnWrapperStyle={styles.columns}
+                    keyExtractor={(_, index) => `row${index}`}
                     ItemSeparatorComponent={Gap}
                     ListHeaderComponent={header}
                     ListFooterComponent={
@@ -730,22 +776,32 @@ export function EventScreen() {
                             tintColor={color.ash}
                         />
                     }
-                    renderItem={({ item: row }) =>
-                        row.kind === "photo" ? (
-                            <PhotoTile
-                                item={row.item}
-                                host={host}
-                                fade={fadeNew}
-                                onPress={() =>
-                                    router.push(
-                                        `/e/${code}/${row.item.id}${roll ? `?guest=${roll.id}` : ""}`,
-                                    )
-                                }
-                            />
-                        ) : (
-                            <DevelopingTile index={row.index} name={row.name} />
-                        )
-                    }
+                    renderItem={({ item: row }) => (
+                        <View style={styles.columns}>
+                            {row.map((cell) =>
+                                cell.kind === "photo" ? (
+                                    <PhotoTile
+                                        key={cell.item.id}
+                                        item={cell.item}
+                                        host={host}
+                                        fade={fadeNew}
+                                        shown={shownTiles}
+                                        onPress={() =>
+                                            router.push(
+                                                `/e/${code}/${cell.item.id}${roll ? `?guest=${roll.id}` : ""}`,
+                                            )
+                                        }
+                                    />
+                                ) : (
+                                    <DevelopingTile
+                                        key={cell.key}
+                                        index={cell.index}
+                                        name={cell.name}
+                                    />
+                                ),
+                            )}
+                        </View>
+                    )}
                     showsVerticalScrollIndicator={false}
                 />
             </View>
@@ -754,7 +810,9 @@ export function EventScreen() {
                     code={code}
                     fallback={items}
                     page={first}
+                    guestId={viewer.guestId}
                     targets={targets}
+                    onShow={() => list.current?.scrollToOffset({ offset: 0, animated: false })}
                     onDone={() => {
                         storage.set(`moment:${code}`, true);
                         setMomentSeen(true);
@@ -791,18 +849,34 @@ function MomentOver({
     code,
     fallback,
     page,
+    guestId,
     targets,
+    onShow,
     onDone,
 }: {
     code: string;
     fallback: GalleryItem[];
     page: Extract<GalleryPage, { kind: "photos" }>;
+    guestId: string | null;
     targets: readonly TileTarget[];
+    onShow: () => void;
     onDone: () => void;
 }) {
     const highlights = useLoad(`highlights:moment:${code}`, () =>
         api.guest.highlights(code, "moment"),
     );
+    // The cards land on the first tiles, so a grid scrolled during the wait goes back to the top.
+    const show = useEffectEvent(onShow);
+    useEffect(() => show(), []);
+    // Cards picked while photos were still developing can be too few, or miss the guest's own.
+    const pickAgain = useEffectEvent(() => {
+        const picked = highlights.data?.items;
+        if (!picked) return;
+        const own = page.mine === 0 || picked.some((item) => item.photographer.id === guestId);
+        if (!own || picked.length < Math.min(HIGHLIGHT_COUNTS.moment, page.total))
+            highlights.reload();
+    });
+    useEffect(() => pickAgain(), [page.total, page.mine]);
     const cards = (highlights.data?.items ?? fallback.slice(0, 3)).filter(
         (item) => !isHiddenPerson(code, item.photographer.id),
     );
@@ -822,14 +896,21 @@ function PhotoTile({
     item,
     host,
     fade,
+    shown,
     onPress,
 }: {
     item: GalleryItem;
     host: boolean;
     fade: boolean;
+    shown: Set<string>;
     onPress: () => void;
 }) {
     const width = useTileWidth();
+    // The list mounts a row again when it scrolls back into view; only a new photo fades in.
+    const [fadeIn] = useState(() => fade && !shown.has(item.id));
+    useEffect(() => {
+        shown.add(item.id);
+    }, [item.id, shown]);
     const badges = host
         ? [item.hidden ? "hidden" : null, item.reports > 0 ? "reported" : null]
         : [];
@@ -841,7 +922,7 @@ function PhotoTile({
         .filter(Boolean)
         .join(", ");
     return (
-        <Animated.View {...(fade ? { entering: FadeIn.duration(400) } : {})} style={{ width }}>
+        <Animated.View {...(fadeIn ? { entering: FadeIn.duration(400) } : {})} style={{ width }}>
             <Tile
                 source={photoSource(item.thumbUrl, item.id, "thumb")}
                 placeholder={item.placeholder}
@@ -937,7 +1018,11 @@ const styles = StyleSheet.create({
     empty: { paddingHorizontal: 40, paddingVertical: 28 },
     error: { paddingHorizontal: gutter, paddingBottom: space.l, alignItems: "center" },
     a11yLine: { height: 1, marginHorizontal: grid.side },
-    columns: { justifyContent: "space-between", paddingHorizontal: grid.side },
+    columns: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        paddingHorizontal: grid.side,
+    },
     badges: { position: "absolute", top: 8, right: 8, flexDirection: "row", gap: 4 },
     badge: {
         flexDirection: "row",

@@ -65,6 +65,31 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
             });
         }
     }
+} else if (STEP === "reveal") {
+    // An at-end event that reveals while the flow watches, with photos from two other guests.
+    output.token = send("POST", "/v1/auth/demo").session;
+    var at = Date.now() + parseInt(typeof REVEAL_IN !== "undefined" ? REVEAL_IN : "100", 10) * 1000;
+    var reveal = send("POST", "/v1/events", {
+        occasion: "party",
+        title: "Reveal check",
+        startsAt: new Date(Date.now() - 60000).toISOString(),
+        endsAt: new Date(at).toISOString(),
+        timeZone: "America/Vancouver",
+        revealMode: "at-end",
+        shotsPerGuest: 5,
+        visibility: "everyone",
+        look: "warm-98@1",
+    }).event;
+    send("POST", "/v1/events/" + reveal.id + "/live");
+    send("POST", "/v1/dev/shots", { code: reveal.code, names: ["Ana Lopez", "Ben"] });
+    output.id = reveal.id;
+    output.code = reveal.code;
+    output.revealsAt = String(at);
+} else if (STEP === "onTime") {
+    var late = Date.now() - Number(output.revealsAt);
+    if (!(late <= parseInt(WITHIN, 10) * 1000)) {
+        throw new Error("The moment showed " + Math.round(late / 1000) + " s after the reveal");
+    }
 } else if (STEP === "pastEnd") {
     output.token = send("POST", "/v1/auth/demo").session;
     var then = Date.now();

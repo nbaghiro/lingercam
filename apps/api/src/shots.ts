@@ -275,7 +275,10 @@ async function keepUploaded(cutoff: Date): Promise<void> {
 }
 
 export async function startShotWorkers(): Promise<void> {
-    await boss.work<{ shotId: string }>("develop", { batchSize: 2 }, async (jobs) => {
+    // Everyone shoots in the last minute, so a backlog has to clear without the usual pause
+    // between batches, or the reveal comes before the photos.
+    const options = { batchSize: 2, burstWhenBatchFull: true };
+    await boss.work<{ shotId: string }>("develop", options, async (jobs) => {
         for (const job of jobs) await developShot(job.data.shotId);
     });
     await boss.work("release-reservations", async () => {

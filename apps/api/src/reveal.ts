@@ -7,6 +7,7 @@ import { log } from "./http.ts";
 import { emailReveal, eventTokens, revealLine, sendPush } from "./notify.ts";
 
 const DAY_MS = 86_400_000;
+const LATE_REVEAL_MS = 10 * 60_000;
 
 export async function revealedCounts(eventId: string): Promise<{ photos: number; people: number }> {
     const [row] = await db
@@ -74,6 +75,15 @@ export async function advance(eventId: string, now = new Date()): Promise<EventR
     if (!result) return null;
     if (result.revealed) {
         log("info", "event revealed", { eventId });
+        const settings = result.event.settings;
+        const due = Math.max(Date.parse(settings.endsAt), revealTime(settings).getTime());
+        const lateMs = now.getTime() - due;
+        if (lateMs > LATE_REVEAL_MS) {
+            log("error", "event revealed late", {
+                eventId,
+                minutesLate: Math.round(lateMs / 60_000),
+            });
+        }
         const archiveAt = new Date(now.getTime() + ARCHIVE_AFTER_DAYS * DAY_MS);
         await boss.sendAfter("reveal", { eventId }, null, archiveAt);
         await notifyReveal(result.event);
@@ -91,8 +101,6 @@ export async function scheduleReveal(event: EventRow): Promise<void> {
         if (at > now) await boss.sendAfter("reveal", { eventId: event.id }, null, new Date(at));
     }
 }
-
-const LATE_REVEAL_MS = 10 * 60_000;
 
 export async function revealOverdue(now = new Date()): Promise<number> {
     const archiveBefore = new Date(now.getTime() - ARCHIVE_AFTER_DAYS * DAY_MS);
