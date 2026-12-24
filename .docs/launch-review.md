@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-22. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-24. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -302,7 +302,8 @@ These stop submission or break a promise the product makes.
 - [x] **F91.** 2026-12-24, Chromium and WebKit. When the host ended an event during name entry
       the join sheet still asked for camera access. Joining now returns the event state from
       the join transaction. A permission return checks the current membership and shooting window.
-      Only the focused step can finish navigation. The device checks in F85 still apply.
+      Only the focused step can finish navigation. The Android flow denies access at one event,
+      opens a second invitation and grants access in Settings. The device checks in F85 still apply.
 
 ### Manage: edit, end early and delete
 

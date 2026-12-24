@@ -166,6 +166,23 @@ onFlowComplete:
       - assertVisible: "You're invited to shoot Maya turns.thirty"
       - tapOn: "Join as Robin|Open camera"
       - extendedWaitUntil:
+          visible: "Don.t [Aa]llow|Open Settings"
+          timeout: 20000
+      - runFlow:
+          when:
+            visible: "Don.t [Aa]llow"
+          commands:
+            - tapOn: "Don.t [Aa]llow"
+      - extendedWaitUntil:
+          visible: "Open Settings"
+          timeout: 20000
+      - openLink: linger://j/BRNCH5
+      - extendedWaitUntil:
+          visible: "You're invited to shoot Sunday.brunch"
+          timeout: 20000
+      - waitForAnimationToEnd
+      - tapOn: "Join as Robin"
+      - extendedWaitUntil:
           visible: "Open Settings"
           timeout: 20000
       - tapOn: "Open Settings"
@@ -177,9 +194,10 @@ onFlowComplete:
             camera: allow
       - pressKey: Back
       - extendedWaitUntil:
-          visible: "\\d+ shots? left"
+          visible: "12 shots left"
           timeout: 20000
       - pressKey: Back
       - extendedWaitUntil:
           visible: "Your roll: .*"
           timeout: 20000
+      - assertVisible: "Sunday.brunch"
