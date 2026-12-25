@@ -174,6 +174,8 @@ export default tseslint.config(
                 EMAIL: "readonly",
                 SECONDS: "readonly",
                 NAME: "readonly",
+                REVEAL_IN: "readonly",
+                WITHIN: "readonly",
             },
         },
     },

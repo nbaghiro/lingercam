@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-24. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-25. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95). |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95); the reveal moment and right-away events checked 2026-12-25 (F99). |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -185,6 +185,9 @@ These stop submission or break a promise the product makes.
       backend` group and `EXPO_PUBLIC_SENTRY_DSN` on the join site and in EAS, and add an alert
       rule. For readable native stacks the `@sentry/react-native` plugin still needs adding to
       `app.config.ts`, and the next native build picks the SDK up.
+      2026-12-23: a reveal that lands more than 10 minutes late, after the API was down, logs
+      "event revealed late" as it reveals, since the sweep's own error only covers events still
+      unrevealed when it runs (API test; F99).
 
 ## Fix before launch
 
@@ -220,6 +223,8 @@ These stop submission or break a promise the product makes.
       (F88, F89). `join-edges.yaml` now signs out from the missing page, so its wait for Welcome shows the
       sign-out ran; before, a dropped sign-out link passed that wait and failed later as a false
       offline result.
+      2026-12-23: the new `reveal.yaml` starts with `open.yaml`, matches titles with a dot and
+      passes twice in a row on both (F99).
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -652,6 +657,7 @@ Grouped by area. Each one has a failure that a real event can hit.
       "Open in LingerCam?" prompt: they use `openLink` and plain-space titles, and Android joins a
       title's last two words with a no-break space. The sign-in flows handle both (`.docs/qa.md`).
       Found 2026-12-15. Move the rest to `open.yaml` and dotted titles.
+      2026-12-23: `reveal.yaml` is written that way and runs on both (F99).
 - [x] **F30.** The Terms and Privacy links on Welcome are 17 points tall, under the 44 that Apple
       asks for (Terms 37 by 17, Privacy Policy 80 by 17 on the simulator). Found 2026-12-15. Give
       each link a larger hit area. Fixed 2026-12-17 with separate 48-point targets.
@@ -814,6 +820,57 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       2026-12-21. The combined test keeps the device, checks the route and camera state,
       retries without swallowing failures and waits for a live track.
 
+### The reveal moment and right-away events
+
+- [x] **F99.** 2026-12-23, iOS simulator, Android emulator, Maestro, Playwright and API tests. The
+      reveal moment and right-away events taken through QA on both. Found and fixed: the moment's
+      cards settled onto the first three tiles still showing their own photos, then cut to the
+      grid's photos when the moment closed (each card now turns into its tile's photo as it
+      lands); with Reduce Motion on, or Android's Remove animations, the moment cut to the grid
+      instead of cross-fading, because Reanimated skipped the timings on its own reading of the
+      setting, and on Android its stale reading after the setting was turned off left the
+      moment's heading hidden (the moment now picks the fan or the cross-fade itself); in a
+      right-away event a new photo made its row neighbour fade in again, and after that fix still
+      flash blank, because FlatList's columns keyed a row by its photos and remounted it whenever a
+      second photo joined (rows are now built in pairs and keyed by position); a reveal that
+      landed more than 10 minutes late after the API had been down logged nothing (B11, API
+      test); and with the API down but the phone online, the event screen said the photos would
+      load "when you're back online" (it now says LingerCam can't be reached). Built:
+      `reveal.yaml`, an at-end event that reveals with the screen open: the moment within 10
+      seconds of the reveal, its counts and personal line, See every moment, and no moment on
+      reopening. It passed twice in a row on both, and failed without the code that remembers the
+      moment was seen. A development-only `POST /v1/dev/shots` gives an event developed photos
+      from named guests, for device flows that can't upload. The ticket's note that CI fails on
+      three time zone cases was out of date (F27 was done 2026-12-16): CI on main passes, and a
+      next-morning reveal across the 28 March 2027 clock change lands at 10:00 in Warsaw.
+      2026-12-23, the ticket's code review: a fanned card no longer shows its tile's photo while
+      its own is still loading (the tile's photo appears only as the card lands); an unknown
+      network state no longer counts as offline; the record of tiles already faded in lasts as long
+      as the event screen instead of the app; and the late-reveal API test listens before it
+      backdates the events, so the worker's minute sweep can't reveal them unheard. After the
+      fixes the moment, its settle, the downtime copy and the right-away grid passed again on
+      both, and `reveal.yaml` passed twice in a row on both. The last `pnpm check` and browser
+      suite of that run stopped at a Postgres timeout, so they were run again on 2026-12-24.
+      2026-12-24, a second code review, API tests, Chromium and the Android emulator. Found and
+      fixed: photos taken in an event's last seconds were missing from the moment and never came
+      (six guests sent 24 just before the end, and the screen stayed on 6), because developing
+      paused two seconds between pairs and the revealed screen stopped asking; it now clears a
+      backlog without pausing, and the screen keeps asking for up to a minute while photos are
+      short of the count from before the reveal. A grid scrolled during the wait left the moment's
+      cards landing away from their tiles; it now goes back to the top. With photos already on
+      screen, a failed refresh said "The photos are ready" and would load later; it now says new
+      photos will show.
+      2026-12-25. The API counts uploads still developing within the viewer's gallery, including
+      on first opening after reveal. The browser listens for offline and online changes even
+      when its network type stays the same.
+- [ ] **F100.** The moment on a physical iPhone and an Android phone, opened from the reveal
+      notification, which the simulators can't show: the success haptic on See every moment, the
+      fan and the settle at full frame rate, and the cross-fade with Reduce Motion on.
+
+- [ ] **F101.** Run `reveal.yaml` and a reveal with last-second photos on the iOS simulator again.
+      The 2026-12-24 fixes in F99 ran in Chromium and on the Android emulator only, because that
+      Mac no longer had Xcode.
+
 ## Decisions for Naib
 
 - [ ] **D1.** Built as proposed, waiting for Naib to confirm. **The review account:** confirm a fixed review login is acceptable, and which events it shows.
@@ -917,6 +974,15 @@ unchecked.
 
 ## Change log
 
+- 2026-12-25: the reveal moment merged with main. Its items, first written as F81 to F83, are now
+  F99 to F101, as main had used those ids and LCM-17 has F96 to F98. The wait for photos still
+  developing at the reveal now asks only while the event screen is in focus, like its other polls.
+- 2026-12-24: second code review of the reveal moment. Last-second photos now join the moment, the
+  cards land on their tiles after a scroll, and a failed refresh no longer says photos on screen
+  are still to load (F99). F101 added for iOS.
+- 2026-12-23: the reveal moment and right-away events taken through QA on the iOS simulator and
+  the Android emulator, three runs, fixed and reviewed. F99 done, F100 added; B11, F29 and F35
+  moved on. New `reveal.yaml` and a development-only `POST /v1/dev/shots`.
 - 2026-12-24: F90 and F91 cover demo guest ownership and camera access during joining.
 
 - 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
@@ -1064,3 +1130,5 @@ unchecked.
   state.
 - 2026-12-24. LCM-14 now uses F92 to F95 to keep the joining records distinct. Added
   automated lifecycle and developing grid checks. The time tests end events through the host API.
+
+- 2026-12-25. F99 covers opening after reveal during development and live browser connectivity.

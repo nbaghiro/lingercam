@@ -921,6 +921,42 @@ export async function seed(
     return { hostId, codes: specs.map((s) => s.code) };
 }
 
+/** Each name joins the event as a guest with one developed sample photo, for device flows. */
+export async function addSeedShots(code: string, names: string[]): Promise<number | null> {
+    const [event] = await db.select({ id: events.id }).from(events).where(eq(events.code, code));
+    if (!event) return null;
+    const files = (await readdir(PHOTOS)).filter((f) => f.endsWith(".jpg")).sort();
+    const now = Date.now();
+    for (const [i, name] of names.entries()) {
+        const [guest] = await db
+            .insert(guests)
+            .values({
+                eventId: event.id,
+                device: `seed-${code.toLowerCase()}-${crypto.randomUUID()}`,
+                name,
+                shotsTaken: 1,
+            })
+            .returning();
+        if (!guest) continue;
+        const [shot] = await db
+            .insert(shots)
+            .values({
+                eventId: event.id,
+                guestId: guest.id,
+                state: "uploaded",
+                takenAt: new Date(now - (names.length - i) * 1000),
+            })
+            .returning();
+        if (!shot) continue;
+        await put(
+            keys.shot(event.id, shot.id, "original"),
+            await photo(files[i % files.length] ?? "p-hero.jpg"),
+        );
+        await developShot(shot.id);
+    }
+    return names.length;
+}
+
 async function moveSeedGuests(device: string, leaving: boolean): Promise<string[]> {
     const places = new Map<string, string>();
     for (const { code, you } of plan(new Date())) {

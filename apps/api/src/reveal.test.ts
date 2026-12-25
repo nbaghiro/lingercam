@@ -1,7 +1,7 @@
 import type { ExpoPushMessage } from "expo-server-sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { boss, db, events, guests, pushTokens, startQueue, stopQueue } from "./db.ts";
+import { boss, db, events, guests, pushTokens, shots, startQueue, stopQueue } from "./db.ts";
 import {
     checkReceipts,
     fullLine,
@@ -173,6 +173,22 @@ describe("the full lifecycle", () => {
     });
 });
 
+describe("photos from the last seconds", () => {
+    test("a burst develops without a pause between batches", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true, settings: { shotsPerGuest: 20 } });
+        const guest = await join(event.code, "Ana");
+        await boss.offWork("develop");
+        for (let i = 0; i < 20; i++) await shoot(event.code, guest.device);
+        await startShotWorkers();
+        // Two a poll, two seconds apart, would take twenty seconds.
+        await waitFor(async () => {
+            const rows = await db.select().from(shots).where(eq(shots.eventId, event.id));
+            return rows.length === 20 && rows.every((shot) => shot.state === "developed");
+        }, 12_000);
+    });
+});
+
 describe("advancing events", () => {
     test("right away reveals straight from live at the end", async () => {
         const { token } = await newHost();
@@ -222,6 +238,42 @@ describe("advancing events", () => {
             .where(eq(events.id, event.id));
         await boss.send("reveal-sweep", {});
         await waitFor(async () => (await stateOf(event.id))?.state === "revealed");
+    });
+
+    test("a reveal more than ten minutes late is reported, a few minutes late isn't", async () => {
+        const { token } = await newHost();
+        const late = await newEvent(token, { live: true });
+        const slightly = await newEvent(token, { live: true });
+        const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+        // The worker's minute sweep can reveal them as soon as they're overdue, so listen first.
+        const errors: string[] = [];
+        const write = process.stderr.write.bind(process.stderr);
+        process.stderr.write = (chunk: string | Uint8Array) => {
+            errors.push(String(chunk));
+            return true;
+        };
+        try {
+            for (const [id, minutes] of [
+                [late.id, 15],
+                [slightly.id, 3],
+            ] as const) {
+                const row = await stateOf(id);
+                if (!row) throw new Error("missing");
+                await db
+                    .update(events)
+                    .set({ settings: { ...row.settings, startsAt: ago(60), endsAt: ago(minutes) } })
+                    .where(eq(events.id, id));
+            }
+            await revealOverdue();
+        } finally {
+            process.stderr.write = write;
+        }
+        expect((await stateOf(late.id))?.state).toBe("revealed");
+        expect((await stateOf(slightly.id))?.state).toBe("revealed");
+        const missed = errors
+            .map((line) => JSON.parse(line) as { message: string; eventId?: string })
+            .filter((line) => line.message === "event revealed late");
+        expect(missed.map((line) => line.eventId)).toEqual([late.id]);
     });
 
     test("revealed events are archived after 90 days and keep their photos visible", async () => {

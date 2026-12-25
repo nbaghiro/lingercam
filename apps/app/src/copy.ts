@@ -338,6 +338,13 @@ const en = {
     "event.nightOver": "That's the night. {counts}.",
     "event.developingAll": "{count, plural, one {# photo developing} other {# photos developing}}",
     "event.readyOffline": "The photos are ready. They'll load when you're back online.",
+    "event.readyUnreachable":
+        "The photos are ready, but LingerCam can't be reached right now. They'll load once it's back.",
+    "event.staleOffline": "You're offline. New photos will show when you're back online.",
+    "event.staleUnreachable":
+        "LingerCam can't be reached right now. New photos will show once it's back.",
+    "event.unreachable":
+        "LingerCam can't be reached right now. Your photos will send once it's back.",
     "event.hiddenBadge": "Hidden",
     "event.reportedBadge": "Reported",
 

@@ -1,0 +1,58 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your.events"
+    timeout: 20000
+
+# An at-end event that reveals while the screen is open. Ana and Ben have a photo each; the
+# device takes the third.
+- runScript:
+    file: event.js
+    env: { STEP: reveal }
+- openLink: linger://e/${output.code}/camera
+- extendedWaitUntil:
+    visible: "Take photo"
+    timeout: 30000
+- tapOn: "Take photo"
+- runScript:
+    file: event.js
+    env: { STEP: arrived, COUNT: "3" }
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "Reveal check"
+    timeout: 20000
+- assertNotVisible: "It.s all.here\\."
+
+# The moment lands within seconds of the reveal, with the counts and the device's own share.
+- extendedWaitUntil:
+    visible: "It.s all.here\\."
+    timeout: 150000
+- runScript:
+    file: event.js
+    env: { STEP: onTime, WITHIN: "10" }
+- assertVisible: "3 moments, 3 photographers\\."
+- assertVisible: "1 of these is yours\\."
+- tapOn: "See every moment"
+- extendedWaitUntil:
+    notVisible: "It.s all.here\\."
+    timeout: 10000
+- assertVisible: "Photo by Ana Lopez"
+- assertVisible: "Watch the recap"
+
+# Once per device: opening the event again goes straight to the photos.
+- runFlow: open.yaml
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "Watch the recap"
+    timeout: 20000
+- assertNotVisible: "It.s all.here\\."

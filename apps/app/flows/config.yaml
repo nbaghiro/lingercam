@@ -14,6 +14,7 @@ flows:
   - create-cover.yaml
   - create-past-end.yaml
   - developing.yaml
+  - reveal.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -33,4 +34,5 @@ executionOrder:
     - create-cover
     - create-past-end
     - developing
+    - reveal
     - manage

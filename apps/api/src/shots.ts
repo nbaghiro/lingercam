@@ -275,7 +275,10 @@ async function keepUploaded(cutoff: Date): Promise<void> {
 }
 
 export async function startShotWorkers(): Promise<void> {
-    await boss.work<{ shotId: string }>("develop", { batchSize: 2 }, async (jobs) => {
+    // Everyone shoots in the last minute, so a backlog has to clear without the usual pause
+    // between batches, or the reveal comes before the photos.
+    const options = { batchSize: 2, burstWhenBatchFull: true };
+    await boss.work<{ shotId: string }>("develop", options, async (jobs) => {
         for (const job of jobs) await developShot(job.data.shotId);
     });
     await boss.work("release-reservations", async () => {
@@ -407,8 +410,17 @@ function rowColumns(viewer: Seen) {
     };
 }
 
-function visibleFilters(event: EventRow, viewer: Seen, access: "own" | "all", own: string): SQL[] {
-    const filters: SQL[] = [eq(shots.eventId, event.id), eq(shots.state, "developed")];
+function visibleFilters(
+    event: EventRow,
+    viewer: Seen,
+    access: "own" | "all",
+    own: string,
+    includePending = false,
+): SQL[] {
+    const filters: SQL[] = [
+        eq(shots.eventId, event.id),
+        includePending ? inArray(shots.state, [...TAKEN_STATES]) : eq(shots.state, "developed"),
+    ];
     if (viewer.kind !== "host") filters.push(eq(shots.hidden, false));
     if (access === "own") filters.push(eq(shots.guestId, own));
     return filters;
@@ -449,13 +461,14 @@ async function gallery(
         };
     }
 
-    const filters = visibleFilters(event, viewer, access, own.id);
+    const filters = visibleFilters(event, viewer, access, own.id, true);
     if (options.guest) filters.push(eq(shots.guestId, options.guest));
     const [counts] = await db
         .select({
-            total: count(),
-            photographers: countDistinct(shots.guestId),
-            mine: sql<number>`count(*) filter (where ${shots.guestId} = ${own.id})::int`,
+            total: sql<number>`count(*) filter (where ${shots.state} = 'developed')::int`,
+            pending: sql<number>`count(*) filter (where ${shots.state} = 'uploaded')::int`,
+            photographers: sql<number>`count(distinct ${shots.guestId}) filter (where ${shots.state} = 'developed')::int`,
+            mine: sql<number>`count(*) filter (where ${shots.state} = 'developed' and ${shots.guestId} = ${own.id})::int`,
         })
         .from(shots)
         .where(and(...filters));
@@ -463,7 +476,7 @@ async function gallery(
     const after = options.cursor ? decodeCursor(options.cursor) : null;
     if (options.cursor && !after)
         throw new ApiError(400, "bad-cursor", "That page link is no longer valid.");
-    const pageFilters = [...filters];
+    const pageFilters = [...filters, eq(shots.state, "developed")];
     if (after) {
         const later = or(
             gt(shots.takenAt, after.takenAt),
@@ -483,6 +496,7 @@ async function gallery(
     const last = page.at(-1);
     return {
         kind: "photos",
+        pending: counts?.pending ?? 0,
         total: counts?.total ?? 0,
         mine: counts?.mine ?? 0,
         photographers: counts?.photographers ?? 0,

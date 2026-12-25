@@ -44,6 +44,23 @@ describe("server", () => {
         expect((await miss()).status).toBe(404);
     });
 
+    test("a development route gives an event developed photos from named guests", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const added = await call("POST", "/v1/dev/shots", {
+            json: { code: event.code, names: ["Ana Lopez", "Ben"] },
+        });
+        expect(added.status).toBe(200);
+        expect(added.body).toEqual({ added: 2 });
+        const gallery = await call("GET", `/v1/e/${event.code}/gallery`, { token });
+        expect(gallery.body).toMatchObject({ kind: "developing", total: 2, photographers: 2 });
+        expect(gallery.body.names).toEqual(["Ana", "Ben"]);
+        const unknown = await call("POST", "/v1/dev/shots", {
+            json: { code: "ZZZZZZ", names: ["Ana"] },
+        });
+        expect(unknown.status).toBe(404);
+    });
+
     test("unknown routes answer in the error shape", async () => {
         const res = await call("GET", "/v1/nothing-here");
         expect(res.status).toBe(404);

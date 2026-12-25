@@ -236,6 +236,17 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 
 ## Results
 
+- 2026-12-24: photos still developing at the reveal. The develop job no longer pauses between full
+  batches, and the event screen asks again every 4 seconds, for up to a minute, while it has fewer
+  photos than were developing before the reveal. The moment's counts and cards fill in as they
+  arrive. F99 in `launch-review.md`.
+- 2026-12-23: the reveal moment's cards turn into the grid's first three photos as they land, so
+  the grid takes over without a cut. A reveal that lands more than 10 minutes late now logs an
+  error as it reveals ("event revealed late"), as well as the sweep's error while it's overdue.
+  When the event screen can't reach the API but the phone is online, it says LingerCam can't be
+  reached instead of asking the guest to get back online. A development-only route, `POST
+  /v1/dev/shots` (behind `DEV_ROUTES`), gives an event developed photos from named guests, so
+  `reveal.yaml` can stand in for other guests. F99 in `launch-review.md`.
 - 2026-12-21. The Manage sheet's time pickers work on the event's clock, as setup's do; the
   native pickers take the event zone directly, so a device clock change cannot shift the pick. On Android, Ends and "Pick a time" ask for a date
   and then a time in the system's dialogs, because Android has no inline picker for both. Rows a
@@ -759,3 +770,5 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   or receiving a fresh summary updates an existing activity, including after a restart. A closed
   event uses its latest reveal deadline and photo count. Devices need a rebuilt iOS app for the
   native module changes. F95 in `launch-review.md`.
+- 2026-12-25. A revealed gallery includes an optional pending count scoped to the viewer and
+  roll. Check for those photos every four seconds for up to a minute, even on a fresh visit.
