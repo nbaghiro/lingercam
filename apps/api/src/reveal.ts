@@ -27,10 +27,14 @@ async function lineFor(event: EventRow): Promise<string> {
 export async function notifyReveal(event: EventRow): Promise<number> {
     const line = await lineFor(event);
     const tokens = await eventTokens(event, { guests: true });
+    const hosts =
+        event.settings.visibility === "host-only"
+            ? new Set(await eventTokens(event, { guests: false }))
+            : null;
     const sent = await sendPush(
         tokens.map((to) => ({
             to,
-            body: line,
+            body: hosts && !hosts.has(to) ? revealLine(event.settings.title, 0, 0) : line,
             sound: "default",
             data: { type: "revealed", url: `/e/${event.code}`, code: event.code },
         })),

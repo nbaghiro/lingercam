@@ -78,7 +78,14 @@ const envelope = z
             z.looseObject({ photographer: z.looseObject({ name: z.string() }) }).partial(),
         ),
         tiers: z.array(z.looseObject({ guests: z.number() })),
-        people: z.array(z.unknown()),
+        people: z.array(
+            z.looseObject({
+                name: z.string(),
+                shots: z.number(),
+                face: z.looseObject({ id: z.string(), thumbUrl: z.string() }).nullish(),
+            }),
+        ),
+        ownOnly: z.boolean(),
         shot: z.looseObject({}),
         unlimitedShots: z.looseObject({}),
     })

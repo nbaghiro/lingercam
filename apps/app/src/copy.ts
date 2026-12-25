@@ -330,7 +330,11 @@ const en = {
     "event.emptyRevealed": "No photos were taken at this event.",
     "event.emptyClosed": "No photos were taken before the camera closed.",
     "event.emptyBefore": "Photos land here once the camera opens.",
+    "event.emptyOwn": "No photos of yours to show. Only the host sees everyone's photos.",
+    "event.emptyRoll": "There are no photos from {name} to show.",
     "event.loadFailed": "This event couldn't be loaded.",
+    "event.photosFailed": "Some photos couldn't be loaded.",
+    "event.moreFailed": "The next photos couldn't be loaded.",
     "event.photoBy": "Photo by {name}",
     "event.more": "{count, number} more developing",
     "event.gone": "This event isn't available any more.",
@@ -407,7 +411,11 @@ const en = {
     "people.removeHint": "To remove someone from the event, press and hold their name.",
     "people.joined": "Joined {time}",
     "people.shots": "{count, plural, one {# shot} other {# shots}}",
+    "people.bodyOwn": "Only the host sees everyone's photos.",
+    "people.loadFailed": "The people here couldn't be loaded.",
     "people.bodyBefore": "Shot counts so far. Everyone's photos appear at the reveal.",
+    "people.bodyBeforeOwn":
+        "Shot counts so far. At the reveal, only the host sees everyone's photos.",
     "people.host": "Host",
 
     "uploads.pending":

@@ -8,6 +8,9 @@ flows:
   - camera.yaml
   - uploads.yaml
   - gallery.yaml
+  - gallery-error.yaml
+  - like-offline.yaml
+  - people.yaml
   - events-offline.yaml
   - notify.yaml
   - signin-limits.yaml
@@ -29,6 +32,9 @@ executionOrder:
     - camera
     - uploads
     - gallery
+    - gallery-error
+    - like-offline
+    - people
     - events-offline
     - notify
     - signin-limits

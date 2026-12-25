@@ -318,17 +318,18 @@ export async function restoreLink(
 
 export async function emailReveal(
     guest: { id: string; email: string },
-    event: Notified,
+    event: typeof events.$inferSelect,
     line: string,
     on: Pick<typeof db, "update">,
 ): Promise<boolean> {
     const link = await restoreLink(guest.id, event.code, on);
     const title = event.settings.title;
+    const message = event.settings.visibility === "host-only" ? revealLine(title, 0, 0) : line;
     return sendMail({
         to: guest.email,
         subject: `${title}: the photos are ready`,
         text:
-            `${line}\n\nOpen the event to see them:\n${link}\n\n` +
+            `${message}\n\nOpen the event to see them:\n${link}\n\n` +
             "The link opens the event as you, in any browser. It works once, for " +
             `${RESTORE_DAYS} days. You asked for this email when you joined ${title}, and it's ` +
             "the only one we send about it.\n",

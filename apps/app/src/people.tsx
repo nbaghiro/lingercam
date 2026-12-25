@@ -1,13 +1,22 @@
-import type { GalleryItem } from "@linger/core/shots";
-import { Image } from "expo-image";
-import { FlatList, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import {
+    ActivityIndicator,
+    FlatList,
+    Modal,
+    Platform,
+    Pressable,
+    StyleSheet,
+    View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useCode, api, asApiError, useLoad, type Person } from "@/api";
+import { useCode, api, asApiError, useLoad, type Loaded, type People, type Person } from "@/api";
 import { deviceZone, formatCount, formatTime, problem, t } from "@/copy";
-import { forgetGallery } from "@/gallery";
+import { forgetGallery, isHiddenPerson } from "@/gallery";
 import {
+    Button,
     IconButton,
+    Notice,
+    PhotoImage,
     Text,
     color,
     confirm,
@@ -20,15 +29,15 @@ import {
     showToast,
     space,
     ToastHost,
+    useCloseOnLeave,
 } from "@/ui";
 
 const ROW_HEIGHT = 75;
 
-export function People({
+export function PeopleSheet({
     visible,
     onClose,
-    people,
-    items,
+    load,
     revealed,
     removeFrom,
     onRemoved,
@@ -36,8 +45,7 @@ export function People({
 }: {
     visible: boolean;
     onClose: () => void;
-    people: Person[];
-    items: GalleryItem[];
+    load: Loaded<People>;
     revealed: boolean;
     removeFrom?: string | undefined;
     onRemoved?: () => void;
@@ -47,6 +55,12 @@ export function People({
     const code = useCode();
     const summary = useLoad(code ? `summary:${code}` : null, () => api.guest.summary(code));
     const limit = summary.data?.guestLimit ?? null;
+    const people = load.data?.people;
+    const viewer = summary.data?.viewer;
+    const hostOnly = summary.data?.visibility === "host-only" && viewer?.role !== "host";
+    // A list loaded before the reveal still has everyone's counts.
+    const ownOnly = load.data?.ownOnly || (revealed && hostOnly);
+    useCloseOnLeave(visible, onClose);
 
     const remove = removeFrom
         ? (person: Person) => {
@@ -69,12 +83,24 @@ export function People({
           }
         : undefined;
 
-    const faces = new Map<string, GalleryItem>();
-    for (const item of items) {
-        if (!faces.has(item.photographer.id)) faces.set(item.photographer.id, item);
-    }
-
-    const header = (
+    const header = !people ? (
+        <View style={styles.waiting}>
+            {load.error ? (
+                <>
+                    <Notice>{t("people.loadFailed")}</Notice>
+                    <Button
+                        label={t("common.retry")}
+                        variant="dark"
+                        size="compact"
+                        loading={load.loading}
+                        onPress={load.reload}
+                    />
+                </>
+            ) : (
+                <ActivityIndicator color={color.ash} />
+            )}
+        </View>
+    ) : (
         <View style={styles.header}>
             <Text variant="title" accessibilityRole="header">
                 {t("people.title", { count: people.length })}
@@ -85,7 +111,11 @@ export function People({
                 </Text>
             ) : null}
             <Text variant="small" tone="ash" style={styles.line}>
-                {revealed ? t("people.body") : t("people.bodyBefore")}
+                {ownOnly
+                    ? t("people.bodyOwn")
+                    : revealed
+                      ? t("people.body")
+                      : t(hostOnly ? "people.bodyBeforeOwn" : "people.bodyBefore")}
             </Text>
             {removeFrom ? (
                 <Text variant="small" tone="ash" style={styles.line}>
@@ -116,7 +146,7 @@ export function People({
                     />
                 </View>
                 <FlatList
-                    data={people}
+                    data={people ?? []}
                     keyExtractor={(person) => person.id}
                     ListHeaderComponent={header}
                     initialNumToRender={14}
@@ -125,15 +155,19 @@ export function People({
                         paddingHorizontal: gutter,
                         paddingBottom: insets.bottom + space.xl,
                     }}
-                    renderItem={({ item: person }) => (
-                        <PersonRow
-                            person={person}
-                            face={faces.get(person.id)}
-                            canOpen={revealed && person.shots > 0}
-                            onRemove={person.host ? undefined : remove}
-                            onPick={onPick}
-                        />
-                    )}
+                    renderItem={({ item: person }) => {
+                        const counted = !ownOnly || person.id === viewer?.guestId;
+                        return (
+                            <PersonRow
+                                person={person}
+                                hidden={isHiddenPerson(code, person.id)}
+                                counted={counted}
+                                canOpen={revealed && counted && person.shots > 0}
+                                onRemove={person.host ? undefined : remove}
+                                onPick={onPick}
+                            />
+                        );
+                    }}
                 />
                 <ToastHost />
             </View>
@@ -143,13 +177,15 @@ export function People({
 
 function PersonRow({
     person,
-    face,
+    hidden,
+    counted,
     canOpen,
     onRemove,
     onPick,
 }: {
     person: Person;
-    face: GalleryItem | undefined;
+    hidden: boolean;
+    counted: boolean;
     canOpen: boolean;
     onRemove: ((person: Person) => void) | undefined;
     onPick: (person: Person) => void;
@@ -157,14 +193,15 @@ function PersonRow({
     const second = person.host
         ? t("people.host")
         : t("people.joined", { time: formatTime(new Date(person.joinedAt), deviceZone()) });
-    const shots = t("people.shots", { count: person.shots });
+    const shots = counted ? t("people.shots", { count: person.shots }) : null;
+    const face = hidden ? null : person.face;
     return (
         <Pressable
             onPress={canOpen ? () => onPick(person) : undefined}
             onLongPress={onRemove ? () => onRemove(person) : undefined}
             disabled={!canOpen && !onRemove}
             accessibilityRole={canOpen ? "button" : "text"}
-            accessibilityLabel={`${person.name}, ${second}, ${shots}`}
+            accessibilityLabel={[person.name, second, shots].filter(Boolean).join(", ")}
             accessibilityActions={
                 onRemove
                     ? [{ name: "remove", label: t("photo.removeGuest", { name: person.name }) }]
@@ -174,7 +211,7 @@ function PersonRow({
             style={({ pressed }) => [styles.person, { opacity: pressed ? 0.7 : 1 }]}
         >
             {face ? (
-                <Image
+                <PhotoImage
                     source={photoSource(face.thumbUrl, face.id, "thumb")}
                     placeholder={hashSource(face.placeholder)}
                     style={styles.face}
@@ -195,9 +232,11 @@ function PersonRow({
                     {second}
                 </Text>
             </View>
-            <Text serif italic style={styles.shots}>
-                {formatCount(person.shots)}
-            </Text>
+            {counted ? (
+                <Text serif italic style={styles.shots}>
+                    {formatCount(person.shots)}
+                </Text>
+            ) : null}
         </Pressable>
     );
 }
@@ -206,6 +245,7 @@ const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: color.night },
     top: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: space.l },
     header: { paddingBottom: space.m },
+    waiting: { alignItems: "center", gap: space.m, paddingTop: space.xl },
     line: { marginTop: 6 },
     person: {
         height: ROW_HEIGHT,

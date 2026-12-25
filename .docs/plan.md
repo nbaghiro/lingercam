@@ -59,9 +59,12 @@ the decisions every part of the code has to agree on.
     the reveal passes. It also carries `viewer` (`SummaryViewer`: `role` host, guest or none,
     `guestId` the viewer's photos are filed under, `shotsTaken`, `shotsLeft`, null when unlimited;
     for "none", the allowance a new guest gets), `photoCount` and `photographerCount` (every photo
-    taken before the reveal, after it the photos guests can see), `guestLimit` (the host only, null
-    for anyone else) and `now` (the server's clock). `guestCount` and `full` leave the host out.
-- `Person`: a row of the people list, `{ id, name, shots, joinedAt, host }`.
+    taken before the reveal, after it the photos this viewer can see), `visibility`, `guestLimit`
+    (the host only, null for anyone else) and `now` (the server's clock). `guestCount` and `full`
+    leave the host out.
+- `Person`: a row of the people list, `{ id, name, shots, joinedAt, host, face }`. `face` is a
+  `Face` (`{ id, thumbUrl, placeholder }`), the person's first photo the viewer can see that isn't
+  hidden, or null; always null before the photos are out.
 - `firstName(name)`: the first word, for developing tiles.
 - `GuestEmailRequest` (`{ email }`, null forgets it), `RestoreSendRequest` (`{ email }`) and
   `RestoreRequest` (`{ token, device }`) for the browser guest's email (D2).
@@ -136,7 +139,7 @@ JSON `{ code, message }` with codes from the concept that raised them.
 | `GET /v1/e/:code/me` | guest or host | `{ guest, shotsLeft, returned }`; `returned` counts photos that failed to develop |
 | `GET /v1/e/:code/gallery` | host or guest | Counts and names before the reveal; pages of photos after; `?guest=<id>` for one roll |
 | `GET /v1/e/:code/highlights?for=moment\|recap` | host or guest | `Highlights`, signed; `not-revealed` before the reveal |
-| `GET /v1/e/:code/people` | host or guest | `{ people: Person[], guestLimit }`, host first |
+| `GET /v1/e/:code/people` | host or guest | `{ people: Person[], ownOnly, guestLimit }`, host first; `ownOnly` when an Only me guest's counts and faces cover only their own photos |
 | `POST /v1/e/:code/email` | guest | `{ email }` for the reveal email; null forgets it; sent at once after the reveal |
 | `POST /v1/e/:code/restore/send` | anyone | Emails a fresh link to the guest with that address; always `{ sent: true }` |
 | `POST /v1/e/:code/restore` | anyone | `{ token, device }` moves that guest to this device; `{ guest, shotsLeft }` |
@@ -798,3 +801,11 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-25. Removed devices keep access to unsent files on the phone. They cannot use
   a restore link to rejoin. Reveal emails after suspension, retries and late registrations
   share a guest lock to avoid issuing competing restore links.
+- 2026-12-25: in an Only me event a guest still sees who came, but only their own shot count, under
+  "Only the host sees everyone's photos." The server counts only what the viewer can see and says so
+  (`ownOnly`). Faces in People come with the list, not from the photos the grid has loaded. A
+  refresh keeps the pages already loaded, so the grid holds its place, then checks them. The
+  development outage can hold a request before dropping it (`holdMs`), as a weak network does.
+  F24 and F96 in `launch-review.md`.
+- 2026-12-25. Only me guests receive reveal notices without event totals. CI uses the full
+  local seed to verify paging and return to the same place in the 3,012-photo gallery.

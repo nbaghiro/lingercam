@@ -15,8 +15,14 @@ env:
 - openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
 # A slow emulator can call a cold development launch unresponsive; it finishes if left alone.
 - extendedWaitUntil:
-    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email|Events you joined|.*isn't responding"
+    visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email|Events you joined|Connect|.*isn't responding"
     timeout: 120000
+- runFlow:
+    when:
+      platform: Android
+      visible: "Connect"
+    commands:
+      - openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
 - runFlow:
     when:
       platform: Android

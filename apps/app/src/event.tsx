@@ -25,6 +25,7 @@ import {
     useOnForeground,
     useCode,
     useHostEvent,
+    useSession,
     type GalleryPage,
 } from "@/api";
 import {
@@ -57,7 +58,7 @@ import { HostRow, ManageButton } from "@/manage";
 import { Moment, type TileTarget } from "@/moment";
 import { useOffline, useOnReconnect } from "@/network";
 import { EmailCard, NotifyCard, cancelReminder, remindAtReveal, useEventOnScreen } from "@/notify";
-import { People } from "@/people";
+import { PeopleSheet } from "@/people";
 import { openPhotoSettings } from "@/save";
 import {
     Button,
@@ -145,6 +146,10 @@ export function EventScreen() {
     const [showPeople, setShowPeople] = useState(false);
     const roll = useRoll(code);
     const rollGallery = useGallery(code, roll?.id);
+    const showing = roll ? rollGallery : gallery;
+    const broken = useRef(new Set<string>());
+    const [photosFailed, setPhotosFailed] = useState(false);
+    const hostId = useSession()?.host.id;
     const saveRun = useSaveAll(code);
     const [refreshing, setRefreshing] = useState(false);
     const [headerHeight, setHeaderHeight] = useState(0);
@@ -185,6 +190,19 @@ export function EventScreen() {
             ? true
             : first === undefined && (event?.state === "revealed" || event?.state === "archived");
 
+    // The line about failed photos moves the grid, so it comes and goes only near the top.
+    const placeFailed = useCallback(() => {
+        if (scrollY.current <= coverHeight.current) setPhotosFailed(broken.current.size > 0);
+    }, []);
+    const noteBroken = useCallback(
+        (id: string, isBroken: boolean) => {
+            if (isBroken) broken.current.add(id);
+            else broken.current.delete(id);
+            placeFailed();
+        },
+        [placeFailed],
+    );
+
     const focused = useIsFocused();
     const [waitedLong, setWaitedLong] = useState(false);
     const pending = photos ? (first.pending ?? 0) : 0;
@@ -204,6 +222,7 @@ export function EventScreen() {
                 polling.current = false;
             })
             .catch(() => null);
+        if (roll) refreshGallery(code, roll.id).catch(() => null);
         summary.reload();
     };
     const tick = useEffectEvent(() => {
@@ -218,6 +237,16 @@ export function EventScreen() {
             setCanGoBack(router.canGoBack());
         }, [code, router]),
     );
+    // Signing in or out empties the gallery, since what it shows depends on who is looking.
+    const shownTo = useRef(hostId);
+    const reloadForAccount = useEffectEvent(() => {
+        if (shownTo.current === hostId) return;
+        shownTo.current = hostId;
+        reloadAll();
+    });
+    useEffect(() => {
+        reloadForAccount();
+    }, [hostId]);
     useOnForeground(() => {
         reloadAll();
         setRefusedDenied(false);
@@ -258,9 +287,13 @@ export function EventScreen() {
         return () => clearTimeout(id);
     }, [revealsAt, photos]);
 
+    const reloadPeople = useEffectEvent(() => people.reload());
     const lastKind = useRef(first?.kind);
     useEffect(() => {
-        if (lastKind.current === "developing" && first?.kind === "photos") tick();
+        if (lastKind.current === "developing" && first?.kind === "photos") {
+            tick();
+            reloadPeople();
+        }
         lastKind.current = first?.kind;
     }, [first?.kind]);
 
@@ -323,7 +356,7 @@ export function EventScreen() {
         remind();
     }, [event?.revealsAt, developing]);
 
-    const unreachable = gallery.error?.code === "network" || gallery.error?.code === "timeout";
+    const unreachable = showing.error?.code === "network" || showing.error?.code === "timeout";
     const gone =
         event !== undefined &&
         (summary.error?.code === "not-found" || gallery.error?.code === "not-found");
@@ -358,7 +391,7 @@ export function EventScreen() {
                                 : t("event.loadFailed")}
                         </Notice>
                         <RecoverPhotos code={code} />
-                        <Button label={t("common.retry")} variant="dark" onPress={summary.reload} />
+                        <Button label={t("common.retry")} variant="dark" onPress={reloadAll} />
                     </View>
                 ) : (
                     <ActivityIndicator color={color.ash} style={{ marginTop: 120 }} />
@@ -386,6 +419,18 @@ export function EventScreen() {
     const momentCount = first?.total ?? event.photoCount;
 
     const shown = roll ? rollGallery.items : items;
+    const ownOnly = role === "guest" && event.visibility === "host-only";
+    const waitingOnRoll =
+        roll !== null && (!rollGallery.first || rollGallery.loading || rollGallery.error !== null);
+    let trouble: string | null = null;
+    if (showing.error && !notInEvent(showing.error.code) && !showing.moreFailed) {
+        if (unreachable && showing.first?.kind === "photos")
+            trouble = t(offline ? "event.staleOffline" : "event.staleUnreachable");
+        else if (unreachable && !roll)
+            trouble = t(offline ? "event.readyOffline" : "event.readyUnreachable");
+        else if (shown.length > 0) trouble = t("home.refreshFailed");
+        else trouble = showing.first ? problem(showing.error.code) : t("event.loadFailed");
+    } else if (photosFailed) trouble = t("event.photosFailed");
     const developingCount = first?.kind === "developing" ? first.total : 0;
     const names = first?.kind === "developing" ? first.names : [];
     const cells: Cell[] = photos
@@ -540,7 +585,7 @@ export function EventScreen() {
                     placeShade();
                 }}
             >
-                <Cover source={event.coverUrl} title={event.title}>
+                <Cover source={event.coverUrl} loads={gallery.loads} title={event.title}>
                     <Stats
                         items={[
                             {
@@ -680,41 +725,34 @@ export function EventScreen() {
                     </Pressable>
                 </View>
             ) : null}
-            {first && rows.length === 0 && !(roll && rollGallery.loading) ? (
+            {first && rows.length === 0 && !waitingOnRoll ? (
                 <Text variant="small" tone="ash" align="center" style={styles.empty}>
-                    {awaiting
-                        ? t("event.developingAll", { count: pending })
-                        : photos && !shooting
-                          ? t("event.emptyRevealed")
-                          : shooting
-                            ? t("event.empty")
-                            : phase === "before"
-                              ? t("event.emptyBefore")
-                              : t("event.emptyClosed")}
+                    {roll
+                        ? t("event.emptyRoll", { name: roll.name })
+                        : awaiting
+                          ? t("event.developingAll", { count: pending })
+                          : photos && !shooting
+                            ? t(ownOnly ? "event.emptyOwn" : "event.emptyRevealed")
+                            : shooting
+                              ? t("event.empty")
+                              : phase === "before"
+                                ? t("event.emptyBefore")
+                                : t("event.emptyClosed")}
                 </Text>
             ) : null}
-            {gallery.error && unreachable && !gallery.loading && revealsAt > now.getTime() ? (
+            {unreachable && !photos && revealsAt > now.getTime() ? (
                 <View style={styles.error}>
                     <Notice>{t(offline ? "camera.offline" : "event.unreachable")}</Notice>
                 </View>
-            ) : gallery.error && !notInEvent(gallery.error.code) && !gallery.loading ? (
+            ) : trouble !== null ? (
                 <View style={styles.error}>
-                    <Notice>
-                        {unreachable
-                            ? photos
-                                ? t(offline ? "event.staleOffline" : "event.staleUnreachable")
-                                : t(offline ? "event.readyOffline" : "event.readyUnreachable")
-                            : first
-                              ? problem(gallery.error.code)
-                              : t("event.loadFailed")}
-                    </Notice>
+                    <Notice>{trouble}</Notice>
                     <Button
                         label={t("common.retry")}
                         variant="dark"
                         size="compact"
-                        onPress={() => {
-                            refreshGallery(code).catch(() => null);
-                        }}
+                        loading={showing.loading}
+                        onPress={reloadAll}
                     />
                 </View>
             ) : null}
@@ -768,13 +806,27 @@ export function EventScreen() {
                                     {t("event.more", { count: extra })}
                                 </Text>
                             ) : null}
-                            {(gallery.loading && gallery.cursor) ||
+                            {(showing.loading && showing.cursor) ||
                             (roll && rollGallery.loading) ? (
                                 <ActivityIndicator color={color.ash} />
+                            ) : showing.moreFailed ? (
+                                <View style={styles.error}>
+                                    <Notice>{t("event.moreFailed")}</Notice>
+                                    <Button
+                                        label={t("common.retry")}
+                                        variant="dark"
+                                        size="compact"
+                                        onPress={() => {
+                                            loadMoreGallery(code, roll?.id).catch(() => null);
+                                        }}
+                                    />
+                                </View>
                             ) : null}
                         </View>
                     }
                     onEndReached={() => {
+                        // The line about a failure changes the list's length, which would ask again.
+                        if (showing.moreFailed) return;
                         loadMoreGallery(code, roll?.id).catch(() => null);
                     }}
                     onEndReachedThreshold={2}
@@ -785,6 +837,7 @@ export function EventScreen() {
                                 setRefreshing(true);
                                 summary.reload();
                                 people.reload();
+                                if (roll) refreshGallery(code).catch(() => null);
                                 refreshGallery(code, roll?.id)
                                     .catch(() => null)
                                     .finally(() => setRefreshing(false));
@@ -802,6 +855,8 @@ export function EventScreen() {
                                         host={host}
                                         fade={fadeNew}
                                         shown={shownTiles}
+                                        loads={showing.loads}
+                                        onBroken={noteBroken}
                                         onPress={() =>
                                             router.push(
                                                 `/e/${code}/${cell.item.id}${roll ? `?guest=${roll.id}` : ""}`,
@@ -822,6 +877,7 @@ export function EventScreen() {
                     onScroll={(e) => {
                         scrollY.current = e.nativeEvent.contentOffset.y;
                         placeShade();
+                        placeFailed();
                     }}
                     scrollEventThrottle={32}
                 />
@@ -852,12 +908,11 @@ export function EventScreen() {
                 code={code}
                 title={event.title}
             />
-            <People
+            <PeopleSheet
                 visible={showPeople}
                 onClose={() => setShowPeople(false)}
-                people={people.data?.people ?? []}
-                items={items}
-                revealed={photos}
+                load={people}
+                revealed={photos || revealed}
                 removeFrom={host ? hostEvent?.id : undefined}
                 onRemoved={() => {
                     people.reload();
@@ -921,12 +976,16 @@ function MomentOver({
 
 function PhotoTile({
     item,
+    loads,
+    onBroken,
     host,
     fade,
     shown,
     onPress,
 }: {
     item: GalleryItem;
+    loads: number;
+    onBroken: (id: string, broken: boolean) => void;
     host: boolean;
     fade: boolean;
     shown: Set<string>;
@@ -953,6 +1012,8 @@ function PhotoTile({
             <Tile
                 source={photoSource(item.thumbUrl, item.id, "thumb")}
                 placeholder={item.placeholder}
+                loads={loads}
+                onBroken={(broken) => onBroken(item.id, broken)}
                 name={item.photographer.name}
                 accessibilityLabel={label}
                 onPress={onPress}

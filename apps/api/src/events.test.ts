@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { db, events, pushTokens, shots, startQueue, stopQueue } from "./db.ts";
 import { startDeletionWorkers } from "./deletion.ts";
 import { joinPage, withPreview } from "./events.ts";
+import { advance } from "./reveal.ts";
 import { developShot } from "./shots.ts";
 import { list } from "./storage.ts";
 import {
@@ -644,6 +645,79 @@ describe("the host's place", () => {
         expect(asGuest.body.people?.[1]).toMatchObject({ name: "Ana", shots: 1 });
         const asHost = await call("GET", `/v1/e/${event.code}/people`, { token });
         expect(asHost.body.people?.[1]).toMatchObject({ name: "Ana", shots: 2 });
+    });
+
+    test("after the reveal, everyone in People has a face from a photo guests can see", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const ana = await join(event.code, "Ana");
+        const ben = await join(event.code, "Ben");
+        const hidden = await shoot(event.code, ana.device);
+        const first = await shoot(event.code, ana.device);
+        const later = await shoot(event.code, ana.device);
+        for (const id of [later, hidden, first]) await developShot(id);
+        const path = `/v1/e/${event.code}/people`;
+        const early = await call("GET", path, { token });
+        expect(early.body.people?.map((p) => p.face)).toEqual([null, null, null]);
+
+        await call("POST", `/v1/events/${event.id}/end`, { token });
+        await advance(event.id, new Date());
+        await call("POST", `/v1/shots/${hidden}/hide`, { token, json: { hidden: true } });
+        for (const as of [{ token }, { device: ben.device }]) {
+            const people = (await call("GET", path, as)).body.people;
+            expect(people?.map((p) => [p.name, p.face?.id ?? null])).toEqual([
+                ["Test Host", null],
+                ["Ana", first],
+                ["Ben", null],
+            ]);
+            expect((await fetch(String(people?.[1]?.face?.thumbUrl))).status).toBe(200);
+        }
+    });
+
+    test("in an Only me event, a guest's counts and faces cover only their own photos", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, {
+            live: true,
+            settings: { revealMode: "right-away", visibility: "host-only" },
+        });
+        const ana = await join(event.code, "Ana");
+        const ben = await join(event.code, "Ben");
+        const cleo = await join(event.code, "Cleo");
+        for (const { device } of [ana, ana, ben])
+            await developShot(await shoot(event.code, device));
+        const seen = async (as: { token?: string; device?: string }) => {
+            const { people = [], ownOnly } = (await call("GET", `/v1/e/${event.code}/people`, as))
+                .body;
+            const summary = (await call("GET", `/v1/e/${event.code}`, as)).body.event;
+            return {
+                ownOnly,
+                shots: Object.fromEntries(people.map((p) => [p.name, p.shots])),
+                faces: people.filter((p) => p.face).map((p) => p.name),
+                photos: summary?.photoCount,
+                photographers: summary?.photographerCount,
+                visibility: summary?.visibility,
+            };
+        };
+        expect((await call("GET", `/v1/e/${event.code}`)).body.event).toMatchObject({
+            photoCount: 0,
+            photographerCount: 0,
+        });
+        expect(await seen({ device: ben.device })).toEqual({
+            ownOnly: true,
+            shots: { "Test Host": 0, Ana: 0, Ben: 1, Cleo: 0 },
+            faces: ["Ben"],
+            photos: 1,
+            photographers: 1,
+            visibility: "host-only",
+        });
+        expect(await seen({ device: cleo.device })).toMatchObject({ faces: [], photos: 0 });
+        expect(await seen({ token })).toMatchObject({
+            ownOnly: false,
+            shots: { Ana: 2, Ben: 1 },
+            faces: ["Ana", "Ben"],
+            photos: 3,
+            photographers: 2,
+        });
     });
 
     test("a photo the server couldn't develop is counted as returned", async () => {

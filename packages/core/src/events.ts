@@ -245,6 +245,9 @@ export const EventSummary = z.object({
     revealsAt: Instant,
     shotsPerGuest: z.number().int().nullable(),
     look: z.enum(LOOK_IDS),
+    // The web app can go live before an API that sends this, and in "Only me" events the photos
+    // it lists are already the viewer's own.
+    visibility: Visibility.default("everyone"),
     guestCount: z.number().int(),
     full: z.boolean(),
     guestLimit: z.number().int().nullable(),
@@ -255,12 +258,21 @@ export const EventSummary = z.object({
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
+/** One of a person's photos, to show beside their name once the photos are out. */
+export const Face = z.object({
+    id: z.string(),
+    thumbUrl: z.string(),
+    placeholder: z.string().nullable(),
+});
+export type Face = z.infer<typeof Face>;
+
 export const Person = z.object({
     id: z.string(),
     name: z.string(),
     shots: z.number().int(),
     joinedAt: Instant,
     host: z.boolean(),
+    face: Face.nullable().default(null),
 });
 export type Person = z.infer<typeof Person>;
 

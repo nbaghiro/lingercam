@@ -1,0 +1,49 @@
+appId: app.lingercam
+---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
+- runFlow: open.yaml
+- openLink: linger://dev/guest?run=${output.run}
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Events you joined"
+    timeout: 30000
+
+# A guest whose host keeps the photos isn't promised everyone's.
+- openLink: linger://e/RTRT5W
+- extendedWaitUntil:
+    visible: "Team.retreat"
+    timeout: 20000
+- tapOn: "7.People"
+- extendedWaitUntil:
+    visible: "Shot counts so far. At the reveal, only the host sees everyone's photos."
+    timeout: 10000
+- tapOn: "Close"
+
+# The list closes when a link opens another event, and the app carries on from there.
+- openLink: linger://e/EMMADN
+- extendedWaitUntil:
+    visible: "See every moment|Photo by .*"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "See every moment"
+    commands:
+      - tapOn: "See every moment"
+- tapOn: "9.People"
+- extendedWaitUntil:
+    visible: "Tap anyone to see their roll."
+    timeout: 10000
+- openLink: linger://e/MAYA3X
+- extendedWaitUntil:
+    visible: "Maya turns.thirty"
+    timeout: 20000
+- assertNotVisible: "Tap anyone to see their roll."
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Emma & Daniel's Wedding.day"
+    timeout: 10000
+- assertNotVisible: "Tap anyone to see their roll."

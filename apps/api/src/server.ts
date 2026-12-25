@@ -32,10 +32,15 @@ const origins = (process.env.CORS_ORIGINS ?? "http://localhost:8173,http://local
     .map((o) => o.trim())
     .filter(Boolean);
 
-const Outage = z.object({ seconds: z.number().int().min(0).max(300), run: z.string().uuid() });
 const SeedShots = z.object({
     code: z.string().length(6),
     names: z.array(z.string().min(1).max(40)).min(1).max(10),
+});
+const Outage = z.object({
+    seconds: z.number().int().min(0).max(300),
+    run: z.string().uuid(),
+    /** How long a request hangs before its connection drops. */
+    holdMs: z.number().int().min(0).max(10_000).default(0),
 });
 
 function reachable(): Promise<boolean> {
@@ -61,13 +66,13 @@ export function createApp(): Hono {
     });
 
     if (devRoutes) {
-        const outages = new Map<string, number>();
+        const outages = new Map<string, { until: number; holdMs: number }>();
         app.post("/v1/dev/outage", async (c) => {
-            const { seconds, run } = await body(c, Outage);
+            const { seconds, run, holdMs } = await body(c, Outage);
             const now = Date.now();
-            for (const [id, until] of outages) if (until <= now) outages.delete(id);
+            for (const [id, { until }] of outages) if (until <= now) outages.delete(id);
             if (seconds === 0) outages.delete(run);
-            else outages.set(run, now + seconds * 1000);
+            else outages.set(run, { until: now + seconds * 1000, holdMs });
             return c.body(null, 204);
         });
         // Device flows can't upload a photo, so this stands in for other guests shooting.
@@ -86,7 +91,9 @@ export function createApp(): Hono {
         });
         app.use("/v1/*", async (c, next) => {
             const run = c.req.header("X-Maestro");
-            if (!run || (outages.get(run) ?? 0) <= Date.now()) return next();
+            const outage = run ? outages.get(run) : undefined;
+            if (!outage || outage.until <= Date.now()) return next();
+            if (outage.holdMs > 0) await new Promise((r) => setTimeout(r, outage.holdMs));
             (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket.destroy();
             return c.body(null, 503);
         });

@@ -75,7 +75,8 @@ demo host" on the welcome screen. That button and the development purchase claim
 the API runs with `DEV_ROUTES=1`, which `pnpm --filter api dev` and `.env` both set.
 
 See [Demo accounts](.docs/demo-accounts.md) for the event codes, personas and relative times.
-Use `pnpm --filter api seed:local` for the browser suite. Omit `--quick` for full-size galleries.
+Use `pnpm --filter api seed:local` for the browser suite, including full-size galleries.
+For a smaller development seed, run `pnpm --filter api seed:local --quick`.
 
 Deep links for QA:
 

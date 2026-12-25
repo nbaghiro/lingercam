@@ -1,0 +1,72 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: outage.js
+      env: { SECONDS: "0" }
+---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
+- runFlow: open.yaml
+- openLink: linger://dev/power?run=${output.run}
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Live now"
+    timeout: 30000
+- openLink: linger://e/EMMADN
+- extendedWaitUntil:
+    visible: "See every moment|Photo by .*"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "See every moment"
+    commands:
+      - tapOn: "See every moment"
+- extendedWaitUntil:
+    visible: "Photo by .*"
+    timeout: 20000
+- tapOn:
+    text: "Photo by .*"
+    index: 0
+- extendedWaitUntil:
+    visible: ".* of 24"
+    timeout: 10000
+# A tap while the photo is still opening goes nowhere.
+- waitForAnimationToEnd
+- copyTextFrom: "Like, \\d+"
+- evalScript: ${output.before = maestro.copiedText}
+- evalScript: ${output.after = 'Like, ' + (Number(maestro.copiedText.slice(6)) + 1)}
+- assertVisible:
+    text: ${output.before}
+    selected: false
+
+# The connection hangs before it drops, so the count has to change without waiting for it.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "120", HOLD_MS: "10000" }
+- tapOn: "Like, \\d+"
+- assertVisible:
+    text: ${output.after}
+    selected: true
+- extendedWaitUntil:
+    visible:
+      text: ${output.before}
+      selected: false
+    timeout: 25000
+
+# With the connection back the same tap stays, and a second one takes it away again.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "0" }
+- tapOn: "Like, \\d+"
+- waitForAnimationToEnd
+- assertVisible:
+    text: ${output.after}
+    selected: true
+- tapOn: "Like, \\d+"
+- waitForAnimationToEnd
+- assertVisible:
+    text: ${output.before}
+    selected: false
