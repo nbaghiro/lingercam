@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { db, events, pushTokens, shots, startQueue, stopQueue } from "./db.ts";
 import { startDeletionWorkers } from "./deletion.ts";
 import { joinPage, withPreview } from "./events.ts";
@@ -9,6 +9,7 @@ import { developShot } from "./shots.ts";
 import { list } from "./storage.ts";
 import {
     addCover,
+    app,
     call,
     join,
     newDevice,
@@ -508,6 +509,7 @@ describe("the summary and lists", () => {
             guestId: null,
             shotsTaken: 0,
             shotsLeft: 12,
+            removed: false,
         });
         expect(anyone).toMatchObject({ photoCount: 2, photographerCount: 1, guestLimit: null });
         expect(Math.abs(Date.parse(String(anyone?.now)) - Date.now())).toBeLessThan(5000);
@@ -519,6 +521,7 @@ describe("the summary and lists", () => {
             guestId: priya.guestId,
             shotsTaken: 2,
             shotsLeft: 10,
+            removed: false,
         });
 
         const host = (await call("GET", `/v1/e/${event.code}`, { token })).body.event;
@@ -742,35 +745,105 @@ describe("guessing codes", () => {
     test("an address that keeps missing is turned away, even for a real code", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true });
+        const headers = { "x-forwarded-for": "198.51.100.21" };
         let status = 404;
         for (let i = 0; i < 25 && status === 404; i++) {
-            status = (await call("GET", `/v1/e/ZZZZ${String(i).padStart(2, "2")}`)).status;
+            const code = `ZZZZ${String(i).padStart(2, "2")}`;
+            status = (await call("GET", `/v1/e/${code}`, { headers })).status;
         }
         expect(status).toBe(429);
-        expect((await call("GET", `/v1/e/${event.code}`)).status).toBe(429);
+        expect((await call("GET", `/v1/e/${event.code}`, { headers })).status).toBe(429);
     });
 
     test("one phone's misses on a venue's Wi-Fi don't lock out the guests around it", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true });
+        const headers = { "x-forwarded-for": "198.51.100.22" };
         const ana = newDevice();
         const joined = await call("POST", `/v1/e/${event.code}/join`, {
             device: ana,
             json: { name: "Ana", device: ana },
+            headers,
         });
         expect(joined.status).toBe(200);
         const typo = newDevice();
         let status = 404;
         for (let i = 0; i < 25 && status === 404; i++) {
             const code = `YYYY${String(i).padStart(2, "2")}`;
-            status = (await call("GET", `/v1/e/${code}`, { device: typo })).status;
+            status = (await call("GET", `/v1/e/${code}`, { device: typo, headers })).status;
         }
         expect(status).toBe(429);
-        const gallery = await call("GET", `/v1/e/${event.code}/gallery`, { device: ana });
+        const gallery = await call("GET", `/v1/e/${event.code}/gallery`, { device: ana, headers });
         expect(gallery.status).toBe(200);
-        expect((await call("GET", `/v1/e/${event.code}`, { device: newDevice() })).status).toBe(
+        const someone = await call("GET", `/v1/e/${event.code}`, { device: newDevice(), headers });
+        expect(someone.status).toBe(200);
+        expect((await call("GET", `/v1/e/${event.code}`, { device: typo, headers })).status).toBe(
+            429,
+        );
+    });
+
+    test("guests still polling a suspended event aren't counted as guessing", async () => {
+        const { token } = await newHost();
+        const suspended = await newEvent(token, { live: true });
+        const other = await newEvent(token, { live: true });
+        const headers = { "x-forwarded-for": "198.51.100.26" };
+        const ana = newDevice();
+        await call("POST", `/v1/e/${suspended.code}/join`, {
+            device: ana,
+            json: { name: "Ana", device: ana },
+            headers,
+        });
+        await db.update(events).set({ suspendedAt: new Date() }).where(eq(events.id, suspended.id));
+        for (let i = 0; i < 25; i++) {
+            const polled = await call("GET", `/v1/e/${suspended.code}/gallery`, {
+                device: ana,
+                headers,
+            });
+            expect(polled.status).toBe(404);
+        }
+        expect((await call("GET", `/v1/e/${other.code}`, { device: ana, headers })).status).toBe(
             200,
         );
-        expect((await call("GET", `/v1/e/${event.code}`, { device: typo })).status).toBe(429);
+    });
+
+    test("the limits hold after a restart and on a second instance", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        await call("POST", "/v1/billing/dev-claim", {
+            token,
+            json: { eventId: event.id, productId: "linger.tier.30" },
+        });
+        const guesser = { "x-forwarded-for": "198.51.100.23" };
+        const venue = { "x-forwarded-for": "198.51.100.24" };
+        const script = { "x-forwarded-for": "198.51.100.25" };
+        const miss = (i: number, headers: Record<string, string>, instance = app) =>
+            instance.request(`/v1/e/XXXX${String(i).padStart(2, "2")}`, { headers });
+        const joinAs = (headers: Record<string, string>, instance = app) => {
+            const device = newDevice();
+            return instance.request(`/v1/e/${event.code}/join`, {
+                method: "POST",
+                headers: { ...headers, "content-type": "application/json" },
+                body: JSON.stringify({ name: "Guest", device }),
+            });
+        };
+        for (let i = 0; i < 20; i++) expect((await miss(i, guesser)).status).toBe(404);
+        for (let i = 0; i < 10; i++) expect((await miss(i, venue)).status).toBe(404);
+        for (let i = 0; i < 20; i++) expect((await joinAs(script)).status).toBe(200);
+
+        vi.resetModules();
+        const restarted = (await import("./server.ts")).createApp();
+        const pool = (await import("./db.ts")).sql;
+        try {
+            expect(
+                (await restarted.request(`/v1/e/${event.code}`, { headers: guesser })).status,
+            ).toBe(429);
+            expect((await joinAs(script, restarted)).status).toBe(429);
+            for (let i = 10; i < 20; i++) {
+                expect((await miss(i, venue, restarted)).status).toBe(404);
+            }
+            expect((await app.request(`/v1/e/${event.code}`, { headers: venue })).status).toBe(429);
+        } finally {
+            await pool.end({ timeout: 5 });
+        }
     });
 });

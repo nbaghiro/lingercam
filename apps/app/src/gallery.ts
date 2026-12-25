@@ -213,7 +213,13 @@ async function fetchPages(
     }
     if (hidden.size && first.kind === "photos")
         return {
-            first: { ...first, items, total: items.length, nextCursor: cursor },
+            first: {
+                ...first,
+                items,
+                total: items.length,
+                photographers: new Set(items.map((item) => item.photographer.id)).size,
+                nextCursor: cursor,
+            },
             items,
             cursor,
         };

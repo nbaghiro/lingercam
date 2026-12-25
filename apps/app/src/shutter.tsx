@@ -24,6 +24,7 @@ import {
     api,
     forgetGoneEvent,
     invalidate,
+    notInEvent,
     onForgetEvents,
     serverNow,
     storage,
@@ -267,7 +268,7 @@ export function useCameraEvent(): CameraEvent {
     const focused = useIsFocused();
     useLiveActivity(summary, now, focused);
     useEffect(() => {
-        if (focused && me.error?.code === "not-joined")
+        if (focused && notInEvent(me.error?.code))
             router.replace({ pathname: "/j/[code]", params: { code } });
     }, [code, me.error, focused, router]);
 

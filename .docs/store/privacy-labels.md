@@ -26,7 +26,7 @@ only.
 | User Content: Photos or Videos | Guests' photos (the developed copy and a thumbnail) and the host's cover photo | Yes | App Functionality | `shots`, `storage.ts` keys |
 | User Content: Other User Content | Event details (title, occasion, times, settings), likes and reports | Yes | App Functionality | `events.settings`, `likes`, `reports` |
 | Identifiers: User ID | The host's account id, also used as RevenueCat's app user id | Yes | App Functionality | `hosts.id`, `purchase.ts` |
-| Identifiers: Device ID | The random id the app creates on first launch (`X-Device`), and Expo push tokens | Yes | App Functionality | `guests.device`, `push_tokens` |
+| Identifiers: Device ID | The random id the app creates on first launch (`X-Device`; ANDROID_ID on Android), and Expo push tokens | Yes | App Functionality | `guests.device`, `push_tokens` |
 | Purchases: Purchase History | Which event was paid for, the product, the store and the transaction id | Yes | App Functionality | `purchases`, RevenueCat |
 | Diagnostics: Crash Data | Crash reports, once Sentry has a DSN | No | App Functionality | `apps/app/src/monitoring.ts` |
 | Diagnostics: Other Diagnostic Data | Error reports with the device model and OS version, once Sentry has a DSN | No | App Functionality | `apps/app/src/monitoring.ts` |
@@ -49,8 +49,10 @@ submission ships without it, leave them out and add them with the build that tur
   count as collected, and it's covered by the Photos row.
 - **Guest emails** come from the guest web app, not the iOS app, but Apple asks about the app's
   whole service, so the row stays.
-- **IP addresses** are held in memory for rate limits and not stored or logged. Neither Sentry
-  SDK sends them (`sendDefaultPii` is off in the app, and the API sets no user).
+- **IP addresses** are used for rate limits and not logged. The limits are kept in Postgres
+  (`rate_limits`) under a keyed hash of the address, email or device id, never the value itself,
+  and a key is deleted within about a day of its last try. Neither Sentry SDK sends them
+  (`sendDefaultPii` is off in the app, and the API sets no user).
 
 ## Age rating
 
@@ -71,7 +73,7 @@ The questionnaire sets the rating. The answers that matter:
 | Photos and videos | Photos | Yes | No | No | App functionality |
 | App activity | Other user-generated content (event details, likes, reports) | Yes | No | No | App functionality |
 | Financial info | Purchase history | Yes | No | Yes | App functionality |
-| Device or other IDs | App-created device id, push token | Yes | No | No | App functionality |
+| Device or other IDs | Device id (app-created; ANDROID_ID on Android), push token | Yes | No | No | App functionality |
 | App info and performance | Crash logs, diagnostics (once Sentry is on) | Yes | No | No | App functionality |
 
 Data is encrypted in transit (HTTPS everywhere, including R2's signed URLs), and people can ask

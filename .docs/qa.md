@@ -223,8 +223,9 @@ runs the same flows against other ports. `notify.yaml` clears the app's state, w
 the floating button setting, so run the `defaults write` again before taking screenshots.
 
 `signin-limits.yaml` (wrong codes, the lock, the resend countdown and the fourth send refused)
-counts against the API's sign-in limits, which live in memory: restart the API before running it
-again within 15 minutes. A simulator that has never opened the app asks "Open in LingerCam?" on
+counts against the API's sign-in limits, which are kept in Postgres and survive a restart: call
+`POST /v1/dev/limits/reset` (with `DEV_ROUTES=1`) or reseed before running it again within 15
+minutes. A simulator that has never opened the app asks "Open in LingerCam?" on
 every link; `open.yaml`, `screens/_start.yaml` and `screens/_open.yaml` answer it.
 
 On Android (2026-12-15, emulator `linger_pixel`, Android 16), `signin.yaml`, `signin-limits.yaml`
@@ -233,7 +234,8 @@ client opened from `exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A8173&__exp
 Android reports a title's last two words joined by a no-break space, so the flows match titles
 with a dot ("Your.events"). `guest.yaml` and `join-edges.yaml` pass there too (2026-12-19, again
 twice each from a fresh seed on 2026-12-21), and `manage.yaml` runs there (2026-12-21, Android 16);
-the other flows still match plain spaces and haven't run there (F35). On Android `manage.yaml`
+`gallery.yaml` and `moderation.yaml` run there as described below; the other flows still match plain
+spaces and haven't run there (F35). On Android `manage.yaml`
 reads the system's preview of the copied link instead of "Link copied", which is gone before
 Maestro looks; that preview needs Android 13 or later. `join-edges.yaml` clears the app's state,
 so the camera prompt shows again. To ask again by hand on Android, revoking the camera isn't
@@ -244,6 +246,13 @@ adb shell pm revoke app.lingercam android.permission.CAMERA
 adb shell pm clear-permission-flags app.lingercam android.permission.CAMERA user-set user-fixed
 adb shell run-as app.lingercam rm -f shared_prefs/visioncamera.permissions.xml
 ```
+
+`moderation.yaml` and `gallery.yaml` run on both platforms (2026-12-22, iOS 26.5 and Android 16),
+each twice in a row from a fresh seed. `moderation.yaml` removes Sofia M. and Hana S. at EMMADN and
+hides Marco D. at TRVA7M, so reseed before running it again. On Android, `gallery.yaml` skips the
+"Photos access denied" part and the check in the Photos app, which are iOS-only. On iOS, a photo
+menu opened right after "Hide photos from <name>" is empty to Maestro until something is tapped
+(F110 in `launch-review.md`), so a flow that does that taps the row by position.
 The link's `__expo_disable_fab=1` didn't hide the dev client's Tools button there: it sat on top of
 Settings, so a tap meant for Settings opened the dev menu. Turn it off once per emulator (Tools,
 then the "Tools button" switch in the menu) before running flows that open Settings.
@@ -425,8 +434,8 @@ E2E_API_URL=http://localhost:8179 E2E_APP_URL=http://localhost:8178 \
 
 For the four site page tests, serve the site instead (`npx astro dev --port 8178` in `apps/site`)
 and set `E2E_SITE_URL=http://127.0.0.1:8178`. Metro started with `CI=1` doesn't reload, so restart
-it after changing app code. The API keeps its rate limits in memory, so restart it between full
-runs.
+it after changing app code. The API keeps its rate limits in Postgres, so reset them between full
+runs with `POST /v1/dev/limits/reset` or a reseed; a restart no longer clears them.
 
 ### Screens and states covered by the web tests
 

@@ -254,7 +254,12 @@ export async function emailReport(report: {
             `Taken by: ${report.photographer}`,
             `Reports so far: ${report.reports}${report.hidden ? " (hidden from guests)" : ""}`,
             ``,
-            `The host can hide or remove it from the event's Manage tools.`,
+            `The host can hide it from the photo's menu. To act on it as LingerCam, follow`,
+            `"Acting on a report" in .docs/support.md:`,
+            ``,
+            `  support photo ${report.shotId}`,
+            `  support hide-photo ${report.shotId}`,
+            `  support suspend ${report.code}`,
         ].join("\n"),
     });
 }

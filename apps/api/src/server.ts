@@ -9,6 +9,7 @@ import { accounts, startAccountWorkers } from "./accounts.ts";
 import { billing, startBillingWorkers } from "./billing.ts";
 import { migrate, role, runsJobs, sql, startQueue, stopQueue } from "./db.ts";
 import { startDeletionWorkers } from "./deletion.ts";
+import { forgetLimits, startLimitWorkers } from "./limits.ts";
 import { flushTracking } from "./monitoring.ts";
 import { eventRoutes } from "./events.ts";
 import {
@@ -16,7 +17,6 @@ import {
     body,
     devRoutes,
     errorDetail,
-    forgetLimits,
     isProduction,
     launchGaps,
     log,
@@ -80,8 +80,8 @@ export function createApp(): Hono {
             return c.json({ added });
         });
         // Browser test files each start with fresh limits, as each would on its own server.
-        app.post("/v1/dev/limits/reset", (c) => {
-            forgetLimits();
+        app.post("/v1/dev/limits/reset", async (c) => {
+            await forgetLimits();
             return c.body(null, 204);
         });
         app.use("/v1/*", async (c, next) => {
@@ -150,6 +150,7 @@ export function createApp(): Hono {
 export async function startWorkers(): Promise<void> {
     await startQueue();
     await startAccountWorkers();
+    await startLimitWorkers();
     await startBillingWorkers();
     await startDeletionWorkers();
     await startNotifyWorkers();

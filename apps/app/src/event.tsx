@@ -18,6 +18,7 @@ import { useLiveActivity } from "@/activity";
 import {
     api,
     joinLink,
+    notInEvent,
     serverNow,
     storage,
     useLoad,
@@ -305,7 +306,7 @@ export function EventScreen() {
     // Only the screen on top moves on: one further down the stack would replace the join
     // screen each time it polls, and close the name step under the guest's fingers.
     useEffect(() => {
-        if (focused && gallery.error?.code === "not-joined")
+        if (focused && notInEvent(gallery.error?.code))
             router.replace({ pathname: "/j/[code]", params: { code } });
     }, [code, gallery.error, focused, router]);
     // A reveal-later event doesn't poll while nothing develops, so without this the offline line
@@ -696,7 +697,7 @@ export function EventScreen() {
                 <View style={styles.error}>
                     <Notice>{t(offline ? "camera.offline" : "event.unreachable")}</Notice>
                 </View>
-            ) : gallery.error && gallery.error.code !== "not-joined" && !gallery.loading ? (
+            ) : gallery.error && !notInEvent(gallery.error.code) && !gallery.loading ? (
                 <View style={styles.error}>
                     <Notice>
                         {unreachable
@@ -860,7 +861,7 @@ export function EventScreen() {
                 removeFrom={host ? hostEvent?.id : undefined}
                 onRemoved={() => {
                     people.reload();
-                    summary.reload();
+                    reloadAll();
                 }}
                 onPick={(person) => {
                     showRoll(code, { id: person.id, name: person.name });

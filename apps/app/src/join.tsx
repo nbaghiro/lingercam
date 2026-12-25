@@ -292,6 +292,14 @@ export function JoinScreen() {
                 />
             </>
         );
+    } else if (!event && summary.error?.code === "too-many") {
+        content = (
+            <>
+                <Title>{t("join.busyTitle")}</Title>
+                <Line>{t("join.busyBody")}</Line>
+                <Button label={t("common.retry")} onPress={summary.reload} />
+            </>
+        );
     } else if (!event && summary.error) {
         content = (
             <>
@@ -307,6 +315,14 @@ export function JoinScreen() {
             <>
                 <Title>{t("event.gone")}</Title>
                 <RecoverPhotos code={code} />
+                <Button label={t("event.backToEvents")} onPress={() => router.replace("/")} />
+            </>
+        );
+    } else if (!member && event.viewer.removed) {
+        content = (
+            <>
+                <Title>{problem("removed")}</Title>
+                <Line>{t("join.removedBody")}</Line>
                 <Button label={t("event.backToEvents")} onPress={() => router.replace("/")} />
             </>
         );

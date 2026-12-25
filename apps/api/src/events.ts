@@ -51,10 +51,10 @@ import {
     devRoutes,
     errorDetail,
     issueMessage,
-    limiter,
     log,
     uuidOr,
 } from "./http.ts";
+import { limiter } from "./limits.ts";
 import {
     emailReveal,
     emailRestore,
@@ -158,7 +158,7 @@ const notFound = () => new ApiError(404, "not-found", "We couldn't find that eve
 export async function ownedEvent(host: Host, id: string): Promise<EventRow> {
     uuidOr(id, notFound());
     const [event] = await db.select().from(events).where(eq(events.id, id));
-    if (!event || event.hostId !== host.id) throw notFound();
+    if (!event || event.hostId !== host.id || event.suspendedAt) throw notFound();
     return event;
 }
 
@@ -173,17 +173,20 @@ export async function eventByCode(c: Context, misses = codeMisses): Promise<Even
     const device = deviceOf(c);
     const code = normalizeJoinCode(c.req.param("code") ?? "");
     const [event] = code ? await db.select().from(events).where(eq(events.code, code)) : [];
+    // LingerCam suspends an event by taking it away from everyone, the host included. Its own
+    // guests still poll it, so that isn't counted as guessing.
+    if (event?.suspendedAt) throw notFound();
     if (event && device && (await guestFor(event.id, device))) return event;
     const key = `${ip}|${device ?? ""}`;
     const byAddress = misses === codeMisses;
-    misses.check(key);
-    if (byAddress) addressMisses.check(ip);
-    if (!event) {
-        misses.hit(key);
-        if (byAddress) addressMisses.hit(ip);
-        throw notFound();
+    if (event) {
+        await misses.check(key);
+        if (byAddress) await addressMisses.check(ip);
+        return event;
     }
-    return event;
+    await misses.take(key);
+    if (byAddress) await addressMisses.take(ip);
+    throw notFound();
 }
 
 export async function guestFor(eventId: string, device: string): Promise<GuestRow | null> {
@@ -193,6 +196,17 @@ export async function guestFor(eventId: string, device: string): Promise<GuestRo
         .where(and(eq(guests.eventId, eventId), eq(guests.device, device)));
     return guest ?? null;
 }
+
+async function removedFrom(eventId: string, device: string | null): Promise<boolean> {
+    if (!device) return false;
+    const [row] = await db
+        .select({ device: removedGuests.device })
+        .from(removedGuests)
+        .where(and(eq(removedGuests.eventId, eventId), eq(removedGuests.device, device)));
+    return row !== undefined;
+}
+
+const removed = () => new ApiError(403, "removed", "The host removed you from this event.");
 
 export async function hostGuest(event: Pick<EventRow, "id" | "hostId">): Promise<GuestRow> {
     const device = hostDevice(event.hostId);
@@ -221,8 +235,9 @@ export async function requireGuest(c: Context, event: EventRow): Promise<GuestRo
     const device = deviceOf(c);
     if (!device) throw new ApiError(401, "no-device", "This request needs a device id.");
     const guest = await guestFor(event.id, device);
-    if (!guest) throw new ApiError(403, "not-joined", "Join the event first.");
-    return guest;
+    if (guest) return guest;
+    if (await removedFrom(event.id, device)) throw removed();
+    throw new ApiError(403, "not-joined", "Join the event first.");
 }
 
 export async function viewerFor(
@@ -237,6 +252,7 @@ export async function viewerFor(
     const guest = device ? await guestFor(event.id, device) : null;
     if (guest) return { viewer: { kind: "guest", guestId: guest.id }, guest };
     if (!host && !device) throw new ApiError(401, "no-device", "This request needs a device id.");
+    if (await removedFrom(event.id, device)) throw removed();
     throw new ApiError(403, "not-joined", "Join the event first.");
 }
 
@@ -258,13 +274,14 @@ export function countedShots(event: EventRow, now: Date, seesHidden: boolean): S
     return seesHidden ? developed : (and(developed, eq(shots.hidden, false)) ?? developed);
 }
 
-type Looking = { role: "host" | "guest"; guest: GuestRow } | { role: "none" };
+type Looking = { role: "host" | "guest"; guest: GuestRow } | { role: "none"; removed: boolean };
 
 async function lookingAt(c: Context, event: EventRow): Promise<Looking> {
     if (await ownerOf(c, event)) return { role: "host", guest: await hostGuest(event) };
     const device = deviceOf(c);
     const guest = device ? await guestFor(event.id, device) : null;
-    return guest ? { role: "guest", guest } : { role: "none" };
+    if (guest) return { role: "guest", guest };
+    return { role: "none", removed: await removedFrom(event.id, device) };
 }
 
 async function summary(event: EventRow, looking: Looking): Promise<EventSummary> {
@@ -282,12 +299,19 @@ async function summary(event: EventRow, looking: Looking): Promise<EventSummary>
     const allowance = event.unlimitedShots ? null : s.shotsPerGuest;
     const viewer: SummaryViewer =
         looking.role === "none"
-            ? { role: "none", guestId: null, shotsTaken: 0, shotsLeft: allowance }
+            ? {
+                  role: "none",
+                  guestId: null,
+                  shotsTaken: 0,
+                  shotsLeft: allowance,
+                  removed: looking.removed,
+              }
             : {
                   role: looking.role,
                   guestId: looking.guest.id,
                   shotsTaken: looking.guest.shotsTaken,
                   shotsLeft: shotsLeft(event, looking.guest),
+                  removed: false,
               };
     return {
         code: event.code,
@@ -446,7 +470,7 @@ eventRoutes.get("/v1/events", async (c) => {
     const rows = await db
         .select()
         .from(events)
-        .where(eq(events.hostId, host.id))
+        .where(and(eq(events.hostId, host.id), isNull(events.suspendedAt)))
         .orderBy(desc(events.createdAt));
     const counts = await eventCounts(rows.map((r) => r.id));
     return c.json({
@@ -744,7 +768,7 @@ eventRoutes.get("/v1/joined", async (c) => {
         .select({ event: events, guest: guests })
         .from(guests)
         .innerJoin(events, eq(events.id, guests.eventId))
-        .where(and(eq(guests.device, device), eq(guests.isHost, false)))
+        .where(and(eq(guests.device, device), eq(guests.isHost, false), isNull(events.suspendedAt)))
         .orderBy(desc(guests.joinedAt))
         .limit(100);
     const out: EventSummary[] = [];
@@ -809,7 +833,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     }
     const input = await body(c, JoinRequest);
     const ip = clientIp(c);
-    let result: { guest: GuestRow; added: boolean; locked: EventRow };
+    let result: { guest: GuestRow; locked: EventRow };
     let fullAt: number | null = null;
     try {
         result = await db.transaction(async (tx) => {
@@ -836,16 +860,14 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 throw new ApiError(403, "removed", "The host removed you from this event.");
             }
             if (existing) {
-                if (existing.name === input.name) return { guest: existing, added: false, locked };
+                if (existing.name === input.name) return { guest: existing, locked };
                 const [renamed] = await tx
                     .update(guests)
                     .set({ name: input.name })
                     .where(eq(guests.id, existing.id))
                     .returning();
-                return { guest: renamed ?? existing, added: false, locked };
+                return { guest: renamed ?? existing, locked };
             }
-            placesPerAddressEvent.check(`${ip}:${event.id}`);
-            placesPerAddress.check(ip);
             const now = new Date();
             const state = dueState(locked.state, locked.settings, locked.revealedAt, now);
             if (state === "draft") {
@@ -876,8 +898,11 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .values({ eventId: event.id, device: input.device, name: input.name })
                 .returning();
             if (!created) throw new Error("Guest insert returned nothing");
+            // Counted only once the place is taken, and refused before the transaction commits.
+            await placesPerAddressEvent.take(`${ip}:${event.id}`, tx);
+            await placesPerAddress.take(ip, tx);
             if (taken + 1 >= locked.guestLimit) fullAt = locked.guestLimit;
-            return { guest: created, added: true, locked };
+            return { guest: created, locked };
         });
     } catch (error) {
         if (error instanceof ApiError && error.code === "event-full" && fullAt !== null) {
@@ -885,11 +910,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
         }
         throw error;
     }
-    const { added, guest, locked } = result;
-    if (added) {
-        placesPerAddressEvent.hit(`${ip}:${event.id}`);
-        placesPerAddress.hit(ip);
-    }
+    const { guest, locked } = result;
     if (fullAt !== null) await queueFull(event.id, fullAt);
     return c.json({
         guest: guestJson(guest),
@@ -947,8 +968,8 @@ eventRoutes.post("/v1/e/:code/email", async (c) => {
         throw new ApiError(409, "host-row", "You'll hear about your own event in the app.");
     }
     const { email } = await body(c, GuestEmailRequest);
-    emailsPerIp.take(clientIp(c));
-    emailsPerGuest.take(guest.id);
+    await emailsPerIp.take(clientIp(c));
+    await emailsPerGuest.take(guest.id);
     if (email) {
         const [taken] = await db
             .select({ id: guests.id })
@@ -988,8 +1009,8 @@ eventRoutes.post("/v1/e/:code/email", async (c) => {
 eventRoutes.post("/v1/e/:code/restore/send", async (c) => {
     const event = await eventByCode(c);
     const { email } = await body(c, RestoreSendRequest);
-    restoreSendsPerIp.take(clientIp(c));
-    restoreSendsPerEmail.take(email);
+    await restoreSendsPerIp.take(clientIp(c));
+    await restoreSendsPerEmail.take(email);
     const [guest] = await db
         .select({ id: guests.id, email: guests.email })
         .from(guests)
@@ -1007,7 +1028,7 @@ eventRoutes.post("/v1/e/:code/restore/send", async (c) => {
 eventRoutes.post("/v1/e/:code/restore", async (c) => {
     const event = await eventByCode(c);
     const input = await body(c, RestoreRequest);
-    restoresPerIp.take(clientIp(c));
+    await restoresPerIp.take(clientIp(c));
     const issuedAfter = new Date(Date.now() - RESTORE_DAYS * 86_400_000);
     const guest = await db.transaction(async (tx) => {
         const [found] = await tx

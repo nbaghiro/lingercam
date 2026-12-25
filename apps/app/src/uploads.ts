@@ -32,7 +32,14 @@ const failedKey = (code: string) => `uploadsFailed:${code}`;
 const keptKey = (code: string) => `uploadsKept:${code}`;
 const unreadableKey = (code: string) => `uploadsUnreadable:${code}`;
 
-const FINAL = new Set(["no-shots-left", "not-shooting", "not-joined", "not-found", "not-open"]);
+const FINAL = new Set([
+    "no-shots-left",
+    "not-shooting",
+    "not-joined",
+    "removed",
+    "not-found",
+    "not-open",
+]);
 
 const JPEG = "image/jpeg";
 const WEB = Platform.OS === "web";

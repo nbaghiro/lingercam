@@ -42,6 +42,8 @@ linger/
 │   │   │   ├── shots.ts         reserve, signed upload, confirm, develop job, gallery, report, hide
 │   │   │   ├── reveal.ts        schedule and run the reveal
 │   │   │   ├── notify.ts        push tokens, push and receipts, reveal and restore email
+│   │   │   ├── limits.ts        rate limits kept in Postgres, shared by every instance
+│   │   │   ├── support.ts       support commands: exports, deletions, guests, reports, suspensions
 │   │   │   ├── billing.ts       RevenueCat claim and webhook, Stripe Checkout and webhook
 │   │   │   ├── seed.ts          demo host and events for local QA
 │   │   │   └── *.test.ts        beside each concept

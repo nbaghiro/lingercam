@@ -5,7 +5,8 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import { boss, db, emailCodes, guests, hosts, pushTokens, sessions } from "./db.ts";
-import { ApiError, body, clientIp, deviceOf, devRoutes, limiter, log, maskEmail } from "./http.ts";
+import { ApiError, body, clientIp, deviceOf, devRoutes, log, maskEmail } from "./http.ts";
+import { limiter } from "./limits.ts";
 import { mail } from "./notify.ts";
 import { deleteHost } from "./deletion.ts";
 
@@ -160,11 +161,11 @@ export const accounts = new Hono();
 
 accounts.post("/v1/auth/email/start", async (c) => {
     const { email } = await body(c, z.object({ email: Email }));
-    startsPerIp.take(clientIp(c));
+    await startsPerIp.take(clientIp(c));
     const fixed = fixedCode(email);
     if (fixed === null) {
-        startsPerEmail.take(email);
-        startsPerEmailDay.take(email);
+        await startsPerEmail.take(email);
+        await startsPerEmailDay.take(email);
     }
     const code = fixed ?? String(randomInt(0, 1_000_000)).padStart(6, "0");
     const expiresAt = new Date(Date.now() + CODE_MINUTES * 60_000);
@@ -199,9 +200,9 @@ accounts.post("/v1/auth/email/verify", async (c) => {
             name: z.string().trim().min(1).max(NAME_MAX).optional(),
         }),
     );
-    verifiesPerIp.take(clientIp(c));
+    await verifiesPerIp.take(clientIp(c));
     const fixed = fixedCode(input.email) !== null;
-    if (fixed) fixedMisses.check(input.email);
+    if (fixed) await fixedMisses.check(input.email);
     const [row] = await db
         .update(emailCodes)
         .set({ attempts: sql`${emailCodes.attempts} + 1` })
@@ -227,14 +228,15 @@ accounts.post("/v1/auth/email/verify", async (c) => {
         }
         throw new ApiError(400, "code-expired", "That code has expired. Ask for a new one.");
     }
-    // Recheck after the database await so concurrent results share one remaining budget.
-    if (fixed) fixedMisses.check(input.email);
+    // Every guess at a fixed code holds a miss before the comparison, so parallel guesses share
+    // one budget; a right guess hands it back.
+    if (fixed) await fixedMisses.take(input.email);
     const expected = Buffer.from(row.codeHash, "hex");
     const given = Buffer.from(hashCode(input.email, input.code), "hex");
     if (!timingSafeEqual(expected, given)) {
-        if (fixed) fixedMisses.hit(input.email);
         throw new ApiError(400, "wrong-code", "That code doesn't match. Check the email again.");
     }
+    if (fixed) await fixedMisses.giveBack(input.email);
     const [consumed] = await db
         .delete(emailCodes)
         .where(and(eq(emailCodes.email, input.email), eq(emailCodes.codeHash, row.codeHash)))

@@ -3,7 +3,8 @@
 How to answer the requests the privacy policy and the Delete your account page offer by email to
 support@lingercam.app: deleting an account, a copy of someone's data, a correction, an objection,
 and a guest asking to leave an event. The policy promises an answer within 30 days. Aim for a
-week.
+week. It also covers what LingerCam does itself when a photo is reported: hiding or removing a
+photo and suspending an event, which the terms allow.
 
 The commands are in `apps/api/src/support.ts`. A command that changes something first prints what
 it would do, and does it only when run again with `--yes`.
@@ -68,6 +69,11 @@ Every command prints JSON. `export` output holds personal data: send it, then de
   the guest as in "A guest leaving an event" below, check who's asking, then
   `support rename-guest <event code> <guest id> "<new name>"` shows the change and `--host-confirmed --yes` makes
   it. Reply with "Your name is changed" below.
+- **A guest's email:** a guest can ask for the email they gave to be removed and keep their place.
+  Check who's asking and confirm with the host as for a name, then
+  `support forget-email <event code> <guest id>` shows the guest and whether an email is on file,
+  and `--host-confirmed --yes` removes it. They then get no reveal email, and can't use email to
+  find their photos again from another phone. Reply with "Your email is removed" below.
 - **An email address:** it can't be changed. The person signs in with the new address as a new
   account, and can ask for the old one to be deleted.
 
@@ -88,6 +94,47 @@ Every command prints JSON. `export` output holds personal data: send it, then de
 LingerCam uses data only to run the service: no ads, no selling, no training. An objection to that
 use means the person wants to stop using LingerCam, so offer to delete their account or remove
 them from an event, and do it once they confirm.
+
+## Acting on a report
+
+Every report sends an email to support@lingercam.app with the event, the photo id and who took
+it. Three reports from different people hide the photo from guests on their own, and the host can
+hide it, show it again or remove the guest from the photo's menu. LingerCam steps in when the host
+doesn't, or when the photo is something nobody should keep: sexual content involving a minor,
+intimate images shared without consent, or a credible threat. For those, also report it to the
+authorities, and remove it only once they say the copy they need is kept.
+
+1. `support photo <photo id>` shows the event code and title, who took it and their guest id,
+   whether it's hidden, how many reports it has, and a link to the photo that works for an hour.
+   Open it in a private window and don't save it.
+2. Pick the smallest step that settles it:
+   - **Hide it.** `support hide-photo <photo id>` shows the photo's event and photographer;
+     `--yes` hides it from every guest. The host still sees it, marked hidden, and can't show it
+     again. `support show-photo <photo id> --yes` lifts that hold: the photo stays hidden, and the
+     host can show it again from its menu.
+   - **Remove it.** `support remove-photo <photo id> --yes` deletes the photo for everyone, the
+     same as the photographer's Remove. It can't be undone.
+   - **Remove the guest.** Find their guest id with `support photo`, then
+     `support remove-guest <event code> <guest id> --host-confirmed --yes` as in "A guest leaving
+     an event". Ask the host first unless the photo is one of the kinds above.
+   - **Suspend the event**, below, when the event itself is the problem.
+3. Reply to the person who wrote, if anyone did, with "We've acted on your report" below.
+
+## Suspending an event
+
+For an event that breaks the terms as a whole, such as one made to share abuse. Suspending takes
+it away from everyone and deletes nothing:
+
+1. `support events "<part of the name>"` finds the code and the host's email.
+2. `support suspend <event code>` shows the event, its host and whether it's suspended already;
+   `--yes` suspends it. The event, its invite page and its photos then answer as if they didn't
+   exist, for guests and for the host, it leaves the host's and the guests' lists, nobody can
+   join, and its clock stops, so it doesn't end or reveal.
+3. Write to the host at the account address with "Your event is suspended" below.
+4. `support unsuspend <event code> --yes` gives it back as it was, if the host shows it was a
+   mistake. Its clock starts again, so an event that should have ended or revealed meanwhile does
+   it straight away and sends its reveal. To remove it for good, delete the host's account as
+   above, or unsuspend it and ask the host to delete the event.
 
 ## Replies
 
@@ -121,6 +168,22 @@ them from an event, and do it once they confirm.
 
 > We've removed you from [event]: your name, your email and the photos you took there. Photos that
 > other people already saved to their phones stay with them.
+
+**Your email is removed:**
+
+> We've removed your email from [event]. You're still in the event under your name, but we won't
+> email you when the photos are ready, so open the event on this phone to see them.
+
+**We've acted on your report:**
+
+> Thanks for telling us about the photo at [event]. We've looked at it and [hidden it from the
+> event / removed it]. You don't need to do anything else.
+
+**Your event is suspended:**
+
+> We've suspended your LingerCam event [event] because [reason]. While it's suspended, nobody can
+> open it, you included, and nothing in it is deleted. If you think this is a mistake, reply to
+> this email and tell us why.
 
 ## Keeping a record
 

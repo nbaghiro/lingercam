@@ -109,35 +109,3 @@ export function clientIp(c: Context): string {
         return "local";
     }
 }
-
-const hits = new Map<string, number[]>();
-
-export function forgetLimits(): void {
-    hits.clear();
-}
-
-function recent(key: string, windowMs: number, now: number): number[] {
-    const kept = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-    if (hits.size > 50_000) {
-        for (const [k, times] of hits) if (now - (times.at(-1) ?? 0) > 86_400_000) hits.delete(k);
-    }
-    hits.set(key, kept);
-    return kept;
-}
-
-export function limiter(name: string, max: number, windowMs: number) {
-    const refuse = () =>
-        new ApiError(429, "too-many", "That's a lot of tries. Wait a few minutes and try again.");
-    return {
-        check(id: string): void {
-            if (recent(`${name}:${id}`, windowMs, Date.now()).length >= max) throw refuse();
-        },
-        hit(id: string): void {
-            recent(`${name}:${id}`, windowMs, Date.now()).push(Date.now());
-        },
-        take(id: string): void {
-            this.check(id);
-            this.hit(id);
-        },
-    };
-}

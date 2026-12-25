@@ -1,6 +1,7 @@
 import { canSeeShot, type Viewer } from "@linger/core/shots";
 import { JoinRequest, normalizeJoinCode } from "@linger/core/events";
 import { and, asc, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
 import {
     db,
     events,
@@ -13,11 +14,13 @@ import {
     startQueue,
     stopQueue,
 } from "./db.ts";
-import { deleteHost } from "./deletion.ts";
+import { afterUploadsExpire, deleteHost, removeLater } from "./deletion.ts";
 import { guestAt, removeGuest, type EventRow } from "./events.ts";
+import { advance, sendHeldRevealEmails } from "./reveal.ts";
 import { downloadUrl, keys } from "./storage.ts";
 
 const EXPORT_LINK_SECONDS = 7 * 86_400;
+const LOOK_LINK_SECONDS = 3_600;
 
 const normalEmail = (email: string) => email.trim().toLowerCase();
 
@@ -313,13 +316,197 @@ export async function renameGuestAt(
     return { ...result, renamed: true };
 }
 
+export type ForgottenEmail =
+    { found: false } | { found: true; forgot: boolean; name: string; hadEmail: boolean };
+
+export async function forgetGuestEmail(
+    code: string,
+    guestId: string,
+    confirmed: boolean,
+): Promise<ForgottenEmail> {
+    const event = await eventByCode(code);
+    const guest = await guestAt(event, guestId);
+    if (!guest) return { found: false };
+    const result = {
+        found: true as const,
+        forgot: false,
+        name: guest.name,
+        hadEmail: !!guest.email,
+    };
+    if (!confirmed) return result;
+    await db
+        .update(guests)
+        .set({ email: null, emailedAt: null, restoreHash: null, restoreIssuedAt: null })
+        .where(eq(guests.id, guest.id));
+    return { ...result, forgot: true };
+}
+
+async function photoRow(id: string) {
+    if (!z.uuid().safeParse(id).success) return null;
+    const [row] = await db
+        .select({ shot: shots, event: events, guest: guests })
+        .from(shots)
+        .innerJoin(events, eq(events.id, shots.eventId))
+        .innerJoin(guests, eq(guests.id, shots.guestId))
+        .where(eq(shots.id, id));
+    return row ?? null;
+}
+
+export type PhotoLine =
+    | { found: false }
+    | {
+          found: true;
+          event: string;
+          title: string;
+          photographer: string;
+          guestId: string;
+          state: string;
+          hidden: boolean;
+          hiddenByLingerCam: boolean;
+          reports: number;
+          takenAt: string;
+          url: string | null;
+      };
+
+/** What a report is about, with a link that works for an hour, to look before acting. */
+export async function photoById(id: string): Promise<PhotoLine> {
+    const row = await photoRow(id);
+    if (!row) return { found: false };
+    const { shot, event, guest } = row;
+    return {
+        found: true,
+        event: event.code,
+        title: event.settings.title,
+        photographer: guest.name,
+        guestId: guest.id,
+        state: shot.state,
+        hidden: shot.hidden,
+        hiddenByLingerCam: shot.moderatedAt !== null,
+        reports: shot.reports,
+        takenAt: shot.takenAt.toISOString(),
+        url:
+            shot.state === "developed"
+                ? await downloadUrl(keys.shot(event.id, shot.id, "developed"), LOOK_LINK_SECONDS)
+                : null,
+    };
+}
+
+export type PhotoChange =
+    { found: false } | { found: true; changed: boolean; event: string; photographer: string };
+
+async function changePhoto(
+    id: string,
+    confirmed: boolean,
+    change: (row: NonNullable<Awaited<ReturnType<typeof photoRow>>>) => Promise<void>,
+): Promise<PhotoChange> {
+    const row = await photoRow(id);
+    if (!row) return { found: false };
+    const result = {
+        found: true as const,
+        changed: false,
+        event: row.event.code,
+        photographer: row.guest.name,
+    };
+    if (!confirmed) return result;
+    await change(row);
+    return { ...result, changed: true };
+}
+
+/** Hidden from every guest, and the host can't show it again until `show-photo`. */
+export function hidePhoto(id: string, confirmed: boolean): Promise<PhotoChange> {
+    return changePhoto(id, confirmed, async ({ shot }) => {
+        await db
+            .update(shots)
+            .set({ hidden: true, moderatedAt: new Date() })
+            .where(eq(shots.id, shot.id));
+    });
+}
+
+/**
+ * Lifts LingerCam's hold and leaves the photo hidden: whether it was hidden before, by the host or
+ * by reports, isn't kept, so showing it again is the host's call.
+ */
+export function showPhoto(id: string, confirmed: boolean): Promise<PhotoChange> {
+    return changePhoto(id, confirmed, async ({ shot }) => {
+        await db.update(shots).set({ moderatedAt: null }).where(eq(shots.id, shot.id));
+    });
+}
+
+/** Gone for everyone, as when its photographer removes it; the shot isn't given back. */
+export function removePhoto(id: string, confirmed: boolean): Promise<PhotoChange> {
+    return changePhoto(id, confirmed, async ({ shot }) => {
+        await db.delete(shots).where(eq(shots.id, shot.id));
+        await removeLater(keys.shotFolder(shot.eventId, shot.id));
+        if (shot.state === "reserved") {
+            await removeLater(keys.shotFolder(shot.eventId, shot.id), afterUploadsExpire());
+        }
+    });
+}
+
+export type Suspension =
+    | { found: false }
+    | {
+          found: true;
+          changed: boolean;
+          code: string;
+          title: string;
+          suspended: boolean;
+          hostName: string;
+          hostEmail: string;
+      };
+
+/**
+ * A suspended event answers like one that doesn't exist, for its guests and its host, and
+ * sends no reveal; nothing in it is deleted, so `unsuspend` brings it back as it was.
+ */
+export async function suspendEvent(
+    code: string,
+    suspend: boolean,
+    confirmed: boolean,
+): Promise<Suspension> {
+    const normal = normalizeJoinCode(code) ?? code.trim().toUpperCase();
+    const [row] = await db
+        .select({ event: events, hostName: hosts.name, hostEmail: hosts.email })
+        .from(events)
+        .innerJoin(hosts, eq(hosts.id, events.hostId))
+        .where(eq(events.code, normal));
+    if (!row) return { found: false };
+    const result = {
+        found: true as const,
+        changed: false,
+        code: row.event.code,
+        title: row.event.settings.title,
+        suspended: row.event.suspendedAt !== null,
+        hostName: row.hostName,
+        hostEmail: row.hostEmail,
+    };
+    if (!confirmed || result.suspended === suspend) return result;
+    await db
+        .update(events)
+        .set({ suspendedAt: suspend ? new Date() : null })
+        .where(eq(events.id, row.event.id));
+    if (!suspend) {
+        // A suspended event's clock stops, so one that was due to end or reveal does it now.
+        const after = await advance(row.event.id);
+        if (after && row.event.state === "revealed") await sendHeldRevealEmails(after);
+    }
+    return { ...result, changed: true, suspended: suspend };
+}
+
 const USAGE = `Usage, from apps/api:
   pnpm --silent support export <email> [--host-confirmed <guest id>]
   pnpm --silent support delete <email> [--yes]
   pnpm --silent support events "<part of the event's name>"
   pnpm --silent support guests <event code>
   pnpm --silent support rename-guest <event code> <guest id> "<new name>" [--host-confirmed --yes]
-  pnpm --silent support remove-guest <event code> <guest id> [--host-confirmed --yes]`;
+  pnpm --silent support remove-guest <event code> <guest id> [--host-confirmed --yes]
+  pnpm --silent support forget-email <event code> <guest id> [--host-confirmed --yes]
+  pnpm --silent support photo <photo id>
+  pnpm --silent support hide-photo <photo id> [--yes]
+  pnpm --silent support show-photo <photo id> [--yes]
+  pnpm --silent support remove-photo <photo id> [--yes]
+  pnpm --silent support suspend <event code> [--yes]
+  pnpm --silent support unsuspend <event code> [--yes]`;
 
 async function run(args: string[]): Promise<unknown> {
     const [command, first, second, third, fourth, fifth] = args;
@@ -348,6 +535,22 @@ async function run(args: string[]): Promise<unknown> {
             (args.length === 5 && third === "--host-confirmed" && fourth === "--yes"))
     )
         return removeGuestAt(first, second, fourth === "--yes");
+    if (
+        command === "forget-email" &&
+        second &&
+        (args.length === 3 ||
+            (args.length === 5 && third === "--host-confirmed" && fourth === "--yes"))
+    )
+        return forgetGuestEmail(first, second, fourth === "--yes");
+    if (command === "photo" && args.length === 2) return photoById(first);
+    const yes = args.length === 3 && second === "--yes";
+    if (args.length === 2 || yes) {
+        if (command === "hide-photo") return hidePhoto(first, yes);
+        if (command === "show-photo") return showPhoto(first, yes);
+        if (command === "remove-photo") return removePhoto(first, yes);
+        if (command === "suspend") return suspendEvent(first, true, yes);
+        if (command === "unsuspend") return suspendEvent(first, false, yes);
+    }
     throw new Error(USAGE);
 }
 
