@@ -178,7 +178,7 @@ test("photos still developing at the reveal join the moment, over a grid back at
 
     // Stands in for a busy worker: nothing is developed at the reveal, then two, then all eight.
     let developed = 0;
-    await ana.page.route("**/v1/e/*/gallery*", async (route) => {
+    await ana.context.route("**/v1/e/*/gallery*", async (route) => {
         const response = await route.fetch();
         const page = (await response.json()) as { kind: string; total: number; items?: unknown[] };
         if (page.kind !== "photos" || !page.items) return route.fulfill({ response });
@@ -187,7 +187,14 @@ test("photos still developing at the reveal join the moment, over a grid back at
         const photographers = developed > 4 ? 2 : Math.min(developed, 1);
         return route.fulfill({
             response,
-            json: { ...page, items, total: developed, mine, photographers },
+            json: {
+                ...page,
+                items,
+                total: developed,
+                pending: page.total - developed,
+                mine,
+                photographers,
+            },
         });
     });
     await ana.page.goto(`/e/${code}`);
@@ -200,12 +207,17 @@ test("photos still developing at the reveal join the moment, over a grid back at
 
     await expect(ana.page.getByText("8 photos developing")).toBeVisible({ timeout: 45_000 });
     await expect(ana.page.getByText("No photos were taken at this event.")).toHaveCount(0);
+    const newcomer = await ana.context.newPage();
+    await newcomer.goto(`/e/${code}`);
+    await expect(newcomer.getByText("8 photos developing")).toBeVisible();
     developed = 2;
     await expect(ana.page.getByText("2 moments, 1 photographer.")).toBeVisible();
     expect((await title.boundingBox())?.y).toBe(atTop?.y);
     developed = 8;
     await expect(ana.page.getByText("8 moments, 2 photographers.")).toBeVisible();
     await expect(ana.page.getByText("4 of these are yours.")).toBeVisible();
+    await expect(newcomer.getByText("8 moments, 2 photographers.")).toBeVisible();
+    await newcomer.close();
     expect(ana.errors).toEqual([]);
 });
 
@@ -225,11 +237,17 @@ test("photos already on screen are never described as still to load", async ({ b
         ),
     ).toBeVisible({ timeout: 45_000 });
     await dev.context.setOffline(true);
+    await expect(
+        dev.page.getByText("You're offline. New photos will show when you're back online."),
+    ).toBeVisible();
     await dev.page.getByRole("button", { name: "Try again" }).click();
     await expect(
         dev.page.getByText("You're offline. New photos will show when you're back online."),
     ).toBeVisible();
     await expect(dev.page.getByText(/The photos are ready/)).toHaveCount(0);
+    await dev.page.unroute("**/v1/**");
+    await dev.context.setOffline(false);
+    await expect(dev.page.getByRole("button", { name: "Try again" })).toHaveCount(0);
     await expect(dev.page.getByLabel("Photo by Dev")).toBeVisible();
 });
 

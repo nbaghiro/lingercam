@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95); the reveal moment and right-away events checked 2026-12-23 (F99). |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95); the reveal moment and right-away events checked 2026-12-25 (F99). |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -860,6 +860,9 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       cards landing away from their tiles; it now goes back to the top. With photos already on
       screen, a failed refresh said "The photos are ready" and would load later; it now says new
       photos will show.
+      2026-12-25. The API counts uploads still developing within the viewer's gallery, including
+      on first opening after reveal. The browser listens for offline and online changes even
+      when its network type stays the same.
 - [ ] **F100.** The moment on a physical iPhone and an Android phone, opened from the reveal
       notification, which the simulators can't show: the success haptic on See every moment, the
       fan and the settle at full frame rate, and the cross-fade with Reduce Motion on.
@@ -1127,3 +1130,5 @@ unchecked.
   state.
 - 2026-12-24. LCM-14 now uses F92 to F95 to keep the joining records distinct. Added
   automated lifecycle and developing grid checks. The time tests end events through the host API.
+
+- 2026-12-25. F99 covers opening after reveal during development and live browser connectivity.

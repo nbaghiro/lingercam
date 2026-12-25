@@ -51,6 +51,7 @@ export const GalleryPage = z.discriminatedUnion("kind", [
     }),
     z.object({
         kind: z.literal("photos"),
+        pending: z.number().int().nonnegative().optional(),
         total: z.number().int(),
         mine: z.number().int(),
         photographers: z.number().int(),

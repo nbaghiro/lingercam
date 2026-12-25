@@ -770,3 +770,5 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   or receiving a fresh summary updates an existing activity, including after a restart. A closed
   event uses its latest reveal deadline and photo count. Devices need a rebuilt iOS app for the
   native module changes. F95 in `launch-review.md`.
+- 2026-12-25. A revealed gallery includes an optional pending count scoped to the viewer and
+  roll. Check for those photos every four seconds for up to a minute, even on a fresh visit.

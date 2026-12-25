@@ -1,5 +1,4 @@
 import { HIGHLIGHT_COUNTS, shootingPhase, type GalleryItem } from "@linger/core/shots";
-import { useNetInfo } from "@react-native-community/netinfo";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -55,7 +54,7 @@ import {
 import { InviteSheet, shareLink } from "@/invite";
 import { HostRow, ManageButton } from "@/manage";
 import { Moment, type TileTarget } from "@/moment";
-import { useOnReconnect } from "@/network";
+import { useOffline, useOnReconnect } from "@/network";
 import { EmailCard, NotifyCard, cancelReminder, remindAtReveal, useEventOnScreen } from "@/notify";
 import { People } from "@/people";
 import { openPhotoSettings } from "@/save";
@@ -134,7 +133,7 @@ export function EventScreen() {
     const insets = useSafeAreaInsets();
     const reduceMotion = useReduceMotion();
     const [shownTiles] = useState(() => new Set<string>());
-    const net = useNetInfo();
+    const offline = useOffline();
     const tileWidth = useTileWidth();
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
     const gallery = useGallery(code);
@@ -186,29 +185,24 @@ export function EventScreen() {
             : first === undefined && (event?.state === "revealed" || event?.state === "archived");
 
     const focused = useIsFocused();
-    // Photos taken in the last seconds can still be developing when the event reveals, so the
-    // count from before says how many to wait for. Some may never come (one can fail to develop,
-    // and a guest may only see their own), so the wait ends.
-    const [expected, setExpected] = useState(0);
-    if (first?.kind === "developing" && first.total !== expected) setExpected(first.total);
     const [waitedLong, setWaitedLong] = useState(false);
-    const stillDeveloping = photos && !waitedLong ? Math.max(0, expected - first.total) : 0;
-    const awaiting = stillDeveloping > 0;
+    const pending = photos ? (first.pending ?? 0) : 0;
+    const awaiting = pending > 0 && !waitedLong && !shooting;
     useEffect(() => {
         if (!awaiting) return;
         const id = setTimeout(() => setWaitedLong(true), STILL_DEVELOPING_MS);
         return () => clearTimeout(id);
     }, [awaiting]);
-    useEffect(() => {
-        if (!awaiting || !focused) return;
-        const id = setInterval(() => {
-            if (AppState.currentState === "active") renewGallery(code).catch(() => null);
-        }, CATCH_UP_POLL_MS);
-        return () => clearInterval(id);
-    }, [awaiting, code, focused]);
 
+    const polling = useRef(false);
     const reloadAll = () => {
-        refreshGallery(code).catch(() => null);
+        if (awaiting && polling.current) return;
+        polling.current = true;
+        (awaiting ? renewGallery(code) : refreshGallery(code))
+            .finally(() => {
+                polling.current = false;
+            })
+            .catch(() => null);
         summary.reload();
     };
     const tick = useEffectEvent(() => {
@@ -244,7 +238,7 @@ export function EventScreen() {
         ? nearReveal
             ? REVEAL_POLL_MS
             : POLL_MS
-        : catchingUp
+        : catchingUp || awaiting
           ? CATCH_UP_POLL_MS
           : photos && shooting
             ? POLL_MS
@@ -329,8 +323,6 @@ export function EventScreen() {
     }, [event?.revealsAt, developing]);
 
     const unreachable = gallery.error?.code === "network" || gallery.error?.code === "timeout";
-    // The request failing says nothing about which side is down; the phone's own connection does.
-    const offline = unreachable && net.isConnected === false;
     const gone =
         event !== undefined &&
         (summary.error?.code === "not-found" || gallery.error?.code === "not-found");
@@ -690,7 +682,7 @@ export function EventScreen() {
             {first && rows.length === 0 && !(roll && rollGallery.loading) ? (
                 <Text variant="small" tone="ash" align="center" style={styles.empty}>
                     {awaiting
-                        ? t("event.developingAll", { count: stillDeveloping })
+                        ? t("event.developingAll", { count: pending })
                         : photos && !shooting
                           ? t("event.emptyRevealed")
                           : shooting

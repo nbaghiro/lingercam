@@ -1,5 +1,5 @@
-import NetInfo from "@react-native-community/netinfo";
-import { useEffect, useEffectEvent } from "react";
+import NetInfo, { useNetInfo } from "@react-native-community/netinfo";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 
 // Configuring NetInfo replaces its state and forgets every listener added before, so it is done
@@ -42,4 +42,24 @@ export function onReconnect(listener: () => void): () => void {
 export function useOnReconnect(callback: () => void): void {
     const run = useEffectEvent(callback);
     useEffect(() => onReconnect(() => run()), []);
+}
+
+function subscribeBrowser(listener: () => void) {
+    if (Platform.OS !== "web") return () => {};
+    window.addEventListener("offline", listener);
+    window.addEventListener("online", listener);
+    return () => {
+        window.removeEventListener("offline", listener);
+        window.removeEventListener("online", listener);
+    };
+}
+
+export function useOffline(): boolean {
+    const net = useNetInfo();
+    const browserOffline = useSyncExternalStore(
+        subscribeBrowser,
+        () => Platform.OS === "web" && navigator.onLine === false,
+        () => false,
+    );
+    return Platform.OS === "web" ? browserOffline : net.isConnected === false;
 }

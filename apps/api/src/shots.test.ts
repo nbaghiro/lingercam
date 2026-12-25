@@ -499,8 +499,25 @@ describe("after the reveal", () => {
         const a = await join(event.code, "A");
         const b = await join(event.code, "B");
         await developShot(await shoot(event.code, a.device));
-        await developShot(await shoot(event.code, b.device));
-        expect((await call("GET", `/v1/e/${event.code}/gallery`, { token })).body.total).toBe(2);
+        const pending = await shoot(event.code, b.device);
+        const path = `/v1/e/${event.code}/gallery`;
+        expect((await call("GET", path, { token })).body).toMatchObject({
+            total: 1,
+            pending: 1,
+            photographers: 1,
+        });
+        expect((await call("GET", path, { device: a.device })).body).toMatchObject({
+            total: 1,
+            pending: 0,
+        });
+        expect((await call("GET", path, { device: b.device })).body).toMatchObject({
+            total: 0,
+            pending: 1,
+            mine: 0,
+            items: [],
+        });
+        await developShot(pending);
+        expect((await call("GET", path, { token })).body).toMatchObject({ total: 2, pending: 0 });
         const own = await call("GET", `/v1/e/${event.code}/gallery`, { device: a.device });
         expect(own.body.total).toBe(1);
         expect(own.body.items?.[0]?.photographer?.name).toBe("A");
