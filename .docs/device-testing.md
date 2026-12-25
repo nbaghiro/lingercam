@@ -206,7 +206,7 @@ Run it once per backend. Mark each line ✓, ✗ (with a note) or n/a.
 | Everyday | Largest text size; VoiceOver on the join sheet and camera; Reduce Motion | | |
 | Everyday | Notifications denied, then turned on from the card | | |
 | Everyday | Background, kill and reopen during an upload | | |
-| Everyday | Weak or dropped network: tiles load again when it's back (F24) | | |
+| Everyday | Weak or dropped network: tiles load again when it's back | | |
 
 Safari as a guest needs HTTPS for the camera, which staging has. To try it against the local
 backend, run `cloudflared tunnel --url http://localhost:8173` and open the `trycloudflare.com`
@@ -228,7 +228,7 @@ staging is simpler for this one.
 - **The app loads but nothing appears:** the API isn't running, or the Wi-Fi address changed. Run
   `pnpm device:on` again and restart the API and Metro.
 - **Photos stay grey:** storage was stopped (check `docker ps`); restart it with `pnpm device:on`.
-  Grey tiles then need the app reopened until F24 is fixed.
+  The photos come back by themselves within 30 seconds, or at once with Try again.
 - **Signing errors:** in Xcode open `apps/app/ios/LingerCam.xcworkspace`, select the LingerCam and
   LingerActivity targets → Signing & Capabilities → Team, then build again.
 

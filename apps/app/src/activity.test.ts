@@ -25,6 +25,7 @@ const live: EventSummary = {
     full: false,
     guestLimit: 10,
     look: "warm-98@1",
+    visibility: "everyone",
     now: "2026-12-24T19:00:00Z",
     startsAt: "2026-12-24T18:00:00Z",
     endsAt: "2026-12-24T22:00:00Z",

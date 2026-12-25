@@ -17,11 +17,12 @@ import {
     type EventState,
     type EventSummary,
     type Guest,
+    type Face,
     type Person,
     type SummaryViewer,
 } from "@linger/core/events";
 import { revealTime } from "@linger/core/reveal";
-import { canSeePhotos, type Viewer } from "@linger/core/shots";
+import { canSeePhotos, photoAccess, type Viewer } from "@linger/core/shots";
 import { tier } from "@linger/core/pricing";
 import {
     and,
@@ -64,6 +65,7 @@ import {
     keys,
     MAX_UPLOAD_BYTES,
     objectSize,
+    photoUrl,
     remove,
     uploadUrl,
 } from "./storage.ts";
@@ -264,10 +266,17 @@ export function photosOut(event: EventRow, now: Date): boolean {
     return canSeePhotos(event, { kind: "host", hostId: event.hostId }, now);
 }
 
-export function countedShots(event: EventRow, now: Date, seesHidden: boolean): SQL {
+/** Every photo taken until the photos are out, then only the ones this viewer can see. */
+export function countedShots(event: EventRow, now: Date, viewer: Viewer): SQL | undefined {
     if (!photosOut(event, now)) return inArray(shots.state, [...TAKEN_STATES]);
-    const developed = eq(shots.state, "developed");
-    return seesHidden ? developed : (and(developed, eq(shots.hidden, false)) ?? developed);
+    if (viewer.kind === "anonymous" && event.settings.visibility === "host-only") return sql`false`;
+    return and(
+        eq(shots.state, "developed"),
+        viewer.kind === "host" ? undefined : eq(shots.hidden, false),
+        viewer.kind === "guest" && photoAccess(event, viewer, now) === "own"
+            ? eq(shots.guestId, viewer.guestId)
+            : undefined,
+    );
 }
 
 type Looking = { role: "host" | "guest"; guest: GuestRow } | { role: "none"; removed: boolean };
@@ -290,7 +299,20 @@ async function summary(event: EventRow, looking: Looking): Promise<EventSummary>
     const [photos] = await db
         .select({ n: count(), people: countDistinct(shots.guestId) })
         .from(shots)
-        .where(and(eq(shots.eventId, event.id), countedShots(event, now, false)));
+        .where(
+            and(
+                eq(shots.eventId, event.id),
+                countedShots(
+                    event,
+                    now,
+                    looking.role === "guest"
+                        ? { kind: "guest", guestId: looking.guest.id }
+                        : looking.role === "host"
+                          ? { kind: "host", hostId: event.hostId }
+                          : { kind: "anonymous" },
+                ),
+            ),
+        );
     const s = event.settings;
     const allowance = event.unlimitedShots ? null : s.shotsPerGuest;
     const viewer: SummaryViewer =
@@ -323,6 +345,7 @@ async function summary(event: EventRow, looking: Looking): Promise<EventSummary>
         revealsAt: revealTime(s).toISOString(),
         shotsPerGuest: allowance,
         look: s.look,
+        visibility: s.visibility,
         guestCount: n,
         full: n >= event.guestLimit,
         guestLimit: looking.role === "host" ? event.guestLimit : null,
@@ -940,7 +963,8 @@ eventRoutes.get("/v1/e/:code/people", async (c) => {
     const event = await eventByCode(c);
     const { viewer } = await viewerFor(c, event);
     await hostGuest(event);
-    const counted = countedShots(event, new Date(), viewer.kind === "host");
+    const now = new Date();
+    const counted = countedShots(event, now, viewer);
     const rows = await db
         .select({
             id: guests.id,
@@ -954,14 +978,38 @@ eventRoutes.get("/v1/e/:code/people", async (c) => {
         .where(eq(guests.eventId, event.id))
         .groupBy(guests.id)
         .orderBy(desc(guests.isHost), desc(sql`count(${shots.id})`), guests.joinedAt);
+    const firsts = photosOut(event, now)
+        ? await db
+              .selectDistinctOn([shots.guestId], {
+                  guestId: shots.guestId,
+                  id: shots.id,
+                  placeholder: shots.placeholder,
+              })
+              .from(shots)
+              .where(and(eq(shots.eventId, event.id), counted, eq(shots.hidden, false)))
+              .orderBy(shots.guestId, shots.takenAt, shots.id)
+        : [];
+    const faces = new Map(
+        await Promise.all(
+            firsts.map(async ({ guestId, id, placeholder }): Promise<[string, Face]> => {
+                const thumbUrl = await photoUrl(keys.shot(event.id, id, "thumb"));
+                return [guestId, { id, thumbUrl, placeholder }];
+            }),
+        ),
+    );
     const people: Person[] = rows.map((r) => ({
         id: r.id,
         name: r.name,
         shots: r.shots,
         joinedAt: r.joinedAt.toISOString(),
         host: r.isHost,
+        face: faces.get(r.id) ?? null,
     }));
-    return c.json({ people, guestLimit: viewer.kind === "host" ? event.guestLimit : null });
+    return c.json({
+        people,
+        ownOnly: photoAccess(event, viewer, now) === "own",
+        guestLimit: viewer.kind === "host" ? event.guestLimit : null,
+    });
 });
 
 eventRoutes.post("/v1/e/:code/email", async (c) => {

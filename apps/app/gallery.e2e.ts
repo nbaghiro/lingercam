@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { photoSaver } from "./src/save.web";
 import { unzipSync } from "fflate";
 import { expect, test, type Browser, type Page, type Download } from "@playwright/test";
-import { call, eventsForFile, API, mail, shoot, until } from "./testing";
+import { call, eventsForFile, API, mail, shoot, STORAGE, until } from "./testing";
 const makeEvent = eventsForFile();
 const ANA_SHOTS = 31;
 const BEN_SHOTS = 3;
@@ -434,6 +434,346 @@ test("likes roll back offline, persist online and local hiding survives reopenin
     await expect(other.getByLabel("Photo by Ana").first()).toBeVisible();
 });
 
+const galleryOf = (event: string, guest?: string) => (url: URL) =>
+    url.pathname === `/v1/e/${event}/gallery` &&
+    (guest === undefined || url.searchParams.get("guest") === guest);
+
+test("a roll that fails to load says so, and Try again loads it", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.goto(`/e/${code}`);
+    await page.getByRole("button", { name: /People/ }).click();
+    const { people } = await call("GET", `/v1/e/${code}/people`, { device: ben });
+    const guest = (people as { id: string; name: string }[]).find((p) => p.name === "Ana")?.id;
+    const roll = galleryOf(code, guest);
+    await page.route(roll, (route) => route.abort());
+    await page.getByRole("button", { name: /^Ana, / }).click();
+    await expect(page.getByText("Ana's roll")).toBeVisible();
+    const retry = page.getByRole("button", { name: "Try again" });
+    await expect(retry).toBeVisible();
+    await expect(page.getByText(/No photos/)).toHaveCount(0);
+    await page.unroute(roll);
+    await retry.click();
+    await expect(page.getByLabel("Photo by Ana").first()).toBeVisible();
+    await expect(page.getByLabel("Photo by Ben")).toHaveCount(0);
+    await expect(retry).toHaveCount(0);
+});
+
+test("photos that fail to load offer a retry, and come back with storage", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    const storage = (url: URL) => url.host === STORAGE;
+    await page.route(storage, (route) => route.abort());
+    await page.goto(`/e/${code}`);
+    await expect(page.getByText(String(TOTAL), { exact: true })).toBeVisible();
+    await expect(page.getByText("Some photos couldn't be loaded.")).toBeVisible();
+    const retry = page.getByRole("button", { name: "Try again" });
+    const drawn = () =>
+        page
+            .locator('img[src*="/shots/"]')
+            .evaluateAll((all) => (all as HTMLImageElement[]).filter((i) => i.naturalWidth).length);
+    expect(await drawn()).toBe(0);
+    await page.unroute(storage);
+    await retry.click();
+    await expect.poll(drawn, { timeout: 3000 }).toBeGreaterThan(3);
+    await expect(retry).toHaveCount(0);
+});
+
+test("a failed load or refresh offers a retry that works", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    const api = (url: URL) => url.href.startsWith(`${API}/v1/e/`);
+    const retry = page.getByRole("button", { name: "Try again" });
+    await page.route(api, (route) => route.abort());
+    await page.goto(`/e/${code}`);
+    await expect(page.getByText("This event couldn't be loaded.")).toBeVisible();
+    await page.unroute(api);
+    await retry.click();
+    await expect(page.getByLabel("Photo by Ana").first()).toBeVisible();
+    await expect(retry).toHaveCount(0);
+
+    await page.route(api, (route) => route.abort());
+    await page.getByLabel("Photo by Ana").first().click();
+    await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(
+        page.getByText(
+            "LingerCam can't be reached right now. New photos will show once it's back.",
+        ),
+    ).toBeVisible();
+    await page.unroute(api);
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+});
+
+async function festival(browser: Browser) {
+    const context = await browser.newContext();
+    await context.addInitScript(() => {
+        localStorage.setItem("linger\\device", "seed-fstv28-guest-0");
+        localStorage.setItem("linger\\moment:FSTV28", "true");
+    });
+    return context.newPage();
+}
+
+test("a direct photo link stops at a failed page and retries on request", async ({ browser }) => {
+    const gallery = await call("GET", "/v1/e/FSTV28/gallery?limit=100", {
+        device: "seed-fstv28-guest-0",
+    });
+    const last = (gallery.items as { id: string }[]).at(-1);
+    assert(last);
+    const page = await festival(browser);
+    const next = (url: URL) => galleryOf("FSTV28")(url) && url.searchParams.has("cursor");
+    let tries = 0;
+    await page.route(next, (route) => {
+        tries++;
+        return route.abort();
+    });
+    await page.goto(`/e/FSTV28/${last.id}`);
+    const retry = page.getByRole("button", { name: "Try again" });
+    await expect(retry).toBeVisible();
+    await expect(page.getByText("The next photos couldn't be loaded.")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(retry).toBeVisible();
+    expect(tries).toBe(1);
+    await page.unroute(next);
+    await retry.click();
+    await expect(page.getByText("100 of 3,012")).toBeVisible();
+});
+
+test("a next page that fails can be loaded from the end of the grid", async ({ browser }) => {
+    const page = await festival(browser);
+    const next = (url: URL) => galleryOf("FSTV28")(url) && url.searchParams.has("cursor");
+    let asks = 0;
+    await page.route(next, (route) => {
+        asks++;
+        return route.abort();
+    });
+    await page.goto("/e/FSTV28");
+    await expect(page.getByText("3,012")).toBeVisible();
+    const retry = page.getByRole("button", { name: "Try again" }).last();
+    await page.mouse.move(200, 600);
+    await expect(async () => {
+        await page.mouse.wheel(0, 4000);
+        await expect(retry).toBeInViewport({ timeout: 300 });
+    }).toPass({ timeout: 20_000 });
+    const asked = asks;
+    await page.waitForTimeout(1500);
+    expect(asks).toBe(asked);
+    await page.unroute(next);
+    const loaded = page.waitForResponse((r) => next(new URL(r.url())) && r.ok());
+    await retry.click();
+    await loaded;
+    await expect(retry).not.toBeInViewport();
+});
+
+test("closing a photo far down the grid leaves the grid where it was", async ({ browser }) => {
+    const page = await festival(browser);
+    await page.goto("/e/FSTV28");
+    await expect(page.getByText("3,012")).toBeVisible();
+    await page.mouse.move(200, 600);
+    const scrolled = (ms: number) =>
+        page.evaluate(async (watch) => {
+            const until = performance.now() + watch;
+            let least = Infinity;
+            do {
+                await new Promise((next) => requestAnimationFrame(next));
+                const tops = [...document.querySelectorAll("div")].map((d) => d.scrollTop);
+                const top = Math.max(...tops);
+                // The grid reads 0 while the viewer covers it.
+                if (top > 0) least = Math.min(least, top);
+            } while (performance.now() < until);
+            return least === Infinity ? 0 : least;
+        }, ms);
+    await expect(async () => {
+        await page.mouse.wheel(0, 2500);
+        expect(await scrolled(200)).toBeGreaterThan(20_000);
+    }).toPass({ timeout: 20_000 });
+    await page.waitForTimeout(500);
+    const from = await scrolled(300);
+    const tiles = page.getByLabel(/^Photo by /);
+    const inView = await tiles.evaluateAll((all) =>
+        all.findIndex((tile) => {
+            const { top, bottom } = tile.getBoundingClientRect();
+            return top > 150 && bottom < window.innerHeight - 100;
+        }),
+    );
+    await tiles.nth(inView).click();
+    await expect(page.getByText(/ of 3,012$/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(await scrolled(1500)).toBe(from);
+});
+
+test("a photo stays on screen when an earlier one arrives late", async ({ browser }) => {
+    const event = await makeEvent({
+        title: "Late arrival",
+        startsIn: -60 * 60_000,
+        revealMode: "right-away",
+        look: "natural@1",
+    });
+    await shoot(event.code, ana, "Ana", 4, jpeg);
+    const path = `/v1/e/${event.code}/gallery`;
+    const { items } = await until(
+        () => call("GET", path, { device: ana }),
+        (g) => g.kind === "photos" && g.total === 4,
+    );
+    const second = (items as { id: string }[])[1]?.id;
+    const page = await asGuest(browser, ana);
+    await page.addInitScript(
+        (joinCode) => localStorage.setItem(`linger\\moment:${joinCode}`, "true"),
+        event.code,
+    );
+    await page.goto(`/e/${event.code}`);
+    await page.getByLabel("Photo by Ana").nth(1).click();
+    const shown = page.locator(`img[src*="/shots/${second}/developed"]`);
+    await expect(page.getByText("2 of 4")).toBeVisible();
+    await expect(shown).toBeInViewport({ ratio: 0.9 });
+
+    await shoot(event.code, ben, "Ben", 1, jpeg, new Date(Date.now() - 30 * 60_000));
+    await until(
+        () => call("GET", path, { device: ana }),
+        (g) => g.total === 5,
+    );
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.getByText("3 of 5")).toBeVisible();
+    await expect(shown).toBeInViewport({ ratio: 0.9 });
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByText("2 of 5")).toBeVisible();
+    await expect(shown).not.toBeInViewport();
+});
+
+test("a photo that fails far down the grid says so at the top, not above the grid", async ({
+    browser,
+}) => {
+    const page = await asGuest(browser, ben);
+    const failed = page.getByText("Some photos couldn't be loaded.");
+    await page.goto(`/e/${code}`);
+    await expect(page.getByLabel(/^Photo by /).first()).toBeVisible();
+    await page.route(
+        (url) => url.host === STORAGE,
+        (route) => route.abort(),
+    );
+    await page.mouse.move(200, 600);
+    const refused = new Map<string, number>();
+    page.on("requestfailed", (req) => {
+        refused.set(req.url(), (refused.get(req.url()) ?? 0) + 1);
+    });
+    await page.mouse.wheel(0, 2500);
+    await expect.poll(() => Math.max(0, ...refused.values())).toBeGreaterThan(1);
+    await page.waitForTimeout(500);
+    await expect(failed).toHaveCount(0);
+    await page.mouse.wheel(0, -10_000);
+    await expect(failed).toBeVisible();
+});
+
+test("a people list that fails isn't an empty one", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    const people = (url: URL) => url.pathname === `/v1/e/${code}/people`;
+    await page.route(people, (route) => route.abort());
+    await page.goto(`/e/${code}`);
+    await page.getByRole("button", { name: /People/ }).click();
+    await expect(page.getByText("The people here couldn't be loaded.")).toBeVisible();
+    await expect(page.getByText(/^\d+ people$/)).toHaveCount(0);
+    await page.unroute(people);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "3 people" })).toBeVisible();
+});
+
+test("in an Only me event a guest is told whose photos they can see", async ({ browser }) => {
+    const event = await makeEvent({
+        title: "Only me check",
+        revealMode: "at-end",
+        visibility: "host-only",
+        look: "natural@1",
+    });
+    await shoot(event.code, ana, "Ana", 2, jpeg);
+    await shoot(event.code, ben, "Ben", 0, jpeg);
+
+    const early = await asGuest(browser, ana);
+    await early.addInitScript(
+        (joinCode) => localStorage.setItem(`linger\\moment:${joinCode}`, "true"),
+        event.code,
+    );
+    await early.goto(`/e/${event.code}`);
+    await early.getByRole("button", { name: /People/ }).click();
+    await expect(
+        early.getByText("Shot counts so far. At the reveal, only the host sees everyone's photos."),
+    ).toBeVisible();
+    await expect(early.getByText(/Everyone's photos appear/)).toHaveCount(0);
+
+    await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+    await until(
+        () => call("GET", `/v1/e/${event.code}/gallery`, { token: event.token }),
+        (g) => g.kind === "photos" && g.total === 2,
+    );
+    // The list left open changes with the reveal, even while it can't be loaded again.
+    await early.route(
+        (url) => url.pathname === `/v1/e/${event.code}/people`,
+        (route) => route.abort(),
+    );
+    await early.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(early.getByText("Only the host sees everyone's photos.")).toBeVisible();
+    await expect(early.getByRole("button", { name: /^Ana, .*2 shots$/ })).toBeVisible();
+    await expect(early.getByLabel(/^Ben, Joined [^,]+$/)).toBeVisible();
+
+    const empty = await asGuest(browser, ben);
+    await empty.goto(`/e/${event.code}`);
+    await expect(
+        empty.getByText("No photos of yours to show. Only the host sees everyone's photos."),
+    ).toBeVisible();
+
+    const page = await asGuest(browser, ana);
+    await page.addInitScript(
+        (joinCode) => localStorage.setItem(`linger\\moment:${joinCode}`, "true"),
+        event.code,
+    );
+    await page.goto(`/e/${event.code}`);
+    await expect(page.getByLabel("Photo by Ana")).toHaveCount(2);
+    // People says the same when the photos themselves can't load.
+    const photos = galleryOf(event.code);
+    await page.route(photos, (route) => route.abort());
+    await page.reload();
+    await page.getByRole("button", { name: /People/ }).click();
+    await expect(page.getByText("Only the host sees everyone's photos.")).toBeVisible();
+    await expect(page.getByText("Tap anyone to see their roll.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Ana, .*2 shots$/ })).toBeVisible();
+    await expect(page.getByLabel(/^Ben, Joined [^,]+$/)).toBeVisible();
+});
+
+test("offline before the reveal, the photos aren't called ready while it tries again", async ({
+    browser,
+}) => {
+    const event = await makeEvent({ title: "Not yet", revealMode: "next-morning" });
+    await shoot(event.code, ana, "Ana", 1, jpeg);
+    const page = await asGuest(browser, ana);
+    const gallery = galleryOf(event.code);
+    await page.route(gallery, (route) => route.abort());
+    await page.goto(`/e/${event.code}`);
+    const down = page.getByText(
+        "LingerCam can't be reached right now. Your photos will send once it's back.",
+    );
+    await expect(down).toBeVisible();
+    await page.context().setOffline(true);
+    const offline = page.getByText(
+        "You're offline. Your photos will send when you're back online.",
+    );
+    await expect(offline).toBeVisible();
+    await page.unroute(gallery);
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const asked = page.waitForRequest((request) => gallery(new URL(request.url())));
+    await page.route(gallery, async (route) => {
+        await held;
+        await route.continue();
+    });
+    try {
+        await page.context().setOffline(false);
+        await asked;
+        await expect(down).toBeVisible();
+        await expect(page.getByText(/The photos are ready/)).toHaveCount(0);
+    } finally {
+        release();
+    }
+    await expect(down).toHaveCount(0);
+    await expect(offline).toHaveCount(0);
+});
+
 test("reports hide a photo across devices and a host can review it", async ({ browser }) => {
     const event = await makeEvent({
         title: "Report check",
@@ -505,12 +845,7 @@ test("reports hide a photo across devices and a host can review it", async ({ br
 });
 
 test("the people list draws only what is on screen", async ({ browser }) => {
-    const context = await browser.newContext();
-    await context.addInitScript(() => {
-        localStorage.setItem("linger\\device", "seed-fstv28-guest-0");
-        localStorage.setItem("linger\\moment:FSTV28", "true");
-    });
-    const page = await context.newPage();
+    const page = await festival(browser);
     await page.goto("/e/FSTV28");
     await page.getByRole("button", { name: /People/ }).click();
     await expect(page.getByRole("heading", { name: /people$/ })).toBeVisible();

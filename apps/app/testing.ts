@@ -40,13 +40,14 @@ export async function shoot(
     name: string,
     shots: number,
     jpeg: Uint8Array,
+    takenAt?: Date,
 ) {
     await call("POST", `/v1/e/${code}/join`, { device, body: { name, device } });
     for (let i = 0; i < shots; i++) {
         const reserved = await call("POST", `/v1/e/${code}/shots`, {
             device,
             body: {
-                takenAt: new Date().toISOString(),
+                takenAt: (takenAt ?? new Date()).toISOString(),
                 clientId: crypto.randomUUID(),
             },
         });

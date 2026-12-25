@@ -1,6 +1,6 @@
 import { FontDisplay, type FontSource } from "expo-font";
 import * as Haptics from "expo-haptics";
-import { Image, type ImageSource } from "expo-image";
+import { Image, type ImageProps, type ImageSource } from "expo-image";
 import { useFocusEffect } from "expo-router";
 import type { Occasion } from "@linger/core/events";
 import { AirplaneTiltIcon } from "phosphor-react-native/src/icons/AirplaneTilt";
@@ -39,6 +39,7 @@ import {
     isValidElement,
     useCallback,
     useEffect,
+    useEffectEvent,
     useId,
     useRef,
     useState,
@@ -973,10 +974,11 @@ export interface SheetProps {
     children: ReactNode;
 }
 
-export function Sheet(props: SheetProps) {
-    const latest = useRef(props);
+/** A modal stays over whatever opens next, so it closes when its screen is left. */
+export function useCloseOnLeave(visible: boolean, onClose: () => void) {
+    const latest = useRef({ visible, onClose });
     useEffect(() => {
-        latest.current = props;
+        latest.current = { visible, onClose };
     });
     useFocusEffect(
         useCallback(
@@ -986,6 +988,10 @@ export function Sheet(props: SheetProps) {
             [],
         ),
     );
+}
+
+export function Sheet(props: SheetProps) {
+    useCloseOnLeave(props.visible, props.onClose);
     return <ModalSheet {...props} />;
 }
 
@@ -1095,19 +1101,73 @@ const COVER_SHADE = [
     [1, 1],
 ] as const satisfies readonly [number, number][];
 
+const PHOTO_RETRY_MS = 2_000;
+const PHOTO_RETRY_MAX_MS = 30_000;
+
+interface PhotoImageProps extends Omit<ImageProps, "onError" | "onLoad"> {
+    /** A photo that failed tries again as soon as this changes. */
+    loads?: number;
+    /** True once a second try has failed too, false when the photo is drawn or goes away. */
+    onBroken?: ((broken: boolean) => void) | undefined;
+}
+
+/** An image that tries again after it fails: expo-image won't while its source stays the same. */
+export function PhotoImage({ loads = 0, onBroken, ...image }: PhotoImageProps) {
+    const [tries, setTries] = useState({ count: 0, failed: false, failures: 0, loads });
+    if (tries.loads !== loads) {
+        setTries({
+            ...tries,
+            loads,
+            ...(tries.failed ? { count: tries.count + 1, failed: false } : {}),
+        });
+    }
+    useEffect(() => {
+        if (!tries.failed) return;
+        const wait = Math.min(PHOTO_RETRY_MS * 2 ** (tries.failures - 1), PHOTO_RETRY_MAX_MS);
+        const id = setTimeout(
+            () => setTries((now) => ({ ...now, count: now.count + 1, failed: false })),
+            wait,
+        );
+        return () => clearTimeout(id);
+    }, [tries.failed, tries.failures]);
+
+    const broken = tries.failures > 1;
+    const report = useEffectEvent((now: boolean) => onBroken?.(now));
+    useEffect(() => {
+        if (!broken) return;
+        report(true);
+        return () => report(false);
+    }, [broken]);
+
+    return (
+        <Image
+            key={tries.count}
+            {...image}
+            onError={() => {
+                setTries((now) => ({ ...now, failed: true, failures: now.failures + 1 }));
+            }}
+            onLoad={() => {
+                if (tries.failures > 0) setTries((now) => ({ ...now, failed: false, failures: 0 }));
+            }}
+        />
+    );
+}
+
 export interface CoverProps {
     source: ImageSource | number | string | null;
+    loads?: number;
     title: string;
     children?: ReactNode;
     height?: number;
 }
 
-export function Cover({ source, title, children, height = 470 }: CoverProps) {
+export function Cover({ source, loads = 0, title, children, height = 470 }: CoverProps) {
     return (
         <View style={{ height, backgroundColor: color.surface }}>
             {source !== null ? (
-                <Image
+                <PhotoImage
                     source={source}
+                    loads={loads}
                     style={StyleSheet.absoluteFill}
                     contentFit="cover"
                     transition={200}
@@ -1167,6 +1227,8 @@ export interface TileProps {
     developing?: boolean;
     developingLabel?: string;
     shift?: { x: number; y: number };
+    loads?: number;
+    onBroken?: (broken: boolean) => void;
     onPress?: () => void;
     accessibilityLabel?: string;
 }
@@ -1183,6 +1245,8 @@ export function Tile({
     developing = false,
     developingLabel,
     shift = { x: 0, y: 0 },
+    loads = 0,
+    onBroken,
     onPress,
     accessibilityLabel,
 }: TileProps) {
@@ -1197,8 +1261,10 @@ export function Tile({
             style={[styles.tile, { width }]}
         >
             {source !== null ? (
-                <Image
+                <PhotoImage
                     source={source}
+                    loads={loads}
+                    onBroken={onBroken}
                     style={[
                         StyleSheet.absoluteFill,
                         developing

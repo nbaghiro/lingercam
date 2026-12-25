@@ -1,5 +1,8 @@
 appId: app.lingercam
 ---
+- scrollUntilVisible:
+    element: "Continue with email"
+    direction: DOWN
 - tapOn: "Continue with email"
 # The sheet slides up as the keyboard opens; a tap taken mid-slide lands on a key.
 - waitForAnimationToEnd

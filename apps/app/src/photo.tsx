@@ -1,6 +1,5 @@
 import { LOOKS } from "@linger/core/film";
 import type { GalleryItem } from "@linger/core/shots";
-import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -45,6 +44,7 @@ import {
     Icon,
     IconButton,
     Notice,
+    PhotoImage,
     Scrim,
     Sheet,
     Text,
@@ -86,6 +86,7 @@ export function PhotoScreen() {
     const [saving, setSaving] = useState(false);
     const [sharing, setSharing] = useState(false);
     const [zoomed, setZoomed] = useState(false);
+    const [pinching, setPinching] = useState(false);
     const [controls, setControls] = useState(true);
     const [more, setMore] = useState(false);
 
@@ -95,10 +96,18 @@ export function PhotoScreen() {
     const index = items.findIndex((item) => item.id === current);
     const item = items[index];
 
+    // Photos that arrive or go before this one move it along the strip, so the strip follows.
+    const page = useRef(-1);
+    useEffect(() => {
+        const moved = page.current >= 0 && index >= 0 && page.current !== index;
+        page.current = index;
+        if (moved) list.current?.scrollToIndex({ index, animated: false });
+    }, [index]);
+
     useEffect(() => {
         if (!gallery.first && !gallery.loading && !gallery.error) {
             refreshGallery(code, guest).catch(() => null);
-        } else if (index < 0 && gallery.cursor && !gallery.loading) {
+        } else if (index < 0 && gallery.cursor && !gallery.loading && !gallery.error) {
             loadMoreGallery(code, guest).catch(() => null);
         }
     }, [code, guest, gallery.first, gallery.loading, gallery.error, gallery.cursor, index]);
@@ -119,6 +128,7 @@ export function PhotoScreen() {
         const next = items[to];
         if (!next) return;
         setCurrent(next.id);
+        page.current = to;
         list.current?.scrollToIndex({ index: to, animated: !still });
         if (to >= items.length - 3) loadMoreGallery(code, guest).catch(() => null);
     };
@@ -138,6 +148,7 @@ export function PhotoScreen() {
         return () => cancelAnimationFrame(frame);
     }, [current, items, gallery.cursor, gallery.error]);
     const onKey = useEffectEvent((key: string) => {
+        if (!item && key !== "Escape") return;
         if (key === "ArrowRight") goTo(index + 1);
         else if (key === "ArrowLeft") goTo(index - 1);
         else if (key === "Escape") leave();
@@ -155,7 +166,22 @@ export function PhotoScreen() {
     if (!item) {
         return (
             <View style={[styles.screen, styles.center]}>
-                {missing || gallery.error ? (
+                {gallery.error && gallery.error.status !== 403 && gallery.error.status !== 404 ? (
+                    <>
+                        <Notice>
+                            {t(gallery.moreFailed ? "event.moreFailed" : "event.photosFailed")}
+                        </Notice>
+                        <Button
+                            label={t("common.retry")}
+                            variant="dark"
+                            size="compact"
+                            onPress={() => {
+                                const retry = gallery.moreFailed ? loadMoreGallery : refreshGallery;
+                                retry(code, guest).catch(() => null);
+                            }}
+                        />
+                    </>
+                ) : missing || gallery.error ? (
                     <Notice>{t("photo.missing")}</Notice>
                 ) : (
                     <ActivityIndicator color={color.ash} />
@@ -316,17 +342,20 @@ export function PhotoScreen() {
                 data={items}
                 horizontal
                 pagingEnabled
-                scrollEnabled={!zoomed}
+                scrollEnabled={!zoomed && !pinching}
                 showsHorizontalScrollIndicator={false}
                 initialScrollIndex={index}
                 getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
                 keyExtractor={(photo) => photo.id}
                 onMomentumScrollEnd={(e) => {
-                    const page = Math.round(e.nativeEvent.contentOffset.x / width);
-                    const next = items[page];
-                    if (next) setCurrent(next.id);
+                    const at = Math.round(e.nativeEvent.contentOffset.x / width);
+                    const next = items[at];
+                    if (!next) return;
+                    page.current = at;
+                    setCurrent(next.id);
                 }}
                 onEndReached={() => {
+                    if (gallery.moreFailed) return;
                     loadMoreGallery(code, guest).catch(() => null);
                 }}
                 onEndReachedThreshold={3}
@@ -336,6 +365,8 @@ export function PhotoScreen() {
                         width={width}
                         height={height}
                         active={photo.id === item.id}
+                        loads={gallery.loads}
+                        onPinching={setPinching}
                         onZoom={setZoomed}
                         onTap={() => setControls((shown) => !shown)}
                         onDismiss={leave}
@@ -538,6 +569,8 @@ function Page({
     width,
     height,
     active,
+    loads,
+    onPinching,
     onZoom,
     onTap,
     onDismiss,
@@ -546,6 +579,8 @@ function Page({
     width: number;
     height: number;
     active: boolean;
+    loads: number;
+    onPinching: (pinching: boolean) => void;
     onZoom: (zoomed: boolean) => void;
     onTap: () => void;
     onDismiss: () => void;
@@ -594,7 +629,21 @@ function Page({
         return Math.min(max, Math.max(-max, value));
     };
 
+    // The list would take two fingers moving sideways as a swipe to the next photo.
     const pinch = Gesture.Pinch()
+        .onTouchesDown((e) => {
+            if (e.numberOfTouches > 1) scheduleOnRN(onPinching, true);
+        })
+        // iOS doesn't finalize a touch that never became a pinch.
+        .onTouchesUp((e) => {
+            if (e.numberOfTouches < 2) scheduleOnRN(onPinching, false);
+        })
+        .onTouchesCancelled(() => {
+            scheduleOnRN(onPinching, false);
+        })
+        .onFinalize(() => {
+            scheduleOnRN(onPinching, false);
+        })
         .onUpdate((e) => {
             scale.set(Math.min(MAX_ZOOM, Math.max(1, baseScale.get() * e.scale)));
         })
@@ -625,6 +674,7 @@ function Page({
 
     const dismiss = Gesture.Pan()
         .enabled(!zoomed)
+        .maxPointers(1)
         .activeOffsetY(12)
         .failOffsetX([-12, 12])
         .onUpdate((e) => {
@@ -684,18 +734,20 @@ function Page({
         <GestureDetector gesture={gesture}>
             <View style={{ width, height, backgroundColor: color.night, overflow: "hidden" }}>
                 <Animated.View style={[StyleSheet.absoluteFill, backStyle]}>
-                    <Image
+                    <PhotoImage
                         source={photoSource(photo.thumbUrl, photo.id, "thumb")}
+                        loads={loads}
                         placeholder={hashSource(photo.placeholder)}
-                        style={StyleSheet.absoluteFill}
+                        style={Platform.OS === "web" ? styles.backdropWeb : StyleSheet.absoluteFill}
                         contentFit="cover"
                         blurRadius={Platform.OS === "web" ? 30 : 60}
                     />
                     <View style={[StyleSheet.absoluteFill, styles.darken]} />
                 </Animated.View>
                 <Animated.View style={[StyleSheet.absoluteFill, photoStyle]}>
-                    <Image
+                    <PhotoImage
                         source={photoSource(photo.url, photo.id, "full")}
+                        loads={loads}
                         placeholder={[
                             photoSource(photo.thumbUrl, photo.id, "thumb"),
                             ...(photo.placeholder ? [{ thumbhash: photo.placeholder }] : []),
@@ -753,5 +805,7 @@ const styles = StyleSheet.create({
         gap: 9,
         backgroundColor: color.glass,
     },
+    // The browser's blur fades to nothing at its edges, so they sit outside the screen.
+    backdropWeb: { position: "absolute", top: -60, right: -60, bottom: -60, left: -60 },
     darken: { backgroundColor: "rgba(0, 0, 0, 0.55)" },
 });

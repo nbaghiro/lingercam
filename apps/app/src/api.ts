@@ -60,6 +60,8 @@ export type GuestResponse = z.infer<typeof GuestResponse>;
 
 const PeopleResponse = z.object({
     people: z.array(Person),
+    /** The counts and faces cover only the viewer's photos: the rest are for the host. */
+    ownOnly: z.boolean().default(false),
     guestLimit: z.number().int().nullable(),
 });
 export type People = z.infer<typeof PeopleResponse>;
@@ -182,6 +184,13 @@ let current: Session | null | undefined;
 let loading: Promise<void> | null = null;
 let signedOut = false;
 const listeners = new Set<() => void>();
+const accountListeners = new Set<() => void>();
+
+/** Calls `listener` when a different host, or no one, is signed in on this device. */
+export function onAccountChange(listener: () => void): () => void {
+    accountListeners.add(listener);
+    return () => accountListeners.delete(listener);
+}
 
 function publish(next: Session | null): void {
     current = next;
@@ -205,8 +214,14 @@ export function loadSession(): Promise<void> {
 }
 
 async function saveSession(next: Session | null): Promise<void> {
-    if (current && current.host.id !== next?.host.id) forgetCached(`events:${current.host.id}`);
+    const changed = current?.host.id !== next?.host.id;
+    if (current && changed) forgetCached(`events:${current.host.id}`);
     publish(next);
+    if (changed) {
+        // What an event shows depends on who is looking.
+        for (const listener of accountListeners) listener();
+        for (const prefix of ["summary:", "me:", "people:", "highlights:"]) invalidate(prefix);
+    }
     if (next) await secret.set(JSON.stringify(next));
     else await secret.remove();
 }

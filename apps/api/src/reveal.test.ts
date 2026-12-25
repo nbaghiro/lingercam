@@ -287,6 +287,38 @@ describe("advancing events", () => {
         expect(gallery.body.kind).toBe("photos");
     });
 
+    test("Only me keeps event totals out of guest pushes and both kinds of reveal email", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, {
+            live: true,
+            settings: { title: "Private party", visibility: "host-only", revealMode: "at-end" },
+        });
+        const ana = await join(event.code, "Ana");
+        const lee = await join(event.code, "Lee");
+        const hostPush = "ExponentPushToken[private-host]";
+        const guestPush = "ExponentPushToken[private-guest]";
+        await call("POST", "/v1/push", { token, json: { token: hostPush } });
+        await call("POST", "/v1/push", { device: ana.device, json: { token: guestPush } });
+        const register = async (device: string) => {
+            const email = `private-${crypto.randomUUID()}@example.com`;
+            await call("POST", `/v1/e/${event.code}/email`, { device, json: { email } });
+            return email;
+        };
+        const early = await register(ana.device);
+        await developShot(await shoot(event.code, lee.device));
+        await call("POST", `/v1/events/${event.id}/end`, { token });
+        await expect.poll(() => pushed(event.code, "revealed").length).toBe(2);
+        const ready = pushed(event.code, "revealed");
+        const line = "Private party: the photos are ready.";
+        expect(ready.find((m) => m.to === hostPush)?.body).toBe(line + " 1 moment from 1 person.");
+        expect(ready.find((m) => m.to === guestPush)?.body).toBe(line);
+        const late = await register(lee.device);
+        for (const email of [early, late]) {
+            const message = await mailTo(email);
+            expect(message.text.split("\n")[0]?.trim()).toBe(line);
+        }
+    });
+
     test("a failing push service doesn't stop the reveal", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true });

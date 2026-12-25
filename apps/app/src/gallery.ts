@@ -8,6 +8,7 @@ import {
     asApiError,
     signedUrlExpiry,
     serverNow,
+    onAccountChange,
     onForgetEvents,
     storage,
     useOnForeground,
@@ -24,6 +25,10 @@ export interface GalleryState {
     loading: boolean;
     error: ApiError | null;
     expiresAt: number | null;
+    /** Counts the times the photos were loaded afresh, so ones that failed to draw try again. */
+    loads: number;
+    /** The failed load was for the photos after these. */
+    moreFailed: boolean;
 }
 
 const EMPTY: GalleryState = {
@@ -33,6 +38,8 @@ const EMPTY: GalleryState = {
     loading: false,
     error: null,
     expiresAt: null,
+    loads: 0,
+    moreFailed: false,
 };
 const galleries = new Map<string, GalleryState>();
 const listeners = new Set<() => void>();
@@ -55,6 +62,17 @@ function read(key: string): GalleryState {
 
 function setGallery(key: string, patch: Partial<GalleryState>): void {
     const code = codeOf(key);
+    if (patch.error?.status === 403 || patch.error?.status === 404) {
+        for (const active of new Set([...galleries.keys(), key])) {
+            if (codeOf(active) !== code) continue;
+            nextGeneration(active);
+            galleries.set(active, { ...EMPTY, error: patch.error });
+        }
+        rolls.delete(code);
+        discardSave(code);
+        emit();
+        return;
+    }
     const hidden = new Set(hiddenPeople(code));
     const items = patch.items?.filter((item) => !hidden.has(item.photographer.id));
     galleries.set(key, { ...read(key), ...patch, ...(items ? { items } : {}) });
@@ -136,25 +154,67 @@ function nextGeneration(key: string): number {
     return generation;
 }
 
+interface Edit {
+    code: string;
+    id: string;
+    /** Null when the photo was removed. */
+    patch: Partial<GalleryItem> | null;
+}
+
+const pendingReads = new Set<Edit[]>();
+
+function recordEdit(edit: Edit): void {
+    for (const changes of pendingReads) changes.push(edit);
+}
+
+/** Photos asked for before a like, a hide or a removal don't know of it, so it's made again. */
+function withEdits(code: string, changes: Edit[], fresh: GalleryPages): GalleryPages {
+    let { first, items } = fresh;
+    for (const edit of changes) {
+        if (edit.code !== code || !items.some((item) => item.id === edit.id)) continue;
+        const { id, patch } = edit;
+        if (patch) items = items.map((item) => (item.id === id ? { ...item, ...patch } : item));
+        else {
+            items = items.filter((item) => item.id !== id);
+            first = { ...first, total: Math.max(0, first.total - 1) };
+        }
+    }
+    return { ...fresh, first, items };
+}
+
 export async function refreshGallery(code: string, guest?: string): Promise<void> {
     const key = keyOf(code, guest);
     const generation = nextGeneration(key);
+    const changes: Edit[] = [];
+    pendingReads.add(changes);
     setGallery(key, { loading: true });
     try {
-        const { first: page, items, cursor } = await fetchPages(code, guest, 1);
+        const fresh = withEdits(code, changes, await fetchPages(code, guest, 1));
         if (generations.get(key) !== generation) return;
+        // A grid scrolled far down keeps its place: the photos after these stay, and are checked
+        // once these are shown.
+        const { items: loaded, cursor } = read(key);
+        const ids = new Set(fresh.items.map((item) => item.id));
+        const shared = fresh.cursor ? loaded.findLastIndex((item) => ids.has(item.id)) : -1;
+        const rest = shared < 0 ? [] : loaded.slice(shared + 1);
+        const items = [...fresh.items, ...rest];
 
         setGallery(key, {
-            first: page,
+            first: fresh.first,
             items,
-            cursor,
+            cursor: rest.length > 0 ? cursor : fresh.cursor,
             loading: false,
             error: null,
             expiresAt: earliestExpiry(items),
+            loads: read(key).loads + 1,
+            moreFailed: false,
         });
+        if (rest.length > 0) renewGallery(code, guest).catch(() => null);
     } catch (error) {
         if (generations.get(key) !== generation) return;
-        setGallery(key, { loading: false, error: asApiError(error) });
+        setGallery(key, { loading: false, error: asApiError(error), moreFailed: false });
+    } finally {
+        pendingReads.delete(changes);
     }
 }
 
@@ -163,23 +223,35 @@ export async function loadMoreGallery(code: string, guest?: string): Promise<voi
     const start = read(key);
     if (start.loading || !start.cursor) return;
     const generation = generations.get(key) ?? 0;
+    const changes: Edit[] = [];
+    pendingReads.add(changes);
     setGallery(key, { loading: true });
     try {
         const page = await api.guest.gallery(code, start.cursor, guest);
         if (generations.get(key) !== generation) return;
+        if (read(key).cursor !== start.cursor) {
+            setGallery(key, { loading: false });
+            return await loadMoreGallery(code, guest);
+        }
         if (page.kind !== "photos") {
             setGallery(key, { first: page, items: [], cursor: null, loading: false });
             return;
         }
         const current = read(key);
         const seen = new Set(current.items.map((item) => item.id));
-        const added = page.items.filter((item) => !seen.has(item.id));
+        const latest = withEdits(code, changes, {
+            first: page,
+            items: page.items,
+            cursor: page.nextCursor,
+        });
+        const added = latest.items.filter((item) => !seen.has(item.id));
         const pageExpiry = earliestExpiry(added);
         setGallery(key, {
             items: [...current.items, ...added],
             cursor: page.nextCursor,
             loading: false,
             error: null,
+            moreFailed: false,
             expiresAt:
                 current.expiresAt === null
                     ? pageExpiry
@@ -187,8 +259,16 @@ export async function loadMoreGallery(code: string, guest?: string): Promise<voi
         });
     } catch (error) {
         if (generations.get(key) !== generation) return;
-        setGallery(key, { loading: false, error: asApiError(error) });
+        setGallery(key, { loading: false, error: asApiError(error), moreFailed: true });
+    } finally {
+        pendingReads.delete(changes);
     }
+}
+
+interface GalleryPages {
+    first: GalleryPage;
+    items: GalleryItem[];
+    cursor: string | null;
 }
 
 async function fetchPages(
@@ -196,7 +276,7 @@ async function fetchPages(
     guest: string | undefined,
     count: number,
     cancelled?: () => boolean,
-): Promise<{ first: GalleryPage; items: GalleryItem[]; cursor: string | null }> {
+): Promise<GalleryPages> {
     const first = await api.guest.gallery(code, undefined, guest);
     const items: GalleryItem[] = [];
     const ids = new Set<string>();
@@ -238,20 +318,36 @@ export async function renewGallery(code: string, guest?: string): Promise<void> 
     const before = read(key);
     if (!before.first) return refreshGallery(code, guest);
     const generation = nextGeneration(key);
+    const changes: Edit[] = [];
+    pendingReads.add(changes);
     try {
-        const fresh = await fetchPages(code, guest, before.items.length);
-        if (generations.get(key) !== generation) return;
+        const superseded = () => generations.get(key) !== generation;
+        const pages = await fetchPages(code, guest, before.items.length, superseded);
+        if (superseded()) return;
+        const fresh = withEdits(code, changes, pages);
+        const { items: loaded, cursor } = read(key);
+        // More loaded meanwhile: photos new to the grid can have pushed its last ones past the
+        // fresh pages, so those stay in front of what came after them.
+        const more = fresh.cursor !== null && cursor !== before.cursor;
+        const ids = new Set(fresh.items.map((item) => item.id));
+        const shared = more ? loaded.findLastIndex((item) => ids.has(item.id)) : -1;
+        const since = shared < 0 ? [] : loaded.slice(shared + 1);
+        const items = [...fresh.items, ...since];
         setGallery(key, {
             first: fresh.first,
-            items: fresh.items,
-            cursor: fresh.cursor,
+            items,
+            cursor: since.length > 0 ? cursor : fresh.cursor,
             loading: false,
             error: null,
-            expiresAt: earliestExpiry(fresh.items),
+            expiresAt: earliestExpiry(items),
+            loads: read(key).loads + 1,
+            moreFailed: false,
         });
     } catch (error) {
         if (generations.get(key) !== generation) return;
-        setGallery(key, { loading: false, error: asApiError(error) });
+        setGallery(key, { loading: false, error: asApiError(error), moreFailed: false });
+    } finally {
+        pendingReads.delete(changes);
     }
 }
 
@@ -301,12 +397,14 @@ function eachGallery(code: string, change: (state: GalleryState) => Partial<Gall
 }
 
 export function patchPhoto(code: string, id: string, patch: Partial<GalleryItem>): void {
+    recordEdit({ code, id, patch });
     eachGallery(code, (state) => ({
         items: state.items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     }));
 }
 
 export function removePhoto(code: string, id: string): void {
+    recordEdit({ code, id, patch: null });
     eachGallery(code, (state) => {
         if (!state.items.some((item) => item.id === id)) return {};
         const first =
@@ -337,9 +435,15 @@ export interface RollOwner {
 const rolls = new Map<string, RollOwner | null>();
 onForgetEvents((codes) => {
     for (const code of codes) {
-        stopSaving(code);
-        saveRuns.delete(code);
+        discardSave(code);
         storage.remove(hiddenKey(code));
+        forgetGallery(code);
+    }
+});
+
+onAccountChange(() => {
+    for (const code of new Set([...saveRuns.keys(), ...[...galleries.keys()].map(codeOf)])) {
+        discardSave(code);
         forgetGallery(code);
     }
 });
@@ -371,7 +475,12 @@ export type SaveAllStatus =
 
 const IDLE: SaveAllStatus = { state: "idle" };
 const saveRuns = new Map<string, SaveAllStatus>();
-const stopping = new Set<string>();
+const activeSaves = new Map<string, { stopped: boolean }>();
+
+function discardSave(code: string): void {
+    activeSaves.delete(code);
+    saveRuns.delete(code);
+}
 const SIZE_NOTED = "save-size-noted";
 
 function setSaveRun(code: string, status: SaveAllStatus): void {
@@ -386,96 +495,102 @@ export async function saveWholeGallery(code: string, album: string): Promise<voi
         setSaveRun(code, { state: "unavailable" });
         return;
     }
-    stopping.delete(code);
-    setSaveRun(code, { state: "saving", done: 0, total: read(code).first?.total ?? 0 });
-
-    let saver: Awaited<ReturnType<typeof photoSaver>>;
+    const run = { stopped: false };
+    activeSaves.set(code, run);
+    const current = () => activeSaves.get(code) === run;
+    const cancelled = () => !current() || run.stopped;
     try {
-        saver = await photoSaver(album);
-    } catch (error) {
-        setSaveRun(
-            code,
-            error instanceof PhotosDenied ? { state: "denied" } : { state: "failed", code: "" },
-        );
-        return;
-    }
+        setSaveRun(code, { state: "saving", done: 0, total: read(code).first?.total ?? 0 });
 
-    let items: (GalleryItem | undefined)[];
-    let total: number;
-    try {
-        const snapshot = await fetchPages(code, undefined, Infinity, () => stopping.has(code));
-        if (stopping.delete(code)) {
-            if (saveRuns.has(code))
+        let saver: Awaited<ReturnType<typeof photoSaver>>;
+        try {
+            saver = await photoSaver(album);
+            if (!current()) return;
+        } catch (error) {
+            if (!current()) return;
+            setSaveRun(
+                code,
+                error instanceof PhotosDenied ? { state: "denied" } : { state: "failed", code: "" },
+            );
+            return;
+        }
+
+        let items: (GalleryItem | undefined)[];
+        let total: number;
+        try {
+            const snapshot = await fetchPages(code, undefined, Infinity, cancelled);
+            if (!current()) return;
+            if (run.stopped) {
                 setSaveRun(code, { state: "stopped", saved: 0, total: snapshot.first.total });
-            return;
-        }
-        if (snapshot.first.kind !== "photos") throw new Error("Photos unavailable");
-        items = snapshot.items;
-        total = hiddenPeople(code).length
-            ? items.length
-            : Math.max(items.length, snapshot.first.total);
-    } catch (error) {
-        setSaveRun(code, { state: "failed", code: asApiError(error).code });
-        return;
-    }
-
-    const finish = () => {
-        try {
-            saver.finish?.();
-            return true;
-        } catch {
-            setSaveRun(code, { state: "failed", code: "" });
-            return false;
-        }
-    };
-    let saved = 0;
-    for (let i = 0; i < items.length; i++) {
-        if (stopping.has(code)) {
-            stopping.delete(code);
-            if (saveRuns.has(code) && finish())
-                setSaveRun(code, { state: "stopped", saved, total });
-            return;
-        }
-        let item = items[i];
-        if (!item) continue;
-        const expiry = signedUrlExpiry(item.url);
-        if (expiry !== null && expiry - serverNow().getTime() < 2 * 60_000) {
-            try {
-                const fresh = (
-                    await fetchPages(code, undefined, Infinity, () => stopping.has(code))
-                ).items;
-                const byId = new Map(fresh.map((photo) => [photo.id, photo]));
-                items = items.map((photo) => photo && byId.get(photo.id));
-                item = items[i];
-                if (!item) continue;
-            } catch {
-                // Try the old URL; if it has lapsed, the photo counts as not saved.
-            }
-        }
-        try {
-            if (stopping.has(code)) {
-                if (saveRuns.has(code) && finish())
-                    setSaveRun(code, { state: "stopped", saved, total });
                 return;
             }
-            if (item && !isHiddenPerson(code, item.photographer.id)) await saver.add(item.url);
-            else continue;
-            saved += 1;
-        } catch {
-            // Counted in the summary as a photo that couldn't be saved.
+            if (snapshot.first.kind !== "photos") throw new Error("Photos unavailable");
+            items = snapshot.items;
+            total = hiddenPeople(code).length
+                ? items.length
+                : Math.max(items.length, snapshot.first.total);
+        } catch (error) {
+            if (!current()) return;
+            setSaveRun(code, { state: "failed", code: asApiError(error).code });
+            return;
         }
-        if (!saveRuns.has(code)) return;
-        setSaveRun(code, { state: "saving", done: i + 1, total });
-    }
 
-    if (!finish()) return;
-    const sizeNote = !(storage.getBoolean(SIZE_NOTED) ?? false);
-    if (sizeNote && saved > 0) storage.set(SIZE_NOTED, true);
-    setSaveRun(code, { state: "done", saved, total, sizeNote: sizeNote && saved > 0 });
+        const finish = () => {
+            try {
+                saver.finish?.();
+                return true;
+            } catch {
+                setSaveRun(code, { state: "failed", code: "" });
+                return false;
+            }
+        };
+        let saved = 0;
+        for (let i = 0; i < items.length; i++) {
+            if (cancelled()) {
+                if (current() && finish()) setSaveRun(code, { state: "stopped", saved, total });
+                return;
+            }
+            let item = items[i];
+            if (!item) continue;
+            const expiry = signedUrlExpiry(item.url);
+            if (expiry !== null && expiry - serverNow().getTime() < 2 * 60_000) {
+                try {
+                    const fresh = (await fetchPages(code, undefined, Infinity, cancelled)).items;
+                    const byId = new Map(fresh.map((photo) => [photo.id, photo]));
+                    items = items.map((photo) => photo && byId.get(photo.id));
+                    item = items[i];
+                    if (!item) continue;
+                } catch {
+                    // Try the old URL; if it has lapsed, the photo counts as not saved.
+                }
+            }
+            try {
+                if (cancelled()) {
+                    if (current() && finish()) setSaveRun(code, { state: "stopped", saved, total });
+                    return;
+                }
+                if (item && !isHiddenPerson(code, item.photographer.id)) await saver.add(item.url);
+                else continue;
+                saved += 1;
+            } catch {
+                // Counted in the summary as a photo that couldn't be saved.
+            }
+            if (!current()) return;
+            setSaveRun(code, { state: "saving", done: i + 1, total });
+        }
+
+        if (!current() || !finish()) return;
+        const sizeNote = !(storage.getBoolean(SIZE_NOTED) ?? false);
+        if (sizeNote && saved > 0) storage.set(SIZE_NOTED, true);
+        setSaveRun(code, { state: "done", saved, total, sizeNote: sizeNote && saved > 0 });
+    } finally {
+        if (current()) activeSaves.delete(code);
+    }
 }
 
 export function stopSaving(code: string): void {
-    if (saveRuns.get(code)?.state === "saving") stopping.add(code);
+    const run = activeSaves.get(code);
+    if (run) run.stopped = true;
 }
 
 export function useSaveAll(code: string): SaveAllStatus {
@@ -506,7 +621,7 @@ export function saveAllLine(status: SaveAllStatus): string | null {
                           total: status.total,
                           failed: status.total - status.saved,
                       });
-            return status.sizeNote ? `${result} ${t("save.size")}` : result;
+            return status.sizeNote ? `${result.replace(/\.$/, "")}. ${t("save.size")}` : result;
         }
         case "stopped":
             return t(Platform.OS === "web" ? "event.zipped" : "event.downloaded", {

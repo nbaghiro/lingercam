@@ -234,8 +234,10 @@ client opened from `exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A8173&__exp
 Android reports a title's last two words joined by a no-break space, so the flows match titles
 with a dot ("Your.events"). `guest.yaml` and `join-edges.yaml` pass there too (2026-12-19, again
 twice each from a fresh seed on 2026-12-21), and `manage.yaml` runs there (2026-12-21, Android 16);
-`gallery.yaml` and `moderation.yaml` run there as described below; the other flows still match plain
-spaces and haven't run there (F35). On Android `manage.yaml`
+`moderation.yaml`, `gallery.yaml`, `gallery-error.yaml`, `like-offline.yaml` and `people.yaml` pass there twice from a
+fresh seed (2026-12-25); Android saves photos without asking, so `gallery.yaml` checks a refused Photos
+permission and the album on iOS only. The other flows still match plain spaces and haven't run
+there (F35). On Android `manage.yaml`
 reads the system's preview of the copied link instead of "Link copied", which is gone before
 Maestro looks; that preview needs Android 13 or later. `join-edges.yaml` clears the app's state,
 so the camera prompt shows again. To ask again by hand on Android, revoking the camera isn't
@@ -277,7 +279,9 @@ reseed before running it again.
 
 The offline flow gives its own development client a temporary run ID. Only requests tagged
 with that ID lose their connection. The flow restores connectivity on exit and the outage
-expires after five minutes even if the flow is interrupted.
+expires after five minutes even if the flow is interrupted. `HOLD_MS` in `outage.js` makes each
+request hang before it drops; `like-offline.yaml` uses it to see a like count change before the
+request fails.
 
 `reveal.yaml` (2026-12-23) makes an at-end event that reveals `REVEAL_IN` seconds after it starts
 (100 by default), gives it a developed photo each from Ana Lopez and Ben through the

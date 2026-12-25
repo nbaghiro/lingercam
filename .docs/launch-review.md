@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -226,6 +226,9 @@ These stop submission or break a promise the product makes.
       offline result.
       2026-12-23: the new `reveal.yaml` starts with `open.yaml`, matches titles with a dot and
       passes twice in a row on both (F99).
+      2026-12-25: `gallery.yaml` and the new `gallery-error.yaml`, `like-offline.yaml` and
+      `people.yaml` pass twice from a fresh seed on the emulator. Android asks nothing before saving,
+      so `gallery.yaml` checks a refused Photos permission on iOS only.
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -388,6 +391,39 @@ These stop submission or break a promise the product makes.
       tests exercise the native calls for early closure, schedule edits, retries, lost access,
       offline fallback and the reveal. Chromium uploads 41 photos and counts 40 developing tiles.
       See F93 for device verification.
+
+### Gallery, viewer, likes and people
+
+- [x] **F96.** 2026-12-25. The gallery after the reveal, checked on the Android emulator and in
+      Chromium against the local stack; iOS is F98. Found and fixed, with F24: on Android a level
+      pinch turned the page and an upright one could close the photo; most people in a large event
+      had no face, because faces came from the photos the grid had loaded (they now come with the
+      people list); an Only me guest saw everyone's shot counts and rolls that said no photos were
+      taken; a roll, a people list or a next page that failed to load looked empty, and Try again
+      reloaded something else; closing a photo far down a long grid sent the grid back to its first
+      page; and an invite answered before signing in kept a host out of their own event. Checked by
+      `gallery.yaml`, `gallery-error.yaml` and `like-offline.yaml` on Android, twice from a fresh
+      seed, new tests in `gallery.e2e.ts`, `gallery.test.ts` and `events.test.ts`, and every QA step
+      by hand. The code review found a refresh that left photos past the first page out of date and
+      a failed next page that asked again about once a second on Android; both fixed.
+- [x] **F97.** In an Only me event the reveal's push and email count everyone's photos ("7 moments
+      from 6 people"), but a guest opens the event to their own. `revealedCounts` in `reveal.ts` is
+      worked out once per event. Send those guests the line without counts, or their own count.
+      2026-12-25. Only me guest pushes and emails omit totals, including addresses added
+      after reveal. The host push retains counts, and anonymous summaries omit private totals.
+- [ ] **F98.** The gallery on a real phone and in production. Still to do by hand: zoom, swipe and
+      the like's haptic on a real phone, and RVW8TF and RVW4PP in production. The simulator part is
+      done, 2026-12-25: every QA step by hand on iOS 26.5, and `gallery.yaml`, `gallery-error.yaml`,
+      `like-offline.yaml` and the new `people.yaml` twice from a fresh seed on iOS and Android.
+      Found and fixed: a link opened while People was open left the list over the next event, or an
+      empty sheet that locked the app; an Only me guest was promised everyone's photos before the
+      reveal; the line after saving everything ran two sentences together. The code review of F96
+      found, all fixed: a photo that arrived late moved the viewer to another photo while Like, Save
+      and Remove kept acting on the first; a like or a removal made while the grid was being checked
+      was undone on screen; late photos could leave a gap in a long grid; People kept its counts
+      from before the reveal; and the line about failed photos moved the grid under someone who had
+      scrolled down. Tests in `gallery.test.ts` and `gallery.e2e.ts`; browsers keep the viewer in
+      place by themselves, so that fix was checked by hand on both simulators.
 
 ### Remaining launch review
 
@@ -629,10 +665,15 @@ Grouped by area. Each one has a failure that a real event can hit.
       testing Linger. Production storage is R2, so this doesn't carry over.
       2026-11-06: it happened again during the device setup, this time reported as
       `OOMKilled=true`, and it cut the seed short.
-- [ ] **F24.** A photo tile that fails to load stays grey until the app restarts: expo-image
+- [x] **F24.** 2026-12-25. A photo tile that fails to load stays grey until the app restarts: expo-image
       doesn't retry, and the gallery keeps the failed URLs. Found when storage went down during the
       device setup; guests on weak venue Wi-Fi would see the same. Retry failed tiles when the
       screen regains focus, on pull to refresh and when the network comes back.
+      2026-12-25: a photo that fails tries again after 2 seconds, then less often up to every 30,
+      and at once after any refresh. From the second failure the grid says "Some photos couldn't be
+      loaded." with Try again. The cover, the viewer and the faces in People retry the same way.
+      Checked by stopping and starting storage on the Android emulator, with both Try again and pull
+      to refresh, and by a browser test in `gallery.e2e.ts`.
 
 - [ ] **F25.** Large events loaded slowly and showed grey cards. Found 2026-11-07 on the festival:
       the reveal's cards and the grid were grey until each photo downloaded. Part of it was the
@@ -1240,3 +1281,12 @@ unchecked.
 - 2026-12-25. F104 and F112 cover recovery of queued photos, removal during a restore,
   suspension checks and concurrent reveal email retries. The browser download test checks
   the full sentence from F109.
+- 2026-12-25: the gallery, viewer, likes and people taken through QA on the Android emulator and the
+  web against the local stack, with a code review. F24 and F96 done; F97 and F98 added; F35 moved
+  on. `gallery-error.yaml` and `like-offline.yaml` join the Maestro suite.
+- 2026-12-25: the same QA on the iOS simulator, then again on Android and the web, with a second code
+  review. F98 now covers only a real phone and production; F35 moved on. `people.yaml` joins the
+  Maestro suite.
+
+- 2026-12-25. F96 and F97 cover access changes, direct photo retry, large events in CI and
+  Only me notification counts. F98 still needs physical devices and production.
