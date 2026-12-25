@@ -239,14 +239,14 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
 - 2026-12-24: photos still developing at the reveal. The develop job no longer pauses between full
   batches, and the event screen asks again every 4 seconds, for up to a minute, while it has fewer
   photos than were developing before the reveal. The moment's counts and cards fill in as they
-  arrive. F81 in `launch-review.md`.
+  arrive. F99 in `launch-review.md`.
 - 2026-12-23: the reveal moment's cards turn into the grid's first three photos as they land, so
   the grid takes over without a cut. A reveal that lands more than 10 minutes late now logs an
   error as it reveals ("event revealed late"), as well as the sweep's error while it's overdue.
   When the event screen can't reach the API but the phone is online, it says LingerCam can't be
   reached instead of asking the guest to get back online. A development-only route, `POST
   /v1/dev/shots` (behind `DEV_ROUTES`), gives an event developed photos from named guests, so
-  `reveal.yaml` can stand in for other guests. F81 in `launch-review.md`.
+  `reveal.yaml` can stand in for other guests. F99 in `launch-review.md`.
 - 2026-12-21. The Manage sheet's time pickers work on the event's clock, as setup's do; the
   native pickers take the event zone directly, so a device clock change cannot shift the pick. On Android, Ends and "Pick a time" ask for a date
   and then a time in the system's dialogs, because Android has no inline picker for both. Rows a
@@ -262,6 +262,13 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
   reveal. Manage checks a pick against it at Save rather than moving it, because Android's time
   dialog has no limits and a moved time is one the host never saw. `PATCH /v1/events/:id` checks
   its locks against the state the event is due to be in, not the stored one.
+
+- 2026-12-19: joining. When the camera is refused, the sheet's main button is Open Settings; on
+  Android, while the system can still ask, Try again sits under it. Once the camera is allowed in
+  Settings, the sheet goes on to the camera by itself, or to the event if it has closed. Camera
+  errors go to Sentry (`report` in `monitoring.ts`). Screens poll only while they're in focus. The
+  sheet keeps the LingerCam name in "LingerCam needs the camera" (the 2026-11-07 brand decision),
+  where the joining ticket said Linger.
 
 - 2026-12-16: on Android the events list's long-press menu is a sheet, because Android's alert holds
   three buttons at most and Back doesn't close it; iOS keeps the action sheet. A development-only
@@ -751,3 +758,15 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-16: the review login allows 20 wrong codes a day for its address. It may ask for codes
   without limit, and each new code reset its five tries, so the fixed code could be worked through
   from enough addresses. F31 in `launch-review.md`.
+- 2026-12-23: times in a 24-hour clock keep the hour's zero ("02:00"), as the phone's own clock
+  does. The Live Activity's text stops growing at the largest standard size, because the Lock
+  Screen gives an activity a fixed height, and its reveal line wraps under the moments rather
+  than being cut off. Its closed card names the reveal's weekday or date when the reveal is on a
+  later day than the end ("Photos Saturday at 10:00"), never "tomorrow", which would be wrong
+  after midnight. The event screen's line in place of the camera counts the last minute in
+  seconds, as the stat does. Times still read in the viewer's clock with no zone named, per
+  2026-11-04, although the ticket asked for the zone where it differs. F92 in `launch-review.md`.
+- 2026-12-24. Only taking a shot starts a Live Activity. Opening an event, returning to the app
+  or receiving a fresh summary updates an existing activity, including after a restart. A closed
+  event uses its latest reveal deadline and photo count. Devices need a rebuilt iOS app for the
+  native module changes. F95 in `launch-review.md`.

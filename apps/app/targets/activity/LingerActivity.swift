@@ -61,6 +61,30 @@ struct MarkTile: View {
     }
 }
 
+/// Moments and the reveal side by side, or stacked when they don't fit, so the reveal wraps
+/// rather than being cut off.
+struct FootLine: View {
+    var moments: String
+    var reveal: String?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(moments).fixedSize()
+                Spacer(minLength: 12)
+                if let reveal { Text(reveal).fixedSize() }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(moments)
+                if let reveal { Text(reveal).fixedSize(horizontal: false, vertical: true) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(sans(14))
+        .foregroundStyle(Palette.muted)
+    }
+}
+
 struct ShotsBar: View {
     var progress: Double
 
@@ -98,16 +122,11 @@ struct LockScreenCard: View {
             if let progress = state.progress, !context.isStale {
                 ShotsBar(progress: progress)
             }
-            HStack {
-                Text(state.moments)
-                Spacer()
-                if !context.isStale { Text(state.reveal) }
-            }
-            .font(sans(14))
-            .foregroundStyle(Palette.muted)
-            .lineLimit(1)
+            FootLine(moments: state.moments, reveal: context.isStale ? nil : state.reveal)
         }
         .padding(18)
+        // The Lock Screen gives an activity a fixed height; past this size the title is cut off.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .activityBackgroundTint(Palette.card.opacity(0.86))
         .activitySystemActionForegroundColor(Palette.text)
     }
@@ -134,22 +153,20 @@ struct LingerActivityWidget: Widget {
                             .foregroundStyle(Palette.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 10) {
                         if let progress = context.state.progress, !context.isStale {
                             ShotsBar(progress: progress)
                         }
-                        HStack {
-                            Text(context.state.moments)
-                            Spacer()
-                            if !context.isStale { Text(context.state.reveal) }
-                        }
-                        .font(sans(14))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                        FootLine(
+                            moments: context.state.moments,
+                            reveal: context.isStale ? nil : context.state.reveal
+                        )
                     }
                     .padding(.horizontal, 4)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
             } compactLeading: {
                 Mark(color: Palette.text, size: 18)

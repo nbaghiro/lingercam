@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-24. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-25. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; the reveal moment and right-away events checked 2026-12-23 (F81). |
-| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below. |
+| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95); the reveal moment and right-away events checked 2026-12-23 (F99). |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted. Operator rehearsal pending (F42).
@@ -187,7 +187,7 @@ These stop submission or break a promise the product makes.
       `app.config.ts`, and the next native build picks the SDK up.
       2026-12-23: a reveal that lands more than 10 minutes late, after the API was down, logs
       "event revealed late" as it reveals, since the sweep's own error only covers events still
-      unrevealed when it runs (API test; F81).
+      unrevealed when it runs (API test; F99).
 
 ## Fix before launch
 
@@ -213,10 +213,18 @@ These stop submission or break a promise the product makes.
       still match some titles with plain spaces, which Android's no-break space between a title's
       last two words doesn't match (`guest.yaml`'s "What should we call you?" fails there). Found
       2026-12-16. Run each flow on the emulator and match titles with a dot, as `host.yaml` does.
-      2026-12-20: `uploads.yaml` and `open.yaml` now match titles with a dot, and `uploads.yaml`
-      passes twice in a row from a fresh seed on the emulator.
+      2026-12-19: `guest.yaml` (dotted titles, and "Flash.*" for Android's "Flash, Auto") and the
+      new `join-edges.yaml` pass on the emulator, twice each from a fresh seed. `uploads.yaml` still
+      matches "What should we call you?" and "Upload check" with plain spaces (found in the joining
+      code review); it and the other flows are still to run. 2026-12-20: `uploads.yaml` and
+      `open.yaml` now match titles with a dot, and `uploads.yaml` passes twice in a row from a fresh
+      seed on the emulator. 2026-12-22: `guest.yaml` and `join-edges.yaml` pass twice each from a
+      fresh seed on the emulator again, `guest.yaml` with its new removal and join-after-link checks
+      (F88, F89). `join-edges.yaml` now signs out from the missing page, so its wait for Welcome shows the
+      sign-out ran; before, a dropped sign-out link passed that wait and failed later as a false
+      offline result.
       2026-12-23: the new `reveal.yaml` starts with `open.yaml`, matches titles with a dot and
-      passes twice in a row on both (F81).
+      passes twice in a row on both (F99).
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -226,6 +234,81 @@ These stop submission or break a promise the product makes.
       simulator from a fresh seed, with `events-offline.yaml`, and the coverless card was checked
       at the largest size on both platforms. Left: run both flows on the Android emulator, which
       Maestro couldn't reach that day.
+
+### Joining: links, codes, the join sheet and camera access
+
+- [x] **F81.** The join sheet in every state, the name step, the camera permission, Have a code?,
+      `/<code>`, `linger://j/<code>` and the missing page, checked on the iOS simulator, the Android
+      emulator and in Chromium. Found and fixed 2026-12-19: iOS never showed the camera prompt,
+      because the simulator's missing camera counted as permission; on Android a refusal offered
+      only Try again, the hardware Back button left the sheet from the name, camera and Find your
+      photos steps, the code boxes offered no Paste, and an unsupported frame format showed a red
+      box; join sheets and event screens kept polling under the screens stacked on them; signing a
+      demo guest out failed with a duplicate key when the device had joined on its own. After a
+      refusal the sheet now goes on to the camera by itself once the camera is allowed in Settings.
+      Checked by `guest.yaml` and the new `join-edges.yaml` (an unknown `linger://` link, a code
+      loaded offline with Try again, the camera refused at the system prompt with Open Settings,
+      and Android Back), each passing twice from a fresh seed on both platforms; the browser tests;
+      an API test for the sign-out; every QA step by hand on both. The 10-second scan-to-photo
+      target and the camera prompt on a real phone are F85. Every step checked again on
+      2026-12-22 on both platforms and in the browser, which found F88 and F89.
+- [x] **F82.** Four faults in the F81 work, found in its code review on 2026-12-19 and fixed the
+      same day: on Android, Try again then Allow could open the camera twice; every camera error,
+      not only the format one, switched the preview to YUV and went unreported; Back on the name
+      step was caught while the sheet showed a missing or deleted event; and allowing the camera
+      later opened the camera of an event that had closed meanwhile. Also signing out a demo guest
+      handed a device's own row to the demo seat while another device held it (API test). Checked
+      again on both platforms and in the browser.
+- [ ] **F83.** A tap on the join sheet just after the app launches can miss: twice in nine tries
+      on Open camera in the first run, and on the name step's Back every time after a relaunch,
+      because the sheet is still sliding over the first keyboard when Maestro taps. A person sees
+      the button move, so this is likely only a test timing issue. Found 2026-12-19 on the iOS
+      simulator; check on a phone.
+- [ ] **F84.** Development builds log two warnings that hide real ones: Reanimated's "The view has
+      some undefined ... LayoutMetrics" when screens stack (the app never calls `measure`; it comes
+      from inside Reanimated) and React Native's "Sending `onAnimatedValueUpdate` with no listeners
+      registered" (react-native-screens' transition progress). Neither shows in a release build or
+      on screen. Found 2026-12-19.
+- [ ] **F85.** By hand on phones with signal: scan a code to the first photo in under 10 seconds,
+      in the app and in Safari, and see the camera prompt on a real iPhone and Android phone.
+- [ ] **F86.** Android: once the camera has been refused, VisionCamera calls it refused for good
+      when the system no longer flags it, so a guest who sets the camera to "Ask every time" in
+      Settings sees only Open Settings although the app could ask again. Not a dead end. Found
+      2026-12-19 on the emulator; an upstream heuristic.
+- [ ] **F87.** The Android build asks for more than LingerCam uses. `app.config.ts` lists only the
+      camera, but the plugins add `READ_MEDIA_AUDIO`, `READ_MEDIA_VIDEO`, `RECORD_AUDIO`,
+      `SYSTEM_ALERT_WINDOW` and `WRITE_SETTINGS` (seen in the local development prebuild's
+      manifest; check a release build's). Google Play asks apps to justify photo, video and audio
+      access, and the install page lists them. Block the unused ones with
+      `android.blockedPermissions`, then check that saving and picking photos still work. The
+      manifest also has `READ_MEDIA_IMAGES` and `READ_MEDIA_VISUAL_USER_SELECTED`, which Play's
+      photo policy is about: block them too if the system photo picker and saving still work
+      without them, or else write Play's photo justification. Found 2026-12-21.
+- [x] **F88.** A guest taken off an event lost the app's navigation. The event screen and the
+      camera send a guest who isn't joined to the event's sheet, but they did it even while other
+      screens sat on top, and a replace swaps the top screen. Coming back to the app reloads every
+      open screen, so the next screen the guest opened, and on Android every link (Android counts
+      opening a link as coming back), turned into that event's sheet, even "Go to LingerCam" and
+      the missing page. Found 2026-12-21 on the Android emulator (leave MAYA3X, reopen it, then
+      the `/MAYA3X` and `/no/such` links); fixed the same day in `event.tsx` and `shutter.tsx`,
+      which now redirect only while on screen. `guest.yaml` removes its guest from a fresh event
+      while the camera sits under the missing page, leaves the app and comes back; it failed on
+      both platforms without each half of the fix and passes with it.
+- [x] **F89.** Joining from the sheet that an event's link had redirected to sent the guest back
+      to the sheet when the event had closed or the join was restored, because the gallery kept
+      its "not joined" error after the join. `join.tsx` now forgets the event's gallery when the
+      guest joins. Found in the code review on 2026-12-21 and fixed the same day; `guest.yaml`
+      opens a closed event's link, joins and expects the event, failing on both platforms without
+      the fix.
+
+- [x] **F90.** 2026-12-24, API tests. A demo guest who changed their name could lose their
+      photos when switching accounts. The guest place now uses the event's UUID as its stable
+      guest ID. The API tests cover a rename, another guest with the same name and both exit orders.
+- [x] **F91.** 2026-12-24, Chromium and WebKit. When the host ended an event during name entry
+      the join sheet still asked for camera access. Joining now returns the event state from
+      the join transaction. A permission return checks the current membership and shooting window.
+      Only the focused step can finish navigation. The Android flow denies access at one event,
+      opens a second invitation and grants access in Settings. The device checks in F85 still apply.
 
 ### Manage: edit, end early and delete
 
@@ -259,6 +342,51 @@ These stop submission or break a promise the product makes.
       again: a pick before the earliest end shows "That's too soon" and saves nothing, and a valid
       pick saves. On 2026-12-21 the emulator couldn't start the app under the machine's load (ANR at
       start, Maestro's driver failing); the fix passed `manage.yaml` and the Ends steps on iOS.
+
+### Before the reveal: event screen, countdown and Live Activity
+
+- [x] **F92.** The event screen before the reveal and the Live Activity, checked on the iOS
+      simulator and the Android emulator (the Live Activity on the iOS simulator). Found and fixed
+      2026-12-22 and 2026-12-23: the line in place of the camera said "Reveals in 1m" through the
+      reveal's last minute while the stat above it counted seconds; times in a 24-hour clock dropped
+      the hour's zero ("0:23", "2:00"); the closed Live Activity said "Photos appear at" where the
+      product says "Photos at"; the Live Activity cut its reveal line off at larger text sizes, and
+      at the largest the card outgrew the Lock Screen's fixed height and lost its title (the line
+      now wraps under the moments, and the activity's text stops growing at the largest standard
+      size); and the event screen scrolled under the status bar with nothing behind it. Checked by
+      the new `developing.yaml` (PRYA5M's 40 tiles and "1,460 more developing", then a live event's
+      empty state and its closed one, reached through the screen's poll), passing twice from a fresh
+      seed on both platforms, two new browser tests in `guest.e2e.ts` (the line's last minute in
+      seconds; a 24-hour reveal time keeps its zero), and every QA step by hand on both. Code review
+      2026-12-23: the closed card named only a time when the reveal was on a later day; it now names
+      the weekday or date ("The camera has closed. Photos Saturday at 02:30."), checked on the
+      simulator for a reveal later the same day, the next day and three days out. The status bar's
+      shade now also follows the cover when it changes height. Second code review 2026-12-23: the
+      closed card still named only a time for a next-morning reveal less than 12 hours after a late
+      end ("Photos at 10:00."); it now compares the two days, checked by running `formatClosed` in
+      Node. A camera that closed early or after an edit gave the Live Activity the end and reveal
+      from the last shot, so the Lock Screen kept "3 of 5 shots left" until the old end; it now
+      takes them from the closing summary, checked by running `activity.ts` against a stand-in
+      module. A right-away event with no photos yet said "No photos were taken at this event."
+      under the camera button; it now asks for the first photo, checked by a new browser test in
+      `guest.e2e.ts`.
+- [ ] **F93.** On a physical iPhone, with a development build and then the `pnpm device:prod` build:
+      the Live Activity and Dynamic Island through a shooting window (shots left, the Candle bar,
+      moments, the reveal line, "Your roll is done", the closed card, gone after the reveal), at the
+      default and the largest text size, and in a time zone other than the event's. On the
+      simulator, the first change of text size kept the card's old height, clipping it until the
+      next update; check whether a phone does the same. Found 2026-12-23.
+- [ ] **F94.** An activity whose app isn't opened again after the camera closes stays on the Lock
+      Screen, showing the closed card, past the reveal, until iOS takes it away. Without Live
+      Activity pushes (plan, 2026-11-01) only the app can end it, and it does on its next launch.
+      When the app observes closure it now requests dismissal by the reveal. A server change
+      while the app stays suspended still requires an ActivityKit push.
+- [x] **F95.** 2026-12-24. The activity could keep its last shot count and original deadline
+      after the guest left the camera or restarted the app. The camera and event screen now apply
+      fresh summaries. Launch and foreground recovery find existing activities by code. The app
+      tests exercise the native calls for early closure, schedule edits, retries, lost access,
+      offline fallback and the reveal. Chromium uploads 41 photos and counts 40 developing tiles.
+      See F93 for device verification.
 
 ### Remaining launch review
 
@@ -529,7 +657,7 @@ Grouped by area. Each one has a failure that a real event can hit.
       "Open in LingerCam?" prompt: they use `openLink` and plain-space titles, and Android joins a
       title's last two words with a no-break space. The sign-in flows handle both (`.docs/qa.md`).
       Found 2026-12-15. Move the rest to `open.yaml` and dotted titles.
-      2026-12-23: `reveal.yaml` is written that way and runs on both (F81).
+      2026-12-23: `reveal.yaml` is written that way and runs on both (F99).
 - [x] **F30.** The Terms and Privacy links on Welcome are 17 points tall, under the 44 that Apple
       asks for (Terms 37 by 17, Privacy Policy 80 by 17 on the simulator). Found 2026-12-15. Give
       each link a larger hit area. Fixed 2026-12-17 with separate 48-point targets.
@@ -694,7 +822,7 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
 
 ### The reveal moment and right-away events
 
-- [x] **F81.** 2026-12-23, iOS simulator, Android emulator, Maestro, Playwright and API tests. The
+- [x] **F99.** 2026-12-23, iOS simulator, Android emulator, Maestro, Playwright and API tests. The
       reveal moment and right-away events taken through QA on both. Found and fixed: the moment's
       cards settled onto the first three tiles still showing their own photos, then cut to the
       grid's photos when the moment closed (each card now turns into its tile's photo as it
@@ -732,12 +860,12 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       cards landing away from their tiles; it now goes back to the top. With photos already on
       screen, a failed refresh said "The photos are ready" and would load later; it now says new
       photos will show.
-- [ ] **F82.** The moment on a physical iPhone and an Android phone, opened from the reveal
+- [ ] **F100.** The moment on a physical iPhone and an Android phone, opened from the reveal
       notification, which the simulators can't show: the success haptic on See every moment, the
       fan and the settle at full frame rate, and the cross-fade with Reduce Motion on.
 
-- [ ] **F83.** Run `reveal.yaml` and a reveal with last-second photos on the iOS simulator again.
-      The 2026-12-24 fixes in F81 ran in Chromium and on the Android emulator only, because that
+- [ ] **F101.** Run `reveal.yaml` and a reveal with last-second photos on the iOS simulator again.
+      The 2026-12-24 fixes in F99 ran in Chromium and on the Android emulator only, because that
       Mac no longer had Xcode.
 
 ## Decisions for Naib
@@ -843,12 +971,17 @@ unchecked.
 
 ## Change log
 
+- 2026-12-25: the reveal moment merged with main. Its items, first written as F81 to F83, are now
+  F99 to F101, as main had used those ids and LCM-17 has F96 to F98. The wait for photos still
+  developing at the reveal now asks only while the event screen is in focus, like its other polls.
 - 2026-12-24: second code review of the reveal moment. Last-second photos now join the moment, the
   cards land on their tiles after a scroll, and a failed refresh no longer says photos on screen
-  are still to load (F81). F83 added for iOS.
+  are still to load (F99). F101 added for iOS.
 - 2026-12-23: the reveal moment and right-away events taken through QA on the iOS simulator and
-  the Android emulator, three runs, fixed and reviewed. F81 done, F82 added; B11, F29 and F35
+  the Android emulator, three runs, fixed and reviewed. F99 done, F100 added; B11, F29 and F35
   moved on. New `reveal.yaml` and a development-only `POST /v1/dev/shots`.
+- 2026-12-24: F90 and F91 cover demo guest ownership and camera access during joining.
+
 - 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
   F38 tracked by LCM-9; F55 to F58 added, F56 done. The event screen shows the waiting count while
   offline, the "all in" line for 3 seconds, and the saved-to-Photos line on the invite of a
@@ -867,6 +1000,16 @@ unchecked.
 - 2026-12-21. LCM-9 handles runtime camera failures and tests recovery on the camera screen.
 - 2026-12-17: code review of the events list. F36 added: the discard jump and the coverless card's
   icon fixed, the Android flow run still to do.
+- 2026-12-19: joining QA on both simulators and the browser, then its code review. F81 and F82
+  done; F83 to F86 added; F35 and F38 updated. New flow `join-edges.yaml`.
+- 2026-12-22: joining QA again on both simulators and the browser, then its code review. F88
+  and F89 found and fixed, F87 added, F35 updated. `guest.yaml` checks a removed guest and joining
+  after an event's link; `join-edges.yaml` waits on the sign-out it depends on.
+- 2026-12-22: joining merged with main. Its items, first written as F47 to F55, are now F81 to
+  F89, as main had used those ids. Main's camera rework (D11) replaces the YUV fallback in F82;
+  the screens' focused-only redirect landed in main too and is kept once. `guest.yaml` now looks
+  for main's "Most recent photo" button. Both joining flows pass twice from a fresh seed on both
+  simulators after the merge.
 
 - 2026-12-20: the guest web camera taken through QA in simulator Safari, WebKit and Chromium (the
   Android emulator wouldn't boot, F65). F17 done; F59 to F68 added, F59 to F62 and F67 done; S2
@@ -977,3 +1120,10 @@ unchecked.
   browser test for late joins makes its own event, so it no longer uses up Karaoke night's two
   free places.
 - 2026-12-21. LCM-5 queues full notices for retry and handles full events before their start.
+- 2026-12-23: the event screen before the reveal, its countdown and the Live Activity taken
+  through QA on the iOS simulator and the Android emulator against the local stack, four runs and
+  a code review. F92 done; F93 and F94 added. `developing.yaml` joins the Maestro suite. A second
+  review fixed the closed card's day, the Live Activity after an early end and the right-away empty
+  state.
+- 2026-12-24. LCM-14 now uses F92 to F95 to keep the joining records distinct. Added
+  automated lifecycle and developing grid checks. The time tests end events through the host API.

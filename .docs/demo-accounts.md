@@ -1,5 +1,9 @@
 # Demo accounts
 
+Run `pnpm --filter api seed` once on local demo databases created before 2026-12-24.
+The demo guest now has a stable ID even after a rename. Reseeding replaces the demo events.
+
+
 Linger has two kinds of test account. Demo accounts exist only in development builds against the
 local API, and the seed resets them. The App Review account is set by environment and works in
 production. Real email sign-ins use the same code paths as production, with the local Mailpit
@@ -32,7 +36,7 @@ switching. Seeding into R2 takes several minutes, because every copy is a reques
 | Link | Who | Sign-in email | State |
 | --- | --- | --- | --- |
 | `linger://dev/out` | Signed out | None | Nothing joined. Every join sheet state. |
-| `linger://dev/guest` | A guest, no account | None | Places at 11 of the power host's events. |
+| `linger://dev/guest` | A guest, no account | None | Places at 11 of the power host's events, on one device at a time. |
 | `linger://dev/new` | Sam Rivera | `new@lingercam.app` | A host with no events. |
 | `linger://dev/half` | Jordan Lee | `half@lingercam.app` | One event with no guests yet, one draft. |
 | `linger://dev/power` | Alex Morgan | `demo@lingercam.app` | 17 events in every state, including two large ones. |
@@ -67,7 +71,11 @@ Open any of them with `linger://e/<code>`, or as someone new with `linger://j/<c
 | TFNWKD | Tofino, the long weekend | Draft, resumes at step 5 |
 
 The guest has places at EMMADN, MAYA3X, JNHSWM, SATWED, BRNCH5, BKCB27, FSTV28, DRNKS4, FFCE7D,
-RTRT5W and TRVA7M, with photos of their own at most of them.
+RTRT5W and TRVA7M, with photos of their own at most of them. The first device to open
+`linger://dev/guest` after a seed takes these places, and a second device gets none. To move them,
+release them from the first device's id (the `x-device` header in the API log):
+`curl -X POST "localhost:8171/v1/auth/demo-guest?leave=1" -H "x-device: <id>"`, then open the link
+on the other device.
 
 ### Half set-up host's events
 

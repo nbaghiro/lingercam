@@ -87,7 +87,7 @@ function useHasCamera(): boolean | undefined {
 }
 
 export interface CameraAccess {
-    granted: boolean | undefined;
+    granted: boolean;
     canAsk: boolean;
     request: () => Promise<boolean>;
     openSettings: () => void;
@@ -96,9 +96,8 @@ export interface CameraAccess {
 
 export function useCameraAccess(): CameraAccess {
     const permission = useCameraPermission();
-    const hasCamera = useHasCamera();
     return {
-        granted: hasCamera === undefined ? undefined : !hasCamera || permission.hasPermission,
+        granted: permission.hasPermission,
         canAsk: permission.canRequestPermission,
         request: permission.requestPermission,
         openSettings: () => {
@@ -156,7 +155,7 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     const [wide, setWide] = useState(false);
     const [sample, setSample] = useState(0);
 
-    const demo = hasCamera === false && __DEV__;
+    const demo = hasCamera === false && __DEV__ && access.granted;
     const normalZoom = device?.zoomLensSwitchFactors[0] ?? 1;
     const minZoom = device?.minZoom ?? 1;
     const maxZoom = Math.min(device?.maxZoom ?? 1, normalZoom * MAX_PINCH_ZOOM);
@@ -245,9 +244,9 @@ function useNativeLens(look: LookId, active: boolean): Lens {
     }
 
     const blocked: Lens["blocked"] =
-        hasCamera === false
+        hasCamera === false && access.granted
             ? { message: t("camera.none") }
-            : access.granted === false
+            : !access.granted
               ? access.canAsk
                   ? {
                         message: t("join.cameraBody"),

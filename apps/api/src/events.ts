@@ -809,7 +809,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
     }
     const input = await body(c, JoinRequest);
     const ip = clientIp(c);
-    let result: { guest: GuestRow; added: boolean };
+    let result: { guest: GuestRow; added: boolean; locked: EventRow };
     let fullAt: number | null = null;
     try {
         result = await db.transaction(async (tx) => {
@@ -818,6 +818,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .from(events)
                 .where(eq(events.id, event.id))
                 .for("update");
+            if (!locked) throw notFound();
             const [existing] = await tx
                 .select()
                 .from(guests)
@@ -835,15 +836,14 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 throw new ApiError(403, "removed", "The host removed you from this event.");
             }
             if (existing) {
-                if (existing.name === input.name) return { guest: existing, added: false };
+                if (existing.name === input.name) return { guest: existing, added: false, locked };
                 const [renamed] = await tx
                     .update(guests)
                     .set({ name: input.name })
                     .where(eq(guests.id, existing.id))
                     .returning();
-                return { guest: renamed ?? existing, added: false };
+                return { guest: renamed ?? existing, added: false, locked };
             }
-            if (!locked) throw notFound();
             placesPerAddressEvent.check(`${ip}:${event.id}`);
             placesPerAddress.check(ip);
             const now = new Date();
@@ -877,7 +877,7 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .returning();
             if (!created) throw new Error("Guest insert returned nothing");
             if (taken + 1 >= locked.guestLimit) fullAt = locked.guestLimit;
-            return { guest: created, added: true };
+            return { guest: created, added: true, locked };
         });
     } catch (error) {
         if (error instanceof ApiError && error.code === "event-full" && fullAt !== null) {
@@ -885,13 +885,17 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
         }
         throw error;
     }
-    const { added, guest } = result;
+    const { added, guest, locked } = result;
     if (added) {
         placesPerAddressEvent.hit(`${ip}:${event.id}`);
         placesPerAddress.hit(ip);
     }
     if (fullAt !== null) await queueFull(event.id, fullAt);
-    return c.json({ guest: guestJson(guest), shotsLeft: shotsLeft(event, guest) });
+    return c.json({
+        guest: guestJson(guest),
+        shotsLeft: shotsLeft(locked, guest),
+        event: await summary(locked, { role: "guest", guest }),
+    });
 });
 
 eventRoutes.get("/v1/e/:code/me", async (c) => {

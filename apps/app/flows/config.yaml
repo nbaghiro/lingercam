@@ -4,6 +4,7 @@ flows:
   - host.yaml
   - create-included.yaml
   - guest.yaml
+  - join-edges.yaml
   - camera.yaml
   - uploads.yaml
   - gallery.yaml
@@ -12,6 +13,7 @@ flows:
   - signin-limits.yaml
   - create-cover.yaml
   - create-past-end.yaml
+  - developing.yaml
   - reveal.yaml
   - manage.yaml
 executionOrder:
@@ -22,6 +24,7 @@ executionOrder:
     - host
     - create-included
     - guest
+    - join-edges
     - camera
     - uploads
     - gallery
@@ -30,5 +33,6 @@ executionOrder:
     - signin-limits
     - create-cover
     - create-past-end
+    - developing
     - reveal
     - manage

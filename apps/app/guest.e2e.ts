@@ -154,18 +154,42 @@ test.describe("the join sheet", () => {
         });
     });
 
-    test("ended: someone new can join for an hour after the camera closes", async ({ page }) => {
+    test("closed event link: someone new can join for an hour after the camera closes", async ({
+        page,
+    }) => {
         const event = await makeEvent({ title: "Karaoke night" });
         await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-        await page.goto(`/j/${event.code}`);
+        await page.goto(`/e/${event.code}`);
         await expect(sheetTitle(page, "The camera has closed")).toBeVisible();
         await expect(page.getByText(/^Photos appear .+\.$/)).toBeVisible();
         await page.getByRole("button", { name: "Join now" }).click();
         await page.getByLabel("Your name").fill("Robin");
         await page.getByRole("button", { name: "Continue" }).click();
         await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        await expect(page.getByText(/Your roll:/)).toBeVisible();
         await page.goto(`/j/${event.code}`);
         await expect(page.getByRole("button", { name: "See the event" })).toBeVisible();
+    });
+
+    test("closed event link: the host ends the event during name entry", async ({ page }) => {
+        const event = await makeEvent({ revealMode: "custom", revealIn: 120 * MINUTE });
+        await page.goto(`/j/${event.code}`);
+        await page.getByRole("button", { name: "Open camera" }).click();
+        await page.getByLabel("Your name").fill("Robin");
+        await page.evaluate(() => {
+            const media = navigator.mediaDevices;
+            if (!media) return;
+            const capture = media.getUserMedia.bind(media);
+            media.getUserMedia = (options) => {
+                sessionStorage.setItem("requestedCamera", "yes");
+                return capture(options);
+            };
+        });
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByText(/Your roll:/)).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        expect(await page.evaluate(() => sessionStorage.getItem("requestedCamera"))).toBeNull();
     });
 
     test("ended and full: the sheet says so, and opens up when the host makes room", async ({
@@ -425,6 +449,71 @@ test.describe("the camera", () => {
         await expect(seconds).toBeVisible();
         const first = await seconds.textContent();
         await expect.poll(() => seconds.textContent(), { timeout: 5000 }).not.toBe(first);
+    });
+
+    test("the line in place of the camera counts the reveal's last minute in seconds", async ({
+        page,
+    }) => {
+        const event = await makeEvent({ endsIn: 45_000, revealMode: "custom", revealIn: 58_000 });
+        await joinInBrowser(page, event.code, "Ivy");
+        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+        await page.goto(`/e/${event.code}`);
+        const line = page.getByText(/^Reveals in \d{1,2}s$/);
+        await expect(line).toBeVisible({ timeout: 20_000 });
+        const first = await line.textContent();
+        await expect.poll(() => line.textContent(), { timeout: 5000 }).not.toBe(first);
+    });
+
+    test("the developing grid renders forty tiles and counts the remaining photos", async ({
+        page,
+    }) => {
+        const event = await makeEvent({ shots: 24 });
+        const jpeg = await readFile("brand/photos/b-cake.jpg");
+        await Promise.all([
+            shoot(event.code, device(), "Ana", 21, jpeg),
+            shoot(event.code, device(), "Ben", 20, jpeg),
+        ]);
+        await joinInBrowser(page, event.code, "Ivy");
+        await page.setViewportSize({ width: 430, height: 6500 });
+        await page.goto(`/e/${event.code}`);
+        await expect(page.getByLabel("41 photos developing")).toBeAttached();
+        await expect(page.getByText("Developing", { exact: true })).toHaveCount(40);
+        await expect(page.getByText("1 more developing", { exact: true })).toBeVisible();
+    });
+
+    test("a right-away event with no photos yet asks for the first one", async ({ page }) => {
+        const event = await makeEvent({ revealMode: "right-away" });
+        await joinInBrowser(page, event.code, "Ivy");
+        await page.goto(`/e/${event.code}`);
+        await expect(
+            page.getByText("No photos yet. Open the camera to take the first one."),
+        ).toBeVisible();
+        await expect(page.getByText("No photos were taken at this event.")).toHaveCount(0);
+    });
+
+    test.describe("in a 24-hour clock", () => {
+        test.use({ locale: "en-GB", timezoneId: "Asia/Tokyo" });
+
+        test("reveal times keep the hour's leading zero", async ({ page }) => {
+            const now = new Date();
+            // 03:05 in Tokyo (UTC+9) two days out, far enough to be read as a clock time.
+            const at = Date.UTC(
+                now.getUTCFullYear(),
+                now.getUTCMonth(),
+                now.getUTCDate() + 2,
+                -6,
+                5,
+            );
+            const event = await makeEvent({
+                endsIn: 60 * MINUTE,
+                revealMode: "custom",
+                revealIn: at - Date.now(),
+            });
+            await joinInBrowser(page, event.code, "Ivy");
+            await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+            await page.goto(`/e/${event.code}`);
+            await expect(page.getByText(/^Reveals \w+ at 03:05$/)).toBeVisible({ timeout: 20_000 });
+        });
     });
 
     test("a device clock that is an hour fast still shoots on the server's time", async ({

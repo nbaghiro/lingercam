@@ -14,7 +14,7 @@ Simplicity comes first, including in how files and folders are split.
 3. Routes are a few lines and only pick a screen from `src/`.
 4. No barrel `index.ts` files and no `utils`, `helpers`, `types` or `components` folders. Code lives
    with the concept it belongs to.
-5. Tests sit beside the code they test (`shots.ts` and `shots.test.ts`) in `core` and `api`.
+5. Tests sit beside the code they test in `core`, `api` and `app`.
 6. Config lives at the root unless a tool requires it inside an app.
 7. Apps never import each other. `core` imports nothing from the repo. ESLint enforces both.
 8. Files are created when their phase needs them, not ahead of time.
@@ -72,6 +72,7 @@ linger/
 │   │   │   ├── camera.web.tsx   browser camera
 │   │   │   ├── look.tsx         the film look for still photos (.web.tsx in the browser)
 │   │   │   ├── activity.ts      the Live Activity for the shooting window
+│   │   │   ├── activity.test.ts shot, recovery and closure tests at the native boundary
 │   │   │   ├── demo.ts          sample photos for a device without a camera, in development
 │   │   │   ├── event.tsx        cover, stats, actions, developing grid, gallery
 │   │   │   ├── gallery.ts       gallery store shared by the event, viewer and recap

@@ -67,7 +67,13 @@ async function verify() {
             file,
         );
         assert(manifest.scripts?.typecheck, `Missing typecheck in ${file}`);
-        if (["packages/core/package.json", "apps/api/package.json"].includes(file))
+        if (
+            [
+                "packages/core/package.json",
+                "apps/api/package.json",
+                "apps/app/package.json",
+            ].includes(file)
+        )
             assert("test" in manifest.scripts && manifest.scripts.test, `Missing test in ${file}`);
         projects.push(file.replace("package.json", "tsconfig.json"));
     }

@@ -1,0 +1,203 @@
+# The join sheet's edges: an unknown linger:// link, a code loaded with no connection, and the
+# camera denied at the system prompt. Clears the install, so the camera permission is unasked,
+# and signs out with this run's id from the missing page.
+appId: app.lingercam
+env:
+  METRO_PORT: ${METRO_PORT || "8173"}
+onFlowComplete:
+  - runScript:
+      file: outage.js
+      env: { SECONDS: "0" }
+---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
+# A cleared install, because Android keeps a refused permission's "don't ask again" through an
+# unset. Android's dev client takes the server link only on a cold start after a clear.
+- launchApp:
+    clearState: true
+    stopApp: true
+    permissions:
+      all: allow
+      camera: unset
+- stopApp
+- openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
+- extendedWaitUntil:
+    visible: "Open|This is the developer menu.*|Toggle performance monitor|Continue with email"
+    timeout: 120000
+- repeat:
+    times: 3
+    while:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This is the developer menu.*|Toggle performance monitor|Continue with email|Your.events"
+    timeout: 120000
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn: "Continue"
+- runFlow:
+    when:
+      platform: Android
+      visible: "Toggle performance monitor"
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+      visible: "Toggle performance monitor"
+    commands:
+      - tapOn:
+          id: "xmark"
+- extendedWaitUntil:
+    visible: "Continue with email|Your.events"
+    timeout: 60000
+# Sign out from a page other than Welcome, so Welcome appearing shows the switch really ran
+# and this run's id is set for the outage below.
+- openLink: linger://nowhere
+- extendedWaitUntil:
+    visible: "Open in .LingerCam.\\?|This page doesn't.exist"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This page doesn't.exist"
+    timeout: 20000
+- openLink: linger://dev/out?run=${output.run}
+- extendedWaitUntil:
+    visible: "Open in .LingerCam.\\?|Continue with email"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 30000
+
+# An unknown link says the page doesn't exist, with a way home.
+- openLink: linger://nowhere
+- extendedWaitUntil:
+    visible: "Open in .LingerCam.\\?|This page doesn't.exist"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This page doesn't.exist"
+    timeout: 20000
+- tapOn: "Go to LingerCam"
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 20000
+
+# A code this device never loaded, opened with no connection: a line and Try again, which loads
+# the sheet once the connection is back.
+- runScript:
+    file: outage.js
+    env: { SECONDS: "120" }
+- openLink: linger://j/SPPR6C
+- extendedWaitUntil:
+    visible: "Open in .LingerCam.\\?|This event couldn't be.loaded"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This event couldn't be.loaded"
+    timeout: 60000
+- assertVisible: "Check your connection and try again."
+- runScript:
+    file: outage.js
+    env: { SECONDS: "0" }
+- tapOn: "Try again"
+- extendedWaitUntil:
+    visible: "Supper club is.full"
+    timeout: 20000
+
+# Denying the camera at the system prompt: the Settings line with Open Settings.
+- openLink: linger://j/MAYA3X
+- extendedWaitUntil:
+    visible: "Open in .LingerCam.\\?|You're invited to shoot Maya turns.thirty"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "You're invited to shoot Maya turns.thirty"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Open camera"
+- extendedWaitUntil:
+    visible: "What should we call.you."
+    timeout: 20000
+- inputText: "Robin"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Don.t [Aa]llow"
+    timeout: 20000
+- tapOn: "Don.t [Aa]llow"
+- extendedWaitUntil:
+    visible: "LingerCam needs the camera to take photos. Turn it on in.Settings."
+    timeout: 20000
+- assertVisible: "Open Settings"
+- assertNotVisible: "\\d+ shots? left"
+
+# Android's Back leaves the step for the invitation, as the sheet's own Back does.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Join as Robin|Open camera"
+          timeout: 10000
+      - assertVisible: "You're invited to shoot Maya turns.thirty"
+      - tapOn: "Join as Robin|Open camera"
+      - extendedWaitUntil:
+          visible: "Don.t [Aa]llow|Open Settings"
+          timeout: 20000
+      - runFlow:
+          when:
+            visible: "Don.t [Aa]llow"
+          commands:
+            - tapOn: "Don.t [Aa]llow"
+      - extendedWaitUntil:
+          visible: "Open Settings"
+          timeout: 20000
+      - openLink: linger://j/BRNCH5
+      - extendedWaitUntil:
+          visible: "You're invited to shoot Sunday.brunch"
+          timeout: 20000
+      - waitForAnimationToEnd
+      - tapOn: "Join as Robin"
+      - extendedWaitUntil:
+          visible: "Open Settings"
+          timeout: 20000
+      - tapOn: "Open Settings"
+      - extendedWaitUntil:
+          visible: "Permissions"
+          timeout: 20000
+      - setPermissions:
+          permissions:
+            camera: allow
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "12 shots left"
+          timeout: 20000
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your roll: .*"
+          timeout: 20000
+      - assertVisible: "Sunday.brunch"

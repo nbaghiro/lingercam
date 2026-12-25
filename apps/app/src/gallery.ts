@@ -3,7 +3,6 @@ import { Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-import { endActivity } from "@/activity";
 import {
     api,
     asApiError,
@@ -138,7 +137,6 @@ export async function refreshGallery(code: string, guest?: string): Promise<void
     try {
         const { first: page, items, cursor } = await fetchPages(code, guest, 1);
         if (generations.get(key) !== generation) return;
-        if (page.kind === "photos" && !guest) endActivity(code).catch(() => null);
 
         setGallery(key, {
             first: page,

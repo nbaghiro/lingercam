@@ -13,7 +13,7 @@
         "format:check": "prettier --check .",
         "lint": "eslint . --max-warnings 0",
         "typecheck": "pnpm routes && tsc -p tsconfig.tools.json && pnpm -r typecheck",
-        "test": "pnpm --filter @linger/core --filter api test",
+        "test": "pnpm --filter @linger/core --filter api --filter app test",
         "check": "pnpm static && pnpm test",
         "test:ios": "node scripts/check.ts ios",
         "test:export": "node scripts/check.ts links && E2E_EXPORT=1 playwright test site.e2e.ts home.e2e.ts uploads.e2e.ts --grep 'site.e2e|home.e2e|offline camera reload' --forbid-only",
