@@ -118,7 +118,7 @@ onFlowComplete:
     timeout: 20000
 
 # Removed while the event and its camera sit under another screen: when the app comes back and
-# they find out, the screen on top stays, and the event shows its sheet once it's shown again.
+# they find out, the screen on top stays, and the event says so once it's shown again.
 - runScript:
     file: event.js
     env: { STEP: cleanup }
@@ -149,8 +149,8 @@ onFlowComplete:
     visible: "Continue with email"
     timeout: 20000
 - waitForAnimationToEnd
-- assertNotVisible: "You're invited to shoot Upload.check"
+- assertNotVisible: "The host removed you from this.event."
 - openLink: linger://e/${output.code}
 - extendedWaitUntil:
-    visible: "You're invited to shoot Upload.check"
+    visible: "The host removed you from this.event."
     timeout: 20000

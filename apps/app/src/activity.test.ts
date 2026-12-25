@@ -34,7 +34,7 @@ const live: EventSummary = {
     photoCount: 5,
     photographerCount: 2,
     shotsPerGuest: 5,
-    viewer: { role: "guest", guestId: "guest", shotsLeft: 4, shotsTaken: 1 },
+    viewer: { role: "guest", guestId: "guest", shotsLeft: 4, shotsTaken: 1, removed: false },
 };
 const closed: EventSummary = {
     ...live,

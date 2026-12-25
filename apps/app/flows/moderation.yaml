@@ -1,0 +1,122 @@
+appId: app.lingercam
+---
+# The host removes one guest from a photo's menu and another by holding their name in People, then
+# a guest hides someone's photos on their phone. It changes the seed, so reseed before a rerun.
+- runFlow: open.yaml
+- openLink: linger://dev/power
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Your.events"
+    timeout: 30000
+- openLink: linger://e/EMMADN
+- extendedWaitUntil:
+    visible: "See every moment|Photo by .*"
+    timeout: 40000
+- runFlow:
+    when:
+      visible: "See every moment"
+    commands:
+      - tapOn: "See every moment"
+- extendedWaitUntil:
+    visible: "Photo by .*"
+    timeout: 20000
+
+- tapOn:
+    text: "Photo by Sofia M.*"
+    index: 0
+- extendedWaitUntil:
+    visible: ".* of \\d+"
+    timeout: 10000
+- tapOn: "More"
+- tapOn: "Remove Sofia M. from the event"
+- extendedWaitUntil:
+    visible: "Remove Sofia M.\\?"
+    timeout: 5000
+- runFlow:
+    file: moderation-confirm.yaml
+    env: { LABEL: "Remove Sofia M. from the event" }
+- extendedWaitUntil:
+    visible: "Sofia M. was removed from the event."
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Emma & Daniel's Wedding.day"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Photo by .*"
+    timeout: 10000
+- assertNotVisible: "Photo by Sofia M.*"
+
+- tapOn: ".*People.*"
+- extendedWaitUntil:
+    visible: "Hana S., Joined.*"
+    timeout: 10000
+- longPressOn: "Hana S., Joined.*"
+- extendedWaitUntil:
+    visible: "Remove Hana S.\\?"
+    timeout: 5000
+- runFlow:
+    file: moderation-confirm.yaml
+    env: { LABEL: "Remove Hana S. from the event" }
+- extendedWaitUntil:
+    visible: "Hana S. was removed from the event."
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible: "Hana S., Joined.*"
+    timeout: 10000
+- tapOn: "Close"
+- extendedWaitUntil:
+    visible: "Photo by .*"
+    timeout: 10000
+- assertNotVisible: "Photo by Hana S.*"
+
+- openLink: linger://dev/guest
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Events you.joined"
+    timeout: 30000
+- openLink: linger://e/TRVA7M
+- extendedWaitUntil:
+    visible: "See every moment|Photo by .*"
+    timeout: 40000
+- runFlow:
+    when:
+      visible: "See every moment"
+    commands:
+      - tapOn: "See every moment"
+- extendedWaitUntil:
+    visible: ".* moments from 3.people.*"
+    timeout: 20000
+- tapOn:
+    text: "Photo by Marco D.*"
+    index: 0
+- extendedWaitUntil:
+    visible: ".* of \\d+"
+    timeout: 10000
+- tapOn: "More"
+- tapOn: "Hide photos from Marco D."
+- extendedWaitUntil:
+    visible: "Hide Marco D.'s photos\\?"
+    timeout: 5000
+- runFlow:
+    file: moderation-confirm.yaml
+    env: { LABEL: "Hide photos from Marco D." }
+- extendedWaitUntil:
+    visible: "Marco D.'s photos are hidden on this phone."
+    timeout: 10000
+- runFlow:
+    when:
+      visible: ".* of \\d+"
+    commands:
+      - tapOn: "Back"
+- extendedWaitUntil:
+    visible: ".* moments from 2.people.*"
+    timeout: 10000
+- assertNotVisible: "Photo by Marco D.*"

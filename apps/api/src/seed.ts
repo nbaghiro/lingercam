@@ -9,6 +9,7 @@ import { DEMO_EMAIL, DEMO_NAME, DEMO_PERSONAS, findOrCreateHost } from "./accoun
 import { db, events, guests, hosts, likes, reports, shots, startQueue, stopQueue } from "./db.ts";
 import { hostGuest } from "./events.ts";
 import { isProduction, log } from "./http.ts";
+import { forgetLimits } from "./limits.ts";
 import { scheduleReveal } from "./reveal.ts";
 import { developShot } from "./shots.ts";
 import { copy, keys, put, removePrefix } from "./storage.ts";
@@ -1021,7 +1022,8 @@ if (import.meta.main && isProduction) {
 }
 
 if (import.meta.main) {
-    seed(new Date(), { crowds: !process.argv.includes("--quick") })
+    forgetLimits()
+        .then(() => seed(new Date(), { crowds: !process.argv.includes("--quick") }))
         .then(async (result) => {
             log("info", "seed done", result);
             await stopQueue();

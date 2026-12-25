@@ -25,6 +25,7 @@ import {
     eq,
     gt,
     inArray,
+    isNull,
     lt,
     or,
     sql,
@@ -308,8 +309,8 @@ async function reserve(
         const [parent] = await tx
             .select({ id: events.id })
             .from(events)
-            .where(eq(events.id, event.id))
-            .for("key share");
+            .where(and(eq(events.id, event.id), isNull(events.suspendedAt)))
+            .for("share");
         if (!parent) throw new ApiError(404, "not-found", "This event isn't available any more.");
         if (clientId) {
             await tx
@@ -366,7 +367,7 @@ async function visibleShot(c: Context, shotId: string) {
         .from(shots)
         .innerJoin(events, eq(events.id, shots.eventId))
         .where(eq(shots.id, shotId));
-    if (!row) throw missing;
+    if (!row || row.event.suspendedAt) throw missing;
     const { viewer } = await viewerFor(c, row.event);
     if (!canSeeShot(row.event, viewer, row.shot, new Date())) throw missing;
     return { ...row, viewer };
@@ -686,6 +687,7 @@ shotRoutes.post("/v1/shots/:id/confirm", async (c) => {
         .innerJoin(events, eq(events.id, shots.eventId))
         .where(eq(shots.id, id));
     if (!row) throw expired();
+    if (row.event.suspendedAt) throw missing;
     const guest = await requireGuest(c, row.event);
     if (row.shot.guestId !== guest.id) {
         const device = deviceOf(c);
@@ -790,7 +792,15 @@ shotRoutes.post("/v1/shots/:id/hide", async (c) => {
     if (!shot) throw missing;
     await ownedEvent(host, shot.eventId);
     const { hidden } = await body(c, z.object({ hidden: z.boolean() }));
-    const [updated] = await db.update(shots).set({ hidden }).where(eq(shots.id, id)).returning();
+    // Checked in the update, so a hold LingerCam places meanwhile isn't undone.
+    const [updated] = await db
+        .update(shots)
+        .set({ hidden })
+        .where(and(eq(shots.id, id), hidden ? undefined : isNull(shots.moderatedAt)))
+        .returning();
+    if (!updated && !hidden) {
+        throw new ApiError(409, "moderated", "LingerCam hid this photo after a report.");
+    }
     return c.json({ shot: shotJson(updated ?? shot) });
 });
 

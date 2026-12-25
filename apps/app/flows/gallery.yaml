@@ -13,7 +13,7 @@ appId: app.lingercam
     timeout: 20000
 - openLink: linger://e/EMMADN
 - extendedWaitUntil:
-    visible: "See every moment|Emma & Daniel's Wedding day"
+    visible: "See every moment|Emma & Daniel's Wedding.day"
     timeout: 20000
 - runFlow:
     when:
@@ -23,16 +23,21 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "Photo by .*"
     timeout: 20000
-- tapOn: "Save all photos"
+# Android saves to the shared Pictures folder without asking, so only iOS can be turned away.
 - runFlow:
     when:
-      visible: "Don.t Allow"
+      platform: iOS
     commands:
-      - tapOn: "Don.t Allow"
-- extendedWaitUntil:
-    visible: "LingerCam needs access to Photos to save them."
-    timeout: 10000
-- assertVisible: "Open Settings"
+      - tapOn: "Save all photos"
+      - runFlow:
+          when:
+            visible: "Don.t Allow"
+          commands:
+            - tapOn: "Don.t Allow"
+      - extendedWaitUntil:
+          visible: "LingerCam needs access to Photos to save them."
+          timeout: 10000
+      - assertVisible: "Open Settings"
 - runFlow: open.yaml
 - openLink: linger://e/EMMADN
 - extendedWaitUntil:
@@ -58,12 +63,21 @@ appId: app.lingercam
 - tapOn: "Undo"
 - assertNotVisible: "Hidden from guests."
 
-- swipe:
-    start: 50%, 40%
-    end: 50%, 90%
-    duration: 300
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 90%
+          duration: 300
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
 - extendedWaitUntil:
-    visible: "Emma & Daniel's Wedding day"
+    visible: "Emma & Daniel's Wedding.day"
     timeout: 10000
 
 - scrollUntilVisible:
@@ -78,7 +92,7 @@ appId: app.lingercam
     visible: "Watch again"
     timeout: 80000
 - tapOn: "See every moment"
-- assertVisible: "Emma & Daniel's Wedding day"
+- assertVisible: "Emma & Daniel's Wedding.day"
 
 - tapOn: "Save all photos"
 - runFlow:
@@ -94,15 +108,23 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "24 photos saved to Photos.*"
     timeout: 120000
-- launchApp:
-    appId: com.apple.mobileslideshow
 - runFlow:
     when:
-      visible: "What.s New in Photos"
+      platform: iOS
     commands:
-      - tapOn: "Continue"
-- tapOn: "Collections"
-- scrollUntilVisible:
-    element: "Emma & Daniel's Wedding day"
-    direction: DOWN
-- assertVisible: "Emma & Daniel's Wedding day"
+      - launchApp:
+          appId: com.apple.mobileslideshow
+      # Photos shows "What's New" only once it has loaded, after a first look finds nothing.
+      - extendedWaitUntil:
+          visible: "What.s New in Photos|Collections"
+          timeout: 20000
+      - runFlow:
+          when:
+            visible: "What.s New in Photos"
+          commands:
+            - tapOn: "Continue"
+      - tapOn: "Collections"
+      - scrollUntilVisible:
+          element: "Emma & Daniel's Wedding day"
+          direction: DOWN
+      - assertVisible: "Emma & Daniel's Wedding day"

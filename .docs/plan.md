@@ -247,6 +247,29 @@ support@galleo.app. Legal text is a first draft for a lawyer to review and says 
   reached instead of asking the guest to get back online. A development-only route, `POST
   /v1/dev/shots` (behind `DEV_ROUTES`), gives an event developed photos from named guests, so
   `reveal.yaml` can stand in for other guests. F99 in `launch-review.md`.
+- 2026-12-22. Rate limits live in Postgres (`rate_limits`: one row per key with the times of its
+  recent tries) instead of each instance's memory, so they hold after a restart and on every
+  instance. An hourly `expire-limits` job (at :37) drops keys with nothing in the last day. A
+  join's places count inside its transaction once the place is taken, so parallel joins from one
+  address can't overshoot, and an address at a full event is told it's full rather than to wait.
+  A browser turned away for guessing codes is told so ("That's a lot of tries"), not to check its
+  connection. F11 in `launch-review.md`.
+- 2026-12-22. LingerCam acts on reports with support commands: `photo`, `hide-photo`,
+  `show-photo`, `remove-photo`, `suspend`, `unsuspend` and `forget-email`, in `.docs/support.md`
+  under "Acting on a report" and "Suspending an event", and the report email lists them. A photo
+  LingerCam hid stays hidden: the host's Show is refused with `moderated`. A suspended event
+  answers like one that doesn't exist, for its guests and its host, leaves both lists and sends no
+  reveal; nothing in it is deleted. Its clock stops while it's suspended, so `unsuspend` ends or
+  reveals it then, with the reveal notice, and its guests' polls aren't counted as code guesses.
+  `show-photo` only lifts LingerCam's hold and leaves the photo hidden, since whether the host or
+  reports had hidden it before isn't kept; showing it is the host's call. D12 in
+  `launch-review.md`.
+- 2026-12-22. A guest the host removed is told "The host removed you from this event." on that
+  phone or browser (`viewer.removed` in the summary, `removed` from the guest routes) instead of
+  being shown the sheet for people who never joined. On Android a fresh install starts its device
+  id from ANDROID_ID, so this holds after a reinstall as it does on iOS through the keychain; the
+  privacy policy and the store's privacy answers say so.
+
 - 2026-12-21. The Manage sheet's time pickers work on the event's clock, as setup's do; the
   native pickers take the event zone directly, so a device clock change cannot shift the pick. On Android, Ends and "Pick a time" ask for a date
   and then a time in the system's dialogs, because Android has no inline picker for both. Rows a
@@ -772,3 +795,6 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   native module changes. F95 in `launch-review.md`.
 - 2026-12-25. A revealed gallery includes an optional pending count scoped to the viewer and
   roll. Check for those photos every four seconds for up to a minute, even on a fresh visit.
+- 2026-12-25. Removed devices keep access to unsent files on the phone. They cannot use
+  a restore link to rejoin. Reveal emails after suspension, retries and late registrations
+  share a guest lock to avoid issuing competing restore links.

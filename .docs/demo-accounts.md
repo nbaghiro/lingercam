@@ -21,7 +21,7 @@ xcrun simctl openurl C810B885-A2A2-43E9-A7CB-55C06C339262 "linger://dev/power?sh
 ```
 
 Reset everything with `pnpm --filter api seed` (about 80 seconds against local storage, most of it
-the two large events). The seed needs the local services running: `docker compose up -d`, the API
+the two large events). It also clears the rate limits, which the API keeps in Postgres. The seed needs the local services running: `docker compose up -d`, the API
 on 8171 and Metro on 8173.
 
 ### Photos on R2

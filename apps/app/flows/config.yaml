@@ -15,6 +15,7 @@ flows:
   - create-past-end.yaml
   - developing.yaml
   - reveal.yaml
+  - moderation.yaml
   - manage.yaml
 executionOrder:
   continueOnFailure: false
@@ -35,4 +36,5 @@ executionOrder:
     - create-past-end
     - developing
     - reveal
+    - moderation
     - manage

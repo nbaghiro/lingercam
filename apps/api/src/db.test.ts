@@ -28,6 +28,7 @@ describe("database", () => {
             "likes",
             "purchases",
             "push_tokens",
+            "rate_limits",
             "removed_guests",
             "reports",
             "sessions",

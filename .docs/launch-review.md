@@ -20,11 +20,12 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. See the dated checks under Fix before launch for each product area; event screen and Live Activity checks updated 2026-12-24 (F92, F95); the reveal moment and right-away events checked 2026-12-25 (F99). |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
-Support runbook drafted. Operator rehearsal pending (F42).
+Support runbook drafted, with the moderation commands rehearsed locally on 2026-12-22. Operator
+rehearsal on Render pending (F42).
 
 ## How this document is kept
 
@@ -480,8 +481,15 @@ Grouped by area. Each one has a failure that a real event can hit.
       which follows the server's whole-second Date header and drifts after that. API test
       (`shots.test.ts` › late photos), core test (`canReserve`) and a request with an hour-old time
       against KRK2NT. On 2026-12-21, also reject guests who joined at or after closing, even within clock slack. The in-app check with the phone's clock set back is still to do on a phone.
-- [ ] **F11.** The rate limiter lives in memory per instance, so it doesn't hold with two or more instances,
+- [x] **F11.** The rate limiter lives in memory per instance, so it doesn't hold with two or more instances,
       and it slows down past 50,000 keys. Move it to Postgres.
+      Done 2026-12-22: limits live in a `rate_limits` table, one row per key (a keyed hash of the
+      address, email or device, never the value) with the times of its recent tries, taken in one
+      atomic statement, so they hold after a restart and across
+      instances; an hourly `expire-limits` job drops keys idle for a day, and the seed clears them.
+      A join's places are counted inside its transaction. API tests (`limits.test.ts`, and
+      `events.test.ts` › guessing codes › "the limits hold after a restart and on a second
+      instance"), and a restart and a second API instance against the local stack.
 
 **Purchases**
 
@@ -604,6 +612,11 @@ Grouped by area. Each one has a failure that a real event can hit.
       in every app until `adb shell ime reset`, even across restarts. Typing and pressing back by
       hand (or with `adb shell input`) doesn't do this, so a check of the hardware back button
       resets the keyboard first and drives that part with adb.
+      2026-12-22, the moderation QA run: it happened again, with this Mac's swap nearly full. A
+      cold development launch showed "isn't responding" and stayed blank for two minutes, the
+      Maestro driver wouldn't start until the emulator was restarted, and the local storage
+      container was stopped once. `open.yaml` now answers "isn't responding" with Wait and keeps
+      waiting for the first screen.
 
 **Found in testing**
 
@@ -714,6 +727,74 @@ Grouped by area. Each one has a failure that a real event can hit.
       or the retry budget runs out. It skips stale limits and closed joins. API tests cover
       an outage, repeated joins and an upgrade.
 
+**Moderation: report, hide, remove a guest and code guessing**
+
+Taken through QA on 2026-12-22 on the iOS simulator and the Android emulator against the local
+stack, fixed, reviewed and run again clean on both. Production checks are F42 and F110.
+
+- [x] **F102.** The report email told LingerCam the host could act from "Manage tools", where hiding
+      isn't, and said nothing about how LingerCam acts. Found 2026-12-22.
+      Done 2026-12-22: it points the host to the photo's menu and lists `support photo`,
+      `hide-photo` and `suspend` for the photo, each showing a preview before anything changes.
+      Checked in Mailpit on both platforms.
+- [x] **F103.** Removing a guest by holding their name in People showed no "<name> was removed from
+      the event.", and the event screen then lost its gallery, recap button and faces until it was
+      opened again. Found 2026-12-22.
+      Done 2026-12-22: the toast shows above the People sheet and the gallery reloads. `moderation.yaml`
+      on both platforms.
+- [x] **F104.** A removed guest saw the sheet for strangers ("These photos are for the people who
+      were there"), and on Android could join again after reinstalling, because the device id was
+      new. Found 2026-12-22. The first fix also showed "This event couldn't be loaded." on the
+      event screen and kept retrying waiting photos.
+      Done 2026-12-22: the API answers a removed device with 403 `removed` and `viewer.removed`, the
+      join and event screens say "The host removed you from this event.", waiting photos stop, and
+      Android's device id is `ANDROID_ID`, which survives a reinstall (privacy policy and store
+      labels updated). API test, both platforms before and after a reinstall.
+      2026-12-25. Removed guests can save a refused photo and dismiss an unreadable one.
+      The API also refuses a restore onto a removed device while leaving the link usable
+      on another device. Removal takes a locked snapshot of the guest's photos.
+- [x] **F105.** After hiding a person's photos, the event read "3 moments from 3 people": the
+      moments dropped but the hidden person was still counted. Found 2026-12-22.
+      Done 2026-12-22: the people count leaves them out too. `moderation.yaml`.
+- [x] **F106.** A browser turned away for guessing codes was told "This event couldn't be loaded.
+      Check your connection and try again." Found 2026-12-22.
+      Done 2026-12-22: it reads "That's a lot of tries. Too many codes were tried from here. Wait a
+      few minutes, then try again." Playwright on the web app, and the app on both platforms.
+- [x] **F107.** LingerCam had no tool or runbook to hide a photo, remove one, suspend an event or
+      remove a guest's email. Found 2026-12-22.
+      Done 2026-12-22: `support` commands for each, every one with a preview before `--yes`, and
+      "Acting on a report" and "Suspending an event" in `.docs/support.md`. A photo LingerCam hid
+      can't be shown again by the host until `show-photo`. A suspended event answers as if it
+      didn't exist, for its guests and its host, and its clock stops until it's given back. API
+      tests (`support.test.ts`) and a local rehearsal; the production run is F42.
+- [x] **F108.** Android confirm dialogs had teal buttons although F40 was done: the generated
+      `android/` folder predated the Candle accent plugin. Found 2026-12-22.
+      Done 2026-12-22: a clean `expo prebuild --platform android`; buttons checked on the
+      emulator. A local Android build needs a clean prebuild after any config plugin change.
+- [x] **F109.** "24 photos saved to Photos" and "Saved to Photos" ran into the next sentence
+      without a full stop, and `gallery.yaml` failed on a fresh iOS simulator (the Photos first-run
+      screen) and couldn't run on Android. Found 2026-12-22.
+      Done 2026-12-22: full stops, and `gallery.yaml` passes twice in a row on both platforms.
+- [ ] **F110.** On iOS, after "Hide photos from <name>", the next photo menu opened is empty to
+      Maestro (only the status bar) until something is tapped, though it shows and works. It
+      happens on the code before this change too, and not without the hide first. Found
+      2026-12-22; the cause isn't found. Check with VoiceOver on an iPhone that the menu reads out
+      after hiding someone; until then the QA flow taps that menu row by position.
+- [x] **F111.** Found 2026-12-22 in the code review of moderation, and done the same day with an
+      API test each: a suspended event's own guests counted as guessing codes each time they
+      polled it, which could lock a venue's Wi-Fi out of every other event; `show-photo` made a
+      photo public that the host or reports had hidden (it now only lifts LingerCam's hold); an
+      event suspended over its reveal never sent its reveal (its clock now stops and catches up on
+      `unsuspend`); and a waiting upload could still be confirmed into a suspended event.
+- [x] **F112.** Found 2026-12-22 in the second code review of moderation, and done the same day:
+      the `rate_limits` keys held raw IP addresses, device ids and sign-in emails, though the store
+      privacy notes said addresses were never stored (keys are now a keyed hash, and the note says
+      so); a reveal email held back while an already revealed event was suspended was never sent
+      (`unsuspend` now sends the held emails, without a second push); the host's Show could undo
+      a `hide-photo` that landed between its read and its write (the guard is in the update); and
+      `remove-photo` on a photo still uploading left the late upload in storage (a second cleanup
+      once upload links expire). API tests for each but the Show race, which no test can time.
+
 ## Later
 
 Highlights read every shot per call; a partial index for gallery pages; serial checks when keeping
@@ -751,6 +832,10 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
 - [ ] **F42.** Run each support command once on `lingercam-worker`'s Render shell against a test
       account, as `.docs/support.md` describes, and make sure someone reads support@lingercam.app
       within the 30 days the policy promises.
+      2026-12-22: this now includes "Acting on a report" and "Suspending an event" (`photo`,
+      `hide-photo`, `show-photo`, `remove-photo`, `suspend`, `unsuspend` and `forget-email`), all
+      rehearsed on the local stack. Also send one report on production and check the email
+      arrives, and that a host's phone gets "A photo at <title> was hidden after reports."
 - [x] **F43.** A Stripe webhook retried after its event was deleted refunded products it had
       already applied, because the event lookup failed before the purchase was found on file.
       Found and done 2026-12-17: a transaction already on file is skipped. API test.
@@ -913,6 +998,12 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       tests allow the title), though the product notes said "editable until revealed". Past events
       lock it.
 
+- [ ] **D12.** Built as proposed 2026-12-22, waiting for Naib to confirm. **LingerCam's moderation
+      tools:** a suspended event disappears for its host too, not only its guests, and its reveal
+      waits until it's given back; `show-photo` leaves the photo hidden for the host to decide; a
+      removed guest's Android phone is known by `ANDROID_ID`, which the privacy policy and store
+      labels now name.
+
 ## Order of work
 
 1. App Store blockers: the review account, the microphone string, and the content rules.
@@ -983,6 +1074,20 @@ unchecked.
 - 2026-12-23: the reveal moment and right-away events taken through QA on the iOS simulator and
   the Android emulator, three runs, fixed and reviewed. F99 done, F100 added; B11, F29 and F35
   moved on. New `reveal.yaml` and a development-only `POST /v1/dev/shots`.
+- 2026-12-25: moderation merged with main. Its items, first written as F81 to F91, are now F102
+  to F112, as main had used those ids, LCM-17 has F96 to F98 and LCM-16 has F99 to F101.
+  `guest.yaml` now expects its removed guest to be told so instead of invited (F104).
+- 2026-12-22: moderation's second code review. F112: hashed rate limit keys and the privacy note,
+  held reveal emails sent on `unsuspend`, the host's Show guarded in the update, and a second
+  cleanup for a photo removed while uploading. F11 updated.
+- 2026-12-22: moderation (report, hide, remove a guest and code guessing) taken through QA on the
+  iOS simulator and the Android emulator against the local stack, fixed and run again until
+  clean. F11 done (limits in Postgres); F102 to F109 found and done; F110 added for an iPhone check;
+  F42 and F74 updated; D12 added. New Maestro flow `moderation.yaml`; `gallery.yaml` runs on Android.
+- 2026-12-22: moderation's code review. F111: suspended events no longer count as code guesses,
+  freeze their reveal and refuse uploads; `show-photo` no longer makes a host-hidden photo
+  public; the report email's commands show a preview first; the removed-guest screen no longer
+  offers to recover photos that are gone.
 - 2026-12-24: F90 and F91 cover demo guest ownership and camera access during joining.
 
 - 2026-12-20: uploads QA on both simulators against the local stack, four runs. F10 done; F35 and
@@ -1132,3 +1237,6 @@ unchecked.
   automated lifecycle and developing grid checks. The time tests end events through the host API.
 
 - 2026-12-25. F99 covers opening after reveal during development and live browser connectivity.
+- 2026-12-25. F104 and F112 cover recovery of queued photos, removal during a restore,
+  suspension checks and concurrent reveal email retries. The browser download test checks
+  the full sentence from F109.

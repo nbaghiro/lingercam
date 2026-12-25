@@ -19,6 +19,7 @@ import {
     photoSource,
     showToast,
     space,
+    ToastHost,
 } from "@/ui";
 
 const ROW_HEIGHT = 75;
@@ -60,6 +61,7 @@ export function People({
                               haptic("success");
                               forgetGallery(code);
                               onRemoved?.();
+                              showToast(t("photo.removedGuest", { name: person.name }));
                           })
                           .catch((error: unknown) => showToast(problem(asApiError(error).code)));
                   },
@@ -133,6 +135,7 @@ export function People({
                         />
                     )}
                 />
+                <ToastHost />
             </View>
         </Modal>
     );

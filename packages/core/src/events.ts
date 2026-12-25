@@ -226,6 +226,8 @@ export const SummaryViewer = z.object({
     guestId: z.string().nullable(),
     shotsTaken: z.number().int(),
     shotsLeft: z.number().int().nullable(),
+    /** This device was in the event until the host removed it. */
+    removed: z.boolean().default(false),
 });
 export type SummaryViewer = z.infer<typeof SummaryViewer>;
 

@@ -1350,6 +1350,10 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastId = 0;
 const toastListeners = new Set<() => void>();
 
+/** Mounted hosts, newest last. Only the newest shows the toast, so one inside a Modal is seen. */
+let toastHosts: number[] = [];
+let lastToastHost = 0;
+
 function setToast(next: ToastMessage | null): void {
     toast = next;
     for (const listener of toastListeners) listener();
@@ -1369,6 +1373,16 @@ export function hideToast(): void {
 
 export function ToastHost() {
     const insets = useSafeAreaInsets();
+    const [host] = useState(() => (lastToastHost += 1));
+    useEffect(() => {
+        toastHosts.push(host);
+        setToast(toast);
+        return () => {
+            toastHosts = toastHosts.filter((other) => other !== host);
+            setToast(toast);
+        };
+    }, [host]);
+    const shown = () => (toastHosts.at(-1) === host ? toast : null);
     const current = useSyncExternalStore(
         (listener) => {
             toastListeners.add(listener);
@@ -1376,8 +1390,8 @@ export function ToastHost() {
                 toastListeners.delete(listener);
             };
         },
-        () => toast,
-        () => toast,
+        shown,
+        shown,
     );
     useAnnounce(current?.text);
     if (!current) return null;

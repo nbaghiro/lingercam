@@ -66,6 +66,7 @@ export const events = pgTable(
         createdAt: now("created_at"),
         revealedAt: time("revealed_at"),
         fullNoticeLimit: integer("full_notice_limit"),
+        suspendedAt: time("suspended_at"),
     },
     (t) => [
         index("events_host_idx").on(t.hostId, t.createdAt),
@@ -119,6 +120,7 @@ export const shots = pgTable(
         height: integer("height"),
         placeholder: text("placeholder"),
         hidden: boolean("hidden").notNull().default(false),
+        moderatedAt: time("moderated_at"),
         reports: integer("reports").notNull().default(0),
         likes: integer("likes").notNull().default(0),
     },
@@ -177,6 +179,12 @@ export const pushTokens = pgTable(
     (t) => [index("push_tokens_device_idx").on(t.device)],
 );
 
+/** Each key's recent attempts, shared by every instance and kept across restarts. */
+export const rateLimits = pgTable("rate_limits", {
+    key: text("key").primaryKey(),
+    hits: time("hits").array().notNull(),
+});
+
 /**
  * Store and Stripe payments. A record outlives its account and its event, with those links
  * cleared, for tax and chargebacks; `deleteOldPurchases` removes it PURCHASE_YEARS later.
@@ -208,6 +216,7 @@ const schema = {
     likes,
     removedGuests,
     pushTokens,
+    rateLimits,
     purchases,
 };
 
@@ -235,6 +244,7 @@ export const QUEUES = [
     "release-reservations",
     "expire-sessions",
     "expire-codes",
+    "expire-limits",
     "push-receipts",
     "event-full",
     "expire-purchases",

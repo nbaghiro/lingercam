@@ -9,6 +9,7 @@ import {
 } from "@linger/core/events";
 import type { TierId } from "@linger/core/pricing";
 import { GalleryPage, Highlights, Shot, type HighlightsFor } from "@linger/core/shots";
+import { getAndroidId } from "expo-application";
 import { randomUUID } from "expo-crypto";
 import { File } from "expo-file-system";
 import * as Notifications from "expo-notifications";
@@ -97,6 +98,11 @@ export class ApiError extends Error {
     }
 }
 
+/** The device has no place in the event: it never joined, or the host removed it. */
+export function notInEvent(code: string | undefined): boolean {
+    return code === "not-joined" || code === "removed";
+}
+
 export function asApiError(error: unknown): ApiError {
     if (error instanceof ApiError) return error;
     const message = error instanceof Error ? error.message : String(error);
@@ -123,11 +129,27 @@ function readKeychainDevice(): string | null {
     }
 }
 
+/**
+ * Android clears the keystore on uninstall, so a fresh install starts from ANDROID_ID: the same
+ * across reinstalls of this app, and different for every app signed with another key.
+ */
+function androidDevice(): string | null {
+    if (Platform.OS !== "android") return null;
+    try {
+        const id = getAndroidId();
+        return /^[0-9a-f]{1,16}$/i.test(id)
+            ? `android-${id.toLowerCase().padStart(16, "0")}`
+            : null;
+    } catch {
+        return null;
+    }
+}
+
 export function deviceId(): string {
     if (device) return device;
     const local = storage.getString(DEVICE_KEY);
     const kept = Platform.OS === "web" ? null : readKeychainDevice();
-    device = kept ?? local ?? randomUUID();
+    device = kept ?? local ?? androidDevice() ?? randomUUID();
     if (Platform.OS !== "web" && kept !== device) {
         try {
             SecureStore.setItem(KEYCHAIN_DEVICE, device, KEYCHAIN_OPTIONS);

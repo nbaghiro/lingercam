@@ -1,0 +1,19 @@
+appId: app.lingercam
+---
+# The system dialog stacks long button labels on iOS, below the menu row with the same label.
+# The toast that follows lasts 3 seconds, so the tap doesn't wait long for the screen to settle.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: ${LABEL}
+          above: "Cancel"
+          waitToSettleTimeoutMs: 500
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: ${LABEL}
+          waitToSettleTimeoutMs: 500

@@ -9,7 +9,7 @@ import { emailReveal, eventTokens, revealLine, sendPush } from "./notify.ts";
 const DAY_MS = 86_400_000;
 const LATE_REVEAL_MS = 10 * 60_000;
 
-export async function revealedCounts(eventId: string): Promise<{ photos: number; people: number }> {
+async function revealedCounts(eventId: string): Promise<{ photos: number; people: number }> {
     const [row] = await db
         .select({ photos: count(), people: countDistinct(shots.guestId) })
         .from(shots)
@@ -19,9 +19,13 @@ export async function revealedCounts(eventId: string): Promise<{ photos: number;
     return { photos: row?.photos ?? 0, people: row?.people ?? 0 };
 }
 
-export async function notifyReveal(event: EventRow): Promise<number> {
+async function lineFor(event: EventRow): Promise<string> {
     const { photos, people } = await revealedCounts(event.id);
-    const line = revealLine(event.settings.title, photos, people);
+    return revealLine(event.settings.title, photos, people);
+}
+
+export async function notifyReveal(event: EventRow): Promise<number> {
+    const line = await lineFor(event);
     const tokens = await eventTokens(event, { guests: true });
     const sent = await sendPush(
         tokens.map((to) => ({
@@ -31,6 +35,19 @@ export async function notifyReveal(event: EventRow): Promise<number> {
             data: { type: "revealed", url: `/e/${event.code}`, code: event.code },
         })),
     );
+    return sent + (await queueRevealEmails(event, line));
+}
+
+/**
+ * Emails that a suspension held back: the event had revealed, so `advance` won't send them again
+ * when it's given back.
+ */
+export async function sendHeldRevealEmails(event: EventRow): Promise<number> {
+    if (event.state !== "revealed" || event.suspendedAt) return 0;
+    return queueRevealEmails(event, await lineFor(event));
+}
+
+async function queueRevealEmails(event: EventRow, line: string): Promise<number> {
     const waiting = await db
         .select({ id: guests.id })
         .from(guests)
@@ -40,29 +57,42 @@ export async function notifyReveal(event: EventRow): Promise<number> {
     for (const guest of waiting) {
         await boss.send("reveal-email", { guestId: guest.id, line }, EMAIL_RETRIES);
     }
-    return sent + waiting.length;
+    return waiting.length;
 }
 
 const EMAIL_RETRIES = { retryLimit: 8, retryDelay: 30, retryBackoff: true, retryDelayMax: 900 };
 
-export async function sendRevealEmail(guestId: string, line: string): Promise<boolean> {
-    const [row] = await db
-        .select({ guest: guests, event: events })
-        .from(guests)
-        .innerJoin(events, eq(events.id, guests.eventId))
-        .where(eq(guests.id, guestId));
-    if (!row?.guest.email || row.guest.emailedAt) return false;
-    if (!(await emailReveal({ id: guestId, email: row.guest.email }, row.event, line))) {
-        throw new Error("reveal email not sent");
+export async function emailAfterReveal(event: EventRow, guestId: string): Promise<void> {
+    const line = await lineFor(event);
+    try {
+        await sendRevealEmail(guestId, line);
+    } catch {
+        await boss.send("reveal-email", { guestId, line }, EMAIL_RETRIES);
     }
-    await db.update(guests).set({ emailedAt: new Date() }).where(eq(guests.id, guestId));
-    return true;
+}
+
+export async function sendRevealEmail(guestId: string, line: string): Promise<boolean> {
+    return db.transaction(async (tx) => {
+        const [row] = await tx
+            .select({ guest: guests, event: events })
+            .from(guests)
+            .innerJoin(events, eq(events.id, guests.eventId))
+            .where(eq(guests.id, guestId))
+            .for("update", { of: guests });
+        if (!row?.guest.email || row.guest.emailedAt || row.event.suspendedAt) return false;
+        if (!(await emailReveal({ id: guestId, email: row.guest.email }, row.event, line, tx))) {
+            throw new Error("reveal email not sent");
+        }
+        await tx.update(guests).set({ emailedAt: new Date() }).where(eq(guests.id, guestId));
+        return true;
+    });
 }
 
 export async function advance(eventId: string, now = new Date()): Promise<EventRow | null> {
     const result = await db.transaction(async (tx) => {
         const [event] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
         if (!event) return null;
+        if (event.suspendedAt) return { event, revealed: false };
         const next = dueState(event.state, event.settings, event.revealedAt, now);
         if (next === event.state) return { event, revealed: false };
         const [updated] = await tx
@@ -108,13 +138,16 @@ export async function revealOverdue(now = new Date()): Promise<number> {
         .select({ id: events.id, state: events.state, settings: events.settings })
         .from(events)
         .where(
-            or(
-                and(
-                    eq(events.state, "live"),
-                    sql`(${events.settings}->>'endsAt')::timestamptz <= ${now.toISOString()}::timestamptz`,
+            and(
+                isNull(events.suspendedAt),
+                or(
+                    and(
+                        eq(events.state, "live"),
+                        sql`(${events.settings}->>'endsAt')::timestamptz <= ${now.toISOString()}::timestamptz`,
+                    ),
+                    eq(events.state, "ended"),
+                    and(eq(events.state, "revealed"), lt(events.revealedAt, archiveBefore)),
                 ),
-                eq(events.state, "ended"),
-                and(eq(events.state, "revealed"), lt(events.revealedAt, archiveBefore)),
             ),
         );
     let changed = 0;

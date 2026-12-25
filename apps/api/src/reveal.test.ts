@@ -14,6 +14,7 @@ import {
 } from "./notify.ts";
 import { advance, revealOverdue, sendRevealEmail, startRevealWorker } from "./reveal.ts";
 import { developShot, startShotWorkers } from "./shots.ts";
+import { suspendEvent } from "./support.ts";
 import {
     call,
     join,
@@ -304,6 +305,76 @@ describe("advancing events", () => {
     });
 });
 
+describe("a suspended event", () => {
+    test("doesn't end or reveal until it's given back, and then sends its reveal", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const guest = await join(event.code, "Ana");
+        await call("POST", "/v1/push", {
+            device: guest.device,
+            json: { token: "ExponentPushToken[suspended-guest]" },
+        });
+        await call("POST", "/v1/push", {
+            token,
+            json: { token: "ExponentPushToken[suspended-host]" },
+        });
+        expect(await suspendEvent(event.code, true, true)).toMatchObject({ suspended: true });
+        expect(await notifyFull(event.id, 10)).toBe(false);
+        expect(pushed(event.code, "full")).toEqual([]);
+        const row = await stateOf(event.id);
+        if (!row) throw new Error("missing");
+        const past = new Date(Date.now() - 60_000).toISOString();
+        await db
+            .update(events)
+            .set({ settings: { ...row.settings, endsAt: past } })
+            .where(eq(events.id, event.id));
+
+        await revealOverdue();
+        expect((await advance(event.id))?.state).toBe("live");
+        expect(pushed(event.code, "revealed")).toEqual([]);
+
+        expect(await suspendEvent(event.code, false, true)).toMatchObject({ suspended: false });
+        expect((await stateOf(event.id))?.state).toBe("revealed");
+        expect(pushed(event.code, "revealed")).toHaveLength(2);
+    });
+
+    test("a reveal email held back while suspended goes out when it's given back", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, {
+            live: true,
+            settings: { revealMode: "right-away" },
+        });
+        const guest = await join(event.code, "Ana");
+        await call("POST", "/v1/push", {
+            device: guest.device,
+            json: { token: "ExponentPushToken[held-back-guest]" },
+        });
+        const row = await stateOf(event.id);
+        if (!row) throw new Error("missing");
+        const past = new Date(Date.now() - 60_000).toISOString();
+        await db
+            .update(events)
+            .set({ settings: { ...row.settings, endsAt: past } })
+            .where(eq(events.id, event.id));
+        expect((await advance(event.id))?.state).toBe("revealed");
+        expect(pushed(event.code, "revealed")).toHaveLength(1);
+        await suspendEvent(event.code, true, true);
+        await db
+            .update(guests)
+            .set({ email: "held.back@example.com" })
+            .where(eq(guests.id, guest.guestId));
+        expect(await sendRevealEmail(guest.guestId, "line")).toBe(false);
+
+        await suspendEvent(event.code, false, true);
+        const emailed = await waitFor(async () => {
+            const [after] = await db.select().from(guests).where(eq(guests.id, guest.guestId));
+            return after?.emailedAt ?? null;
+        });
+        expect(emailed).toBeInstanceOf(Date);
+        expect(pushed(event.code, "revealed")).toHaveLength(1);
+    });
+});
+
 describe("telling people", () => {
     test("a browser guest's email gets the reveal line and a link that restores them", async () => {
         const { token } = await newHost();
@@ -378,6 +449,12 @@ describe("telling people", () => {
         const restore = (device: string, linkToken = link) =>
             call("POST", `/v1/e/${event.code}/restore`, { json: { token: linkToken, device } });
 
+        const removed = await join(event.code, "Removed");
+        const removal = await call("DELETE", `/v1/events/${event.id}/guests/${removed.guestId}`, {
+            token,
+        });
+        expect(removal.status).toBe(204);
+        expect((await restore(removed.device)).body.code).toBe("removed");
         const phone = "kim-second-phone-0001";
         expect((await restore(phone)).body.guest?.id).toBe(kim.guestId);
         expect((await restore(phone)).body.guest?.id).toBe(kim.guestId);
@@ -451,7 +528,11 @@ describe("telling people", () => {
             mail.send = send;
         }
         expect(await emailedAt()).toBeNull();
-        expect(await sendRevealEmail(jo.guestId, "Bake off: the photos are ready.")).toBe(true);
+        const deliveries = await Promise.all([
+            sendRevealEmail(jo.guestId, "Bake off: the photos are ready."),
+            sendRevealEmail(jo.guestId, "Bake off: the photos are ready."),
+        ]);
+        expect(deliveries.sort()).toEqual([false, true]);
         expect(await emailedAt()).toBeInstanceOf(Date);
         expect(await sendRevealEmail(jo.guestId, "Bake off: the photos are ready.")).toBe(false);
     });

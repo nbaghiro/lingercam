@@ -137,6 +137,20 @@ describe("reserving shots", () => {
         expect(twice.status).toBe(200);
     });
 
+    test("an upload can't be confirmed into a suspended event", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const a = await join(event.code, "A");
+        const r = await call("POST", `/v1/e/${event.code}/shots`, { device: a.device });
+        expect(await upload(field(r, "uploadUrl"), await samplePhoto())).toBe(200);
+        await db.update(events).set({ suspendedAt: new Date() }).where(eq(events.id, event.id));
+        const id = field(r, "shotId");
+        const confirmed = await call("POST", `/v1/shots/${id}/confirm`, { device: a.device });
+        expect(confirmed.status).toBe(404);
+        const [row] = await db.select().from(shots).where(eq(shots.id, id));
+        expect(row?.state).toBe("reserved");
+    });
+
     test("the camera is closed outside a live event", async () => {
         const { token } = await newHost();
         const draft = await newEvent(token);
@@ -403,6 +417,15 @@ describe("after the reveal", () => {
         });
         expect(again.status).toBe(403);
         expect(again.body.code).toBe("removed");
+        const looking = await call("GET", `/v1/e/${event.code}`, { device: ben.device });
+        expect(looking.body.event?.viewer).toMatchObject({ role: "none", removed: true });
+        const stranger = await call("GET", `/v1/e/${event.code}`, { device: newDevice() });
+        expect(stranger.body.event?.viewer).toMatchObject({ role: "none", removed: false });
+        const theirGallery = await call("GET", `/v1/e/${event.code}/gallery`, {
+            device: ben.device,
+        });
+        expect(theirGallery.status).toBe(403);
+        expect(theirGallery.body.code).toBe("removed");
         const someoneElse = await call("POST", `/v1/e/${event.code}/join`, {
             json: { name: "Cleo", device: newDevice() },
         });

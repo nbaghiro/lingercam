@@ -2,7 +2,7 @@
 layout: ../layout.astro
 title: Privacy policy
 description: What LingerCam stores about hosts and guests, why, who processes it, and how to delete it.
-updated: 17 December 2026
+updated: 22 December 2026
 ---
 
 > **Draft for lawyer review.** This is a first draft written to describe what the product actually
@@ -37,9 +37,11 @@ host chooses. This policy explains what we store to make that work, why, and how
 Guests don't create an account.
 
 - **Name.** The name you enter when you join an event, shown next to your photos.
-- **Device id.** A random id that the app or browser creates the first time you join an event. It
-  lets us recognise your phone so you keep your place and your shot count. It is not linked to your
-  phone's advertising id or hardware identifiers.
+- **Device id.** A random id that the app or browser creates the first time you join an event. On
+  Android, the app uses the id Android gives LingerCam instead, which stays the same if you
+  reinstall the app and differs from the one any other app sees. It lets us recognise your phone so
+  you keep your place and your shot count, and so a guest the host removed can't join again. It is
+  not linked to your phone's advertising id or hardware identifiers.
 - **Photos.** The developed version of each photo you take, with the event's film look, and a
   smaller thumbnail, along with the time it was taken and its size. The photo as your camera took
   it is deleted once it has been developed, usually within seconds, and the developed copies
