@@ -309,8 +309,8 @@ async function reserve(
         const [parent] = await tx
             .select({ id: events.id })
             .from(events)
-            .where(eq(events.id, event.id))
-            .for("key share");
+            .where(and(eq(events.id, event.id), isNull(events.suspendedAt)))
+            .for("share");
         if (!parent) throw new ApiError(404, "not-found", "This event isn't available any more.");
         if (clientId) {
             await tx

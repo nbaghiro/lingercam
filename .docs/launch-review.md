@@ -750,6 +750,9 @@ stack, fixed, reviewed and run again clean on both. Production checks are F42 an
       join and event screens say "The host removed you from this event.", waiting photos stop, and
       Android's device id is `ANDROID_ID`, which survives a reinstall (privacy policy and store
       labels updated). API test, both platforms before and after a reinstall.
+      2026-12-25. Removed guests can save a refused photo and dismiss an unreadable one.
+      The API also refuses a restore onto a removed device while leaving the link usable
+      on another device. Removal takes a locked snapshot of the guest's photos.
 - [x] **F105.** After hiding a person's photos, the event read "3 moments from 3 people": the
       moments dropped but the hidden person was still counted. Found 2026-12-22.
       Done 2026-12-22: the people count leaves them out too. `moderation.yaml`.
@@ -1234,3 +1237,6 @@ unchecked.
   automated lifecycle and developing grid checks. The time tests end events through the host API.
 
 - 2026-12-25. F99 covers opening after reveal during development and live browser connectivity.
+- 2026-12-25. F104 and F112 cover recovery of queued photos, removal during a restore,
+  suspension checks and concurrent reveal email retries. The browser download test checks
+  the full sentence from F109.

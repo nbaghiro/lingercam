@@ -9,7 +9,7 @@ import { emailReveal, eventTokens, revealLine, sendPush } from "./notify.ts";
 const DAY_MS = 86_400_000;
 const LATE_REVEAL_MS = 10 * 60_000;
 
-export async function revealedCounts(eventId: string): Promise<{ photos: number; people: number }> {
+async function revealedCounts(eventId: string): Promise<{ photos: number; people: number }> {
     const [row] = await db
         .select({ photos: count(), people: countDistinct(shots.guestId) })
         .from(shots)
@@ -62,18 +62,30 @@ async function queueRevealEmails(event: EventRow, line: string): Promise<number>
 
 const EMAIL_RETRIES = { retryLimit: 8, retryDelay: 30, retryBackoff: true, retryDelayMax: 900 };
 
-export async function sendRevealEmail(guestId: string, line: string): Promise<boolean> {
-    const [row] = await db
-        .select({ guest: guests, event: events })
-        .from(guests)
-        .innerJoin(events, eq(events.id, guests.eventId))
-        .where(eq(guests.id, guestId));
-    if (!row?.guest.email || row.guest.emailedAt || row.event.suspendedAt) return false;
-    if (!(await emailReveal({ id: guestId, email: row.guest.email }, row.event, line))) {
-        throw new Error("reveal email not sent");
+export async function emailAfterReveal(event: EventRow, guestId: string): Promise<void> {
+    const line = await lineFor(event);
+    try {
+        await sendRevealEmail(guestId, line);
+    } catch {
+        await boss.send("reveal-email", { guestId, line }, EMAIL_RETRIES);
     }
-    await db.update(guests).set({ emailedAt: new Date() }).where(eq(guests.id, guestId));
-    return true;
+}
+
+export async function sendRevealEmail(guestId: string, line: string): Promise<boolean> {
+    return db.transaction(async (tx) => {
+        const [row] = await tx
+            .select({ guest: guests, event: events })
+            .from(guests)
+            .innerJoin(events, eq(events.id, guests.eventId))
+            .where(eq(guests.id, guestId))
+            .for("update", { of: guests });
+        if (!row?.guest.email || row.guest.emailedAt || row.event.suspendedAt) return false;
+        if (!(await emailReveal({ id: guestId, email: row.guest.email }, row.event, line, tx))) {
+            throw new Error("reveal email not sent");
+        }
+        await tx.update(guests).set({ emailedAt: new Date() }).where(eq(guests.id, guestId));
+        return true;
+    });
 }
 
 export async function advance(eventId: string, now = new Date()): Promise<EventRow | null> {

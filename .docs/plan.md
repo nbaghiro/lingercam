@@ -795,3 +795,6 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   native module changes. F95 in `launch-review.md`.
 - 2026-12-25. A revealed gallery includes an optional pending count scoped to the viewer and
   roll. Check for those photos every four seconds for up to a minute, even on a fresh visit.
+- 2026-12-25. Removed devices keep access to unsent files on the phone. They cannot use
+  a restore link to rejoin. Reveal emails after suspension, retries and late registrations
+  share a guest lock to avoid issuing competing restore links.

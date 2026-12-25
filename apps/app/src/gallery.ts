@@ -84,7 +84,13 @@ export function hidePerson(code: string, guestId: string): void {
         const gone = state.items.length - items.length;
         const first =
             state.first?.kind === "photos"
-                ? { ...state.first, total: Math.max(0, state.first.total - gone) }
+                ? {
+                      ...state.first,
+                      total: Math.max(0, state.first.total - gone),
+                      photographers: state.cursor
+                          ? state.first.photographers
+                          : new Set(items.map((item) => item.photographer.id)).size,
+                  }
                 : state.first;
         return { first, items };
     });

@@ -217,7 +217,11 @@ export async function notifyFull(id: string, limit: number): Promise<boolean> {
         sql`${events.fullNoticeLimit} is distinct from ${limit}`,
     );
     const [event] = await db.select().from(events).where(pending);
-    if (!event || !joinsOpen(event.state, event.settings, event.revealedAt, new Date()))
+    if (
+        !event ||
+        event.suspendedAt ||
+        !joinsOpen(event.state, event.settings, event.revealedAt, new Date())
+    )
         return false;
     const tokens = await eventTokens(event, { guests: false });
     const accepted = await sendPush(
@@ -299,9 +303,13 @@ export function hashToken(token: string): string {
 
 export const RESTORE_DAYS = 7;
 
-export async function restoreLink(guestId: string, code: string): Promise<string> {
+export async function restoreLink(
+    guestId: string,
+    code: string,
+    on: Pick<typeof db, "update"> = db,
+): Promise<string> {
     const token = randomBytes(32).toString("base64url");
-    await db
+    await on
         .update(guests)
         .set({ restoreHash: hashToken(token), restoreIssuedAt: new Date() })
         .where(eq(guests.id, guestId));
@@ -312,8 +320,9 @@ export async function emailReveal(
     guest: { id: string; email: string },
     event: Notified,
     line: string,
+    on: Pick<typeof db, "update">,
 ): Promise<boolean> {
-    const link = await restoreLink(guest.id, event.code);
+    const link = await restoreLink(guest.id, event.code, on);
     const title = event.settings.title;
     return sendMail({
         to: guest.email,

@@ -628,7 +628,14 @@ test("a guest removed while a photo waits is told it wasn't added", async ({ bro
     await expect(
         page.getByText("1 photo couldn't be added to the event. Download it to keep it."),
     ).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("button", { name: "Join as Hana" }).click();
+    await expect(page.getByText("The host removed you from this event.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Join as Hana" })).toHaveCount(0);
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toMatch(/\.jpg$/);
+    expect(await saved.failure()).toBeNull();
+    await expect.poll(() => storedPhotos(page)).toBe(0);
     await expect(page.getByText("The host removed you from this event.")).toBeVisible();
     expect(await arrived(event)).toBe(0);
     await context.close();

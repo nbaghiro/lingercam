@@ -322,7 +322,7 @@ test("stopping Save all finishes the current file and a fresh run can complete",
     } finally {
         release();
     }
-    await expect(page.getByText("1 photo downloaded", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 photo downloaded.", { exact: true })).toBeVisible();
     await expect.poll(() => downloads.length).toBe(1);
     await save.click();
     await expect(page.getByText(`${TOTAL} photos downloaded`, { exact: false })).toBeVisible();

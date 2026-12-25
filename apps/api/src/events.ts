@@ -55,17 +55,9 @@ import {
     uuidOr,
 } from "./http.ts";
 import { limiter } from "./limits.ts";
-import {
-    emailReveal,
-    emailRestore,
-    hashToken,
-    queueFull,
-    notifyQuietly,
-    RESTORE_DAYS,
-    revealLine,
-} from "./notify.ts";
+import { emailRestore, hashToken, queueFull, notifyQuietly, RESTORE_DAYS } from "./notify.ts";
 import { afterUploadsExpire, deleteEvent, removeLater } from "./deletion.ts";
-import { advance, revealedCounts, scheduleReveal } from "./reveal.ts";
+import { advance, emailAfterReveal, scheduleReveal } from "./reveal.ts";
 import {
     copy,
     downloadUrl,
@@ -197,9 +189,13 @@ export async function guestFor(eventId: string, device: string): Promise<GuestRo
     return guest ?? null;
 }
 
-async function removedFrom(eventId: string, device: string | null): Promise<boolean> {
+async function removedFrom(
+    eventId: string,
+    device: string | null,
+    on: Pick<typeof db, "select"> = db,
+): Promise<boolean> {
     if (!device) return false;
-    const [row] = await db
+    const [row] = await on
         .select({ device: removedGuests.device })
         .from(removedGuests)
         .where(and(eq(removedGuests.eventId, eventId), eq(removedGuests.device, device)));
@@ -502,7 +498,7 @@ eventRoutes.patch("/v1/events/:id", async (c) => {
             .from(events)
             .where(eq(events.id, before.id))
             .for("update");
-        if (!event) throw notFound();
+        if (!event || event.suspendedAt) throw notFound();
         // The stored state moves on only when the reveal job runs, a little after the end.
         const now = new Date();
         const state = dueState(event.state, event.settings, event.revealedAt, now);
@@ -616,7 +612,7 @@ async function changeCover(
             .from(events)
             .where(eq(events.id, event.id))
             .for("update");
-        if (!current) throw notFound();
+        if (!current || current.suspendedAt) throw notFound();
         assertCoverEditable(current);
         if (version !== undefined && version !== current.coverVersion) {
             throw new ApiError(
@@ -683,14 +679,31 @@ export async function guestAt(event: EventRow, guestId: string): Promise<GuestRo
 }
 
 export async function removeGuest(event: EventRow, guest: GuestRow): Promise<number> {
-    const theirs = await db
-        .select({ id: shots.id, state: shots.state })
-        .from(shots)
-        .where(eq(shots.guestId, guest.id));
-    await db.transaction(async (tx) => {
+    const theirs = await db.transaction(async (tx) => {
+        await tx
+            .select({ id: events.id })
+            .from(events)
+            .where(eq(events.id, event.id))
+            .for("update");
+        const [current] = await tx
+            .select({ device: guests.device })
+            .from(guests)
+            .where(
+                and(
+                    eq(guests.id, guest.id),
+                    eq(guests.eventId, event.id),
+                    eq(guests.isHost, false),
+                ),
+            )
+            .for("update");
+        if (!current) return [];
+        const photos = await tx
+            .select({ id: shots.id, state: shots.state })
+            .from(shots)
+            .where(eq(shots.guestId, guest.id));
         await tx
             .insert(removedGuests)
-            .values({ eventId: event.id, device: guest.device })
+            .values({ eventId: event.id, device: current.device })
             .onConflictDoNothing();
         const liked = await tx
             .delete(likes)
@@ -705,6 +718,7 @@ export async function removeGuest(event: EventRow, guest: GuestRow): Promise<num
                 })
                 .where(eq(shots.id, shotId));
         }
+        return photos;
     });
     for (const shot of theirs) {
         await removeLater(keys.shotFolder(event.id, shot.id));
@@ -728,7 +742,7 @@ eventRoutes.post("/v1/events/:id/end", async (c) => {
     const owned = await ownedEvent(await requireHost(c), c.req.param("id"));
     const { event, now } = await db.transaction(async (tx) => {
         const [event] = await tx.select().from(events).where(eq(events.id, owned.id)).for("update");
-        if (!event) throw notFound();
+        if (!event || event.suspendedAt) throw notFound();
         if (event.state !== "live")
             throw new ApiError(409, "wrong-state", "Only a live event can end.");
         const now = new Date();
@@ -842,23 +856,12 @@ eventRoutes.post("/v1/e/:code/join", async (c) => {
                 .from(events)
                 .where(eq(events.id, event.id))
                 .for("update");
-            if (!locked) throw notFound();
+            if (!locked || locked.suspendedAt) throw notFound();
             const [existing] = await tx
                 .select()
                 .from(guests)
                 .where(and(eq(guests.eventId, event.id), eq(guests.device, input.device)));
-            const [removed] = await tx
-                .select()
-                .from(removedGuests)
-                .where(
-                    and(
-                        eq(removedGuests.eventId, event.id),
-                        eq(removedGuests.device, input.device),
-                    ),
-                );
-            if (removed) {
-                throw new ApiError(403, "removed", "The host removed you from this event.");
-            }
+            if (await removedFrom(event.id, input.device, tx)) throw removed();
             if (existing) {
                 if (existing.name === input.name) return { guest: existing, locked };
                 const [renamed] = await tx
@@ -992,16 +995,7 @@ eventRoutes.post("/v1/e/:code/email", async (c) => {
         .returning();
     const state = dueState(event.state, event.settings, event.revealedAt, new Date());
     if (saved?.email && (state === "revealed" || state === "archived")) {
-        const [claimed] = await db
-            .update(guests)
-            .set({ emailedAt: new Date() })
-            .where(and(eq(guests.id, guest.id), isNull(guests.emailedAt)))
-            .returning({ id: guests.id });
-        if (claimed) {
-            const { photos, people } = await revealedCounts(event.id);
-            const line = revealLine(event.settings.title, photos, people);
-            await emailReveal({ id: guest.id, email: saved.email }, event, line);
-        }
+        await emailAfterReveal(event, guest.id);
     }
     return c.json({ email: saved?.email ?? null });
 });
@@ -1031,6 +1025,13 @@ eventRoutes.post("/v1/e/:code/restore", async (c) => {
     await restoresPerIp.take(clientIp(c));
     const issuedAfter = new Date(Date.now() - RESTORE_DAYS * 86_400_000);
     const guest = await db.transaction(async (tx) => {
+        const [active] = await tx
+            .select({ id: events.id })
+            .from(events)
+            .where(and(eq(events.id, event.id), isNull(events.suspendedAt)))
+            .for("update");
+        if (!active) throw notFound();
+        if (await removedFrom(event.id, input.device, tx)) throw removed();
         const [found] = await tx
             .select()
             .from(guests)

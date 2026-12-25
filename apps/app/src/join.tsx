@@ -323,6 +323,7 @@ export function JoinScreen() {
             <>
                 <Title>{problem("removed")}</Title>
                 <Line>{t("join.removedBody")}</Line>
+                <RecoverPhotos code={code} />
                 <Button label={t("event.backToEvents")} onPress={() => router.replace("/")} />
             </>
         );
