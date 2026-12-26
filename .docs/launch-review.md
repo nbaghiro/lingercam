@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-25. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-26. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -1105,6 +1105,8 @@ been checked on Android 16, where every window draws edge to edge; Android 14 an
 unchecked.
 
 ## Change log
+
+- 2026-12-26. The [staging QA matrix](qa.md) maps the 14 tickets to test suites and release checks. The Render staging health, site and invite URLs returned 404. Keep signed-device and operator items open.
 
 - 2026-12-25: the reveal moment merged with main. Its items, first written as F81 to F83, are now
   F99 to F101, as main had used those ids and LCM-17 has F96 to F98. The wait for photos still

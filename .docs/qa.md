@@ -1,4 +1,37 @@
-# Manual QA checklist
+# Launch QA
+
+The [14 staging tickets](https://linear.app/galleo/project/lingercam-launch-qa-7d0c89b19103/issues) own 125 checks. Keep an issue partly automated while a required observation depends on a device, operator, provider or unresolved decision. A green browser job alone cannot clear a native requirement.
+
+## Test evidence
+
+Use the commands in [the README](../README.md) on the same revision. The browser job runs the exported build separately from the split API and worker suite. Native CI boots a development build on each platform. Each test has a result in the run artifact, including its name, duration, revision and outcome. Debug screenshots, traces and mail can contain temporary credentials. Keep them local. The native build uses development claims and sample camera inputs.
+
+Before release, run `pnpm test:staging` and record the deployment revision, app build, OS, device and test time. It checks the API and dependencies, live review invite, CORS, site and join rewrite. A passing check still needs a disposable round trip through the worker, object store and delivery providers. Use [device testing](device-testing.md) and [deployment](deployment.md). Avoid destructive exercises on shared review accounts.
+
+## Evidence by ticket
+
+Names below refer to Maestro flows under `apps/app/flows`, browser specs in `apps/app` and `apps/site`, and API or core tests beside their implementations. Run the full native suite for a release. The final column lists open checks even if all named tests pass.
+
+| Issue and steps | Repeatable evidence | Remaining acceptance |
+| --- | --- | --- |
+| [LCM-1](https://linear.app/galleo/issue/LCM-1) 1–12 | `account`, `signin-limits` and `events-offline` cover Mailpit codes, resend, naming, offline entry, throttling and session expiry. API accounts, limits and review tests cover expiry, cleanup and fixed codes. | Verify real mail and the signed review login. A restart preserves the rolling review lock. Test the limit on a disposable local identity only. |
+| [LCM-2](https://linear.app/galleo/issue/LCM-2) 1–7 | `host`, `events-offline`, `events-large` and `account` cover groups, menus, stale cards, draft return, footer position and large-text navigation. | Inspect maximum text on a narrow phone for title and chip overlap, contrast and status-bar clearance after Android activity recreation. |
+| [LCM-3](https://linear.app/galleo/issue/LCM-3) 1–10 | `notify`, `signout-uploads`, `delete-account`, native invite, uploads, site and accounts cover sign-out, identity isolation, account removal, guest revocation, original recovery and object removal. | Validate Settings return with real notification permission. Rehearse support identity verification, export, deletion and retained purchase records with the operator. |
+| [LCM-4](https://linear.app/galleo/issue/LCM-4) 1–11 | `host`, `create-cover`, `create-past-end`, `account` and `pricing` cover drafts, editing, publication, picker failure and paid options. Core events tests cover rules and zones. | Compare looks and cover rendering, check a physical picker interruption and the agreed defaults for manually edited occasions (D8). |
+| [LCM-5](https://linear.app/galleo/issue/LCM-5) 1–7 | `pricing`, `create-included`, `manage`, guest race, late join, pricing and billing tests cover the tier, add-on, final seat, reentry and upgrade within 15 seconds. | Verify one full-event push on a registered phone and actual sandbox purchases with signed store products. |
+| [LCM-8](https://linear.app/galleo/issue/LCM-8) 1–10 | `guest`, `join-edges`, native QR with two guests, guest and home specs cover invite states, codes, name entry, denial, retries and link rewrites. | Time a real scan to capture on installed and uninstalled devices. Check signed links and the return from OS camera settings. |
+| [LCM-9](https://linear.app/galleo/issue/LCM-9) 1–10 | `camera` and `guest` exercise the shutter, flash controls, countdown, allowance and thumbnail. | Check lens switching, zoom, live look, flash output, brightness restoration, sound, haptics and five-minute auto-lock on real phones. |
+| [LCM-10](https://linear.app/galleo/issue/LCM-10) 1–7 | `uploads`, `uploads-restart`, `signout-uploads`, browser uploads and API shots cover queued originals, repeated acknowledgments, interrupted PUT, restart and download. Server time corrects device skew. A late capture dated before membership beyond the allowed clock tolerance is refused. | Test a locked iPhone over a real network change, low storage and Photos permissions. Check a consented capture for location metadata after the deployed processing path. |
+| [LCM-11](https://linear.app/galleo/issue/LCM-11) 1–8 | Guest, home and exported uploads exercise camera use, tab suspension, offline reload, service-worker replacement, wake lock and browser-specific instructions. | Check Safari, Android Chrome and embedded browsers on physical devices. Verify orientation, interruption by another app and actual camera release. |
+| [LCM-12](https://linear.app/galleo/issue/LCM-12) 1–9 | `manage`, guest and uploads cover restrictions, edits, host capture, ending an open camera, deletion and the joined guest's copy. Events and core tests cover schedule changes. | Resolve D9 and D10 for earlier closing and post-reveal edits. Confirm schedule notifications on devices. |
+| [LCM-13](https://linear.app/galleo/issue/LCM-13) 1–10 | `moderation`, `gallery`, gallery reports, access revocation, refused uploads, support and limits tests cover moderation and removal. | Rehearse report handling and suspension recovery with support. Check physical reinstall identity and the iPhone photo menu (F110, D12). |
+| [LCM-14](https://linear.app/galleo/issue/LCM-14) 1–7 | `developing`, `people`, guest countdowns and activity tests cover totals, overflow, timing, scheduling and dismissal logic. | Verify spoken grouping and large text on the 1,500-photo event. Observe actual Lock Screen and Dynamic Island transitions, including disabled activities and suspension. |
+| [LCM-16](https://linear.app/galleo/issue/LCM-16) 1–8 | `reveal`, reveal and guest specs cover delayed photos, right-away arrivals, API and worker restart across the deadline, one transfer email, and first-view suppression. Core reveal covers DST. | Check real notification entry, Reduce Motion and haptics. Verify late-alert delivery and next-morning scheduling on a signed build. |
+| [LCM-17](https://linear.app/galleo/issue/LCM-17) 1–9 | `gallery`, `gallery-error`, `people`, `like-offline` and browser gallery cover paging, return position, keyboard navigation, rollback, removal while viewing, and automatic and explicit image retry. | Check pinch, swipe, haptics, People and save/share affordances on real phones, including the iPhone moderation follow-up. |
+
+Use a fresh signed install and an upgrade retaining a session. With Safari and Chrome as separate guests, create and join, take photos offline, reconnect, edit, moderate, reveal and check visibility. Repeat deletion on a separate disposable event. Record the successful run links and the outstanding observations against the corresponding rows. Keep recap and saving or sharing sign-off with LCM-18 and LCM-19.
+
+## Historical walkthrough
 
 > Historical review. The [app and follow-up captures](https://github.com/nbaghiro/lingercam/tree/4b0f98d/.docs/vision/shots) are preserved with the code they describe. Keep new captures in the ignored scratchpad or a CI artifact.
 

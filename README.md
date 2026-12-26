@@ -55,16 +55,18 @@ pnpm --filter api seed:local
 pnpm exec playwright install chromium webkit
 pnpm --filter app export:web && pnpm test:export  # production join build and rewrites
 E2E_SPLIT=1 pnpm test:e2e     # browser checks with a separate API and worker
-pnpm --filter app flows       # Maestro on the iOS simulator; needs the API, Metro and the dev build
+E2E_ANDROID_DEVICE=emulator-5554 pnpm test:android
+E2E_IOS_DEVICE="$SIMULATOR_UDID" pnpm test:ios
+pnpm test:staging             # read-only health, site, review invite and CORS checks
 ```
 
 The pre-commit hook rejects partial staging and runs `pnpm check`. Run `pnpm install` to install the hook. Main requires an up-to-date pull request and a successful `check` job. Keep all source files in a checked project. Inline lint configuration, TypeScript suppression directives and focused or skipped tests fail the checks.
 
-Use the Docker services and the local `.env` from `.env.example`. Stop existing app, site and API processes for the split run so the suite owns the worker lifecycle. Browser specs use Mailpit sign-in and clean up their temporary hosts. Maestro uses the seeded demo account and disposable events.
+Use a disposable local stack from `.env.example`. Keep the API, site and Metro ports free for the split suite. Each browser file that needs the API starts its own process. The missed-reveal test stops both processes. Set `E2E_STORAGE_FAULT=1` with `E2E_SPLIT=1` to reproduce CI's real PUT and gallery outages. This stops and restarts the local Compose storage container. Use an exclusive stack. Playwright holds loopback port 8180 while running because the jobs reset shared rate limits and change fixtures.
 
-For a release, run the Native builds workflow for the iOS simulator and Android debug builds. It targets an arm64 simulator on either Mac runner. If the default Intel pool is full, choose `macos-26` when starting the workflow. With exclusive use of a booted test simulator, the dev client installed, and the local services seeded, run `E2E_IOS_DEVICE=<simulator-udid> pnpm test:ios` on macOS. This serializes the Maestro suite and the connected QR test, including picker cancellation across backgrounding. It resets the test app and changes its permissions. Keep physical device, push, signed link and store checks on the release checklist.
+Native journeys require Maestro, a single booted test device with a matching development build and the full local seed. The harness clears the Android app, reverses local ports, changes permissions and restores the font setting after the largest-text journey. For repeatable iOS installs set `E2E_IOS_APP` to the built simulator app path. The invite case decodes the host QR, joins from two separate browsers and verifies revocation after deletion. Select it with `pnpm test:android --grep "two browser guests"` and the same device variable. Use `--grep @smoke` for the short subset.
 
-To check the iOS invitation in two real browser sessions, run the API and Metro with the local defaults, install the iOS dev client on a test simulator and run `E2E_IOS_DEVICE=<simulator-udid> pnpm test:e2e --project=chromium -g "iOS invite"` on macOS. This runs the account flow, decodes its QR with Core Image, checks the guest count on the host screen and verifies the link stops working after account deletion. Run it separately from other Maestro flows.
+Native CI runs on pull requests, main, a nightly schedule and manual dispatch. App, API, core, tooling and workflow changes select the full suite. CI rejects missing, skipped, focused or retried cases. Check the per-job JSON and JUnit artifacts before changing coverage labels. The [QA matrix](.docs/qa.md) tracks the remaining device, store and provider checks.
 
 Render checks the exported association files before publishing the join site. Set `APPLE_TEAM_ID` and `ANDROID_SHA256_FINGERPRINTS` (comma-separated, colon-delimited SHA-256 certificate hashes) in the build environment. Run `pnpm --filter app export:web` and then `pnpm --filter app check:links`. The release check rejects placeholder or missing identifiers in the exported files. Test links on signed devices before publishing.
 

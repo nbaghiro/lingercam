@@ -21,9 +21,29 @@ onFlowComplete:
     visible: "Game.check"
     timeout: 20000
 
-- assertVisible: "9 of 10 guests"
+- assertVisible: "7 of 10 guests"
+- assertNotVisible: "Make room"
+- runScript:
+    file: event.js
+    env: { STEP: addGuest, COUNT: "8" }
+- extendedWaitUntil: { visible: "8 of 10 guests", timeout: 40000 }
+- assertVisible: "Make room"
+- runScript:
+    file: event.js
+    env: { STEP: addGuest, COUNT: "9" }
+- extendedWaitUntil: { visible: "9 of 10 guests", timeout: 40000 }
+- tapOn: "Open camera"
+- extendedWaitUntil: { visible: "5 shots left", timeout: 20000 }
+- tapOn: "Take photo"
+- extendedWaitUntil: { visible: "4 shots left", timeout: 15000 }
+- runScript:
+    file: event.js
+    env: { STEP: arrived, COUNT: "1" }
+- openLink: linger://e/${output.code}
+- extendedWaitUntil: { visible: "9 of 10 guests", timeout: 20000 }
 - tapOn: "Make room"
 - assertVisible: "One payment for this event. No subscription."
+- assertNotVisible: "Up to 10 guests.*"
 - tapOn: "Up to 30 guests.*"
 - tapOn: "Make room for .*"
 - extendedWaitUntil:
@@ -97,6 +117,10 @@ onFlowComplete:
     commands:
       - assertVisible: ".*/j/${output.code}"
 
+- tapOn: "End now"
+- assertVisible: "End the event now.*"
+- tapOn: "Cancel"
+- assertVisible: "End now"
 - tapOn: "End now"
 - assertVisible: "End the event now?"
 - tapOn:

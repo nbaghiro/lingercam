@@ -58,13 +58,18 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
     if (STEP === "closed") send("POST", "/v1/events/" + created.id + "/end");
     if (STEP === "manage") {
         output.spaced = created.code.split("").join(" ");
-        for (var i = 0; i < 9; i++) {
+        for (var i = 0; i < 7; i++) {
             send("POST", "/v1/e/" + output.code + "/join", {
                 device: "maestro-" + output.code + "-" + i,
                 name: "Guest " + i,
             });
         }
     }
+} else if (STEP === "addGuest") {
+    send("POST", "/v1/e/" + output.code + "/join", {
+        device: "maestro-" + output.code + "-" + COUNT,
+        name: "Guest " + COUNT,
+    });
 } else if (STEP === "reveal") {
     // An at-end event that reveals while the flow watches, with photos from two other guests.
     output.token = send("POST", "/v1/auth/demo").session;

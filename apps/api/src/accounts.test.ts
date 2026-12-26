@@ -157,6 +157,13 @@ describe("the App Review login", () => {
             });
             expect(right.status).toBe(429);
             expect(right.body.code).toBe("too-many");
+            const restarted = (await import("./server.ts")).createApp();
+            const locked = await restarted.request("/v1/auth/email/verify", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ email, code: "246810" }),
+            });
+            expect(locked.status).toBe(429);
         } finally {
             delete process.env.REVIEW_EMAIL;
             delete process.env.REVIEW_CODE;
