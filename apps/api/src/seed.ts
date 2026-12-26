@@ -958,7 +958,9 @@ export async function addSeedShots(code: string, names: string[]): Promise<numbe
     return names.length;
 }
 
-async function moveSeedGuests(device: string, leaving: boolean): Promise<string[]> {
+async function moveSeedGuests(
+    action: { device: string; leaving: boolean } | "reset",
+): Promise<string[]> {
     const places = new Map<string, string>();
     for (const { code, you } of plan(new Date())) {
         if (you !== undefined) places.set(code, `seed-${code.toLowerCase()}-guest-${you}`);
@@ -975,6 +977,11 @@ async function moveSeedGuests(device: string, leaving: boolean): Promise<string[
             const seat = places.get(code);
             if (!seat) continue;
             const identity = and(eq(guests.eventId, id), eq(guests.id, id));
+            if (action === "reset") {
+                await tx.update(guests).set({ device: seat }).where(identity);
+                continue;
+            }
+            const { device, leaving } = action;
             if (leaving) {
                 await tx
                     .update(guests)
@@ -1002,18 +1009,24 @@ async function moveSeedGuests(device: string, leaving: boolean): Promise<string[
             }
             adopted.push(code);
         }
-        if (leaving)
-            await tx.delete(guests).where(and(eq(guests.device, device), eq(guests.isHost, false)));
+        if (action !== "reset" && action.leaving)
+            await tx
+                .delete(guests)
+                .where(and(eq(guests.device, action.device), eq(guests.isHost, false)));
         return adopted;
     });
 }
 
 export function adoptSeedGuests(device: string): Promise<string[]> {
-    return moveSeedGuests(device, false);
+    return moveSeedGuests({ device, leaving: false });
 }
 
 export async function leaveSeedGuests(device: string): Promise<void> {
-    await moveSeedGuests(device, true);
+    await moveSeedGuests({ device, leaving: true });
+}
+
+export async function resetSeedGuests(): Promise<void> {
+    await moveSeedGuests("reset");
 }
 
 async function restoreMobileFixtures() {
@@ -1027,6 +1040,8 @@ async function restoreMobileFixtures() {
         )
     )
         throw new Error("Expected local mobile fixtures");
+    await resetSeedGuests();
+    if (process.argv.includes("--seats-only")) return { restoredSeats: true };
     await startQueue();
     const host = await findOrCreateHost(DEMO_EMAIL, DEMO_NAME);
     for (const spec of plan(new Date())) {

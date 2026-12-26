@@ -847,9 +847,10 @@ test.describe("the camera", () => {
             await joinInBrowser(page, event.code, "Bo");
             await expect(page.getByLabel("5 shots left")).toBeVisible();
             await call("DELETE", `/v1/events/${event.id}`, { token: event.token });
-            await expect(page.getByText("This event isn't available any more.")).toBeVisible({
-                timeout: 60_000,
+            const closed = page.getByRole("heading", {
+                name: "This event isn't available any more.",
             });
+            await expect(closed).toBeVisible({ timeout: 60_000 });
             await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
             await page.reload();
             await expect(page.getByText("This event isn't available any more.")).toBeVisible();

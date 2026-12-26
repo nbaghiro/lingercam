@@ -58,7 +58,11 @@ env:
 - eraseText: 40
 - inputText: "Rowan"
 - tapOn: "Save name"
+- waitForAnimationToEnd
 - assertVisible: "No events.yet"
+- scrollUntilVisible:
+    element: "Settings"
+    direction: UP
 - tapOn: "Settings"
 - assertVisible: "Name, Rowan"
 - assertVisible: ".*maestro.*@example.com.*"
@@ -128,6 +132,9 @@ env:
           visible: "2 of 10 guests"
           timeout: 60000
       - tapOn: "Back"
+- scrollUntilVisible:
+    element: "Settings"
+    direction: UP
 - tapOn: "Settings"
 - assertVisible: "Name, Rowan"
 - assertVisible: ".*maestro.*@example.com.*"

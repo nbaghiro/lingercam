@@ -788,17 +788,30 @@ test(
     async ({ browser }) => {
         const event = await liveEvent("Private roll", 5);
         const other = await signIn();
-        const page = await browser.newPage({ permissions: ["camera"] });
-        const changeHost = async (token: string) => {
+        const sessionFor = async (token: string) => {
             const { host } = await call("GET", "/v1/me", { token });
-            await page.evaluate(
-                (session) => localStorage.setItem("linger.session", session),
-                JSON.stringify({ session: token, host }),
-            );
+            return JSON.stringify({ session: token, host });
         };
+        const page = await browser.newPage({
+            permissions: ["camera"],
+            storageState: {
+                cookies: [],
+                origins: [
+                    {
+                        origin: APP,
+                        localStorage: [
+                            { name: "linger.session", value: await sessionFor(event.token) },
+                        ],
+                    },
+                ],
+            },
+        });
+        const changeHost = async (token: string) =>
+            page.evaluate(
+                (session) => localStorage.setItem("linger.session", session),
+                await sessionFor(token),
+            );
         try {
-            await page.goto("/");
-            await changeHost(event.token);
             await page.goto("/e/" + event.code + "/camera");
             await expect(page.getByLabel("5 shots left")).toBeVisible();
             const held = await holdReservations(page.context(), event.code);

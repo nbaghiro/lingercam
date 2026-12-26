@@ -442,7 +442,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     if (gone) {
         cover = (
             <Cover>
-                <Text variant="title" align="center">
+                <Text variant="title" align="center" accessibilityRole="header">
                     {t("event.gone")}
                 </Text>
                 <RecoverPhotos code={code} />

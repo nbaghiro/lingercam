@@ -47,7 +47,7 @@ export async function deleteHost(hostId: string, device: string | null = null): 
 }
 
 export async function startDeletionWorkers(): Promise<void> {
-    await boss.work<{ prefix: string }>("remove-files", async (jobs) => {
+    await boss.work<{ prefix: string }>("remove-files", { localConcurrency: 4 }, async (jobs) => {
         for (const job of jobs) await removePrefix(job.data.prefix);
     });
 }

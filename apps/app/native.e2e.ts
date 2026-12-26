@@ -41,6 +41,19 @@ const android = device?.startsWith("emulator-");
 const smoke = new Set(["delete-account", "camera", "gallery-error", "join-edges"]);
 const mutations = new Set(["moderation", "guest", "join-edges", "camera", "host"]);
 
+async function restoreFixtures(seatsOnly: boolean) {
+    await run(
+        process.execPath,
+        [
+            "--env-file=../../.env",
+            "src/seed.ts",
+            "--mobile",
+            ...(seatsOnly ? ["--seats-only"] : []),
+        ],
+        { cwd: "apps/api", timeout: 120_000 },
+    );
+}
+
 async function largeText(serial: string, journey: () => Promise<void>) {
     const setting = async (value?: string) => {
         const { stdout } = android
@@ -147,6 +160,7 @@ async function withInvite<T>(
 }
 
 if (device) {
+    test.beforeAll(() => restoreFixtures(true));
     test.beforeEach(async () => {
         const info = test.info();
         test.setTimeout(660_000);
@@ -198,12 +212,9 @@ if (device) {
                 if (flow === "events-large") await largeText(device, journey);
                 else await journey();
             } finally {
-                if (mutations.has(flow))
-                    await run(
-                        process.execPath,
-                        ["--env-file=../../.env", "src/seed.ts", "--mobile"],
-                        { cwd: "apps/api", timeout: 120_000 },
-                    );
+                if (mutations.has(flow)) await restoreFixtures(false);
+                else if (readFileSync(`${dir}/${flow}.yaml`, "utf8").includes("linger://dev/guest"))
+                    await restoreFixtures(true);
             }
         });
     }

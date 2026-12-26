@@ -155,12 +155,14 @@ export async function removePrefix(prefix: string): Promise<number> {
     const found = await list(prefix);
     for (let i = 0; i < found.length; i += 1000) {
         const batch = found.slice(i, i + 1000);
-        await s3.send(
+        const result = await s3.send(
             new DeleteObjectsCommand({
                 Bucket: bucket,
                 Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
             }),
         );
+        if (result.Errors?.length)
+            throw new Error(`Storage failed to delete ${result.Errors.length} objects`);
     }
     return found.length;
 }

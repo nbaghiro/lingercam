@@ -2,7 +2,7 @@ import { MAKE_ROOM_AT } from "@linger/core/pricing";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { db, events, guests, shots, stopQueue } from "./db.ts";
-import { adoptSeedGuests, leaveSeedGuests, seed } from "./seed.ts";
+import { adoptSeedGuests, leaveSeedGuests, resetSeedGuests, seed } from "./seed.ts";
 import { list } from "./storage.ts";
 import { revealTime } from "@linger/core/reveal";
 
@@ -247,6 +247,12 @@ describe("seed", () => {
             const original = await photos();
             expect(original.length).toBeGreaterThan(0);
             const holder = "seat-holder-test-device";
+            expect(await adoptSeedGuests(holder)).toContain("MAYA3X");
+            await resetSeedGuests();
+            expect(await db.select().from(guests).where(eq(guests.device, seat))).toMatchObject([
+                { id: before.id },
+            ]);
+            expect(await photos()).toEqual(original);
             const other = "own-join-test-device";
             for (const order of [
                 [other, holder],
