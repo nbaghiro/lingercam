@@ -650,7 +650,8 @@ test("closing a photo far down the grid leaves the grid where it was", async ({ 
     const page = await festival(browser);
     await page.goto("/e/FSTV28");
     await expect(page.getByText("3,012")).toBeVisible();
-    await page.mouse.move(200, 600);
+    const tiles = page.getByLabel(/^Photo by /);
+    await tiles.first().hover();
     const scrolled = (ms: number) =>
         page.evaluate(async (watch) => {
             const until = performance.now() + watch;
@@ -664,19 +665,24 @@ test("closing a photo far down the grid leaves the grid where it was", async ({ 
             } while (performance.now() < until);
             return least === Infinity ? 0 : least;
         }, ms);
-    await expect(async () => {
-        await page.mouse.wheel(0, 2500);
-        expect(await scrolled(200)).toBeGreaterThan(20_000);
-    }).toPass({ timeout: 20_000 });
-    await page.waitForTimeout(500);
-    const from = await scrolled(300);
-    const tiles = page.getByLabel(/^Photo by /);
+    await expect
+        .poll(
+            async () => {
+                await page.mouse.wheel(0, 2500);
+                return scrolled(200);
+            },
+            { intervals: [150] },
+        )
+        .toBeGreaterThan(20_000);
+    const from = await scrolled(800);
+    expect(from).toBeGreaterThan(20_000);
     const inView = await tiles.evaluateAll((all) =>
         all.findIndex((tile) => {
             const { top, bottom } = tile.getBoundingClientRect();
             return top > 150 && bottom < window.innerHeight - 100;
         }),
     );
+    expect(inView).toBeGreaterThanOrEqual(0);
     await tiles.nth(inView).click();
     await expect(page.getByText(/ of 3,012$/)).toBeVisible();
     await page.keyboard.press("Escape");

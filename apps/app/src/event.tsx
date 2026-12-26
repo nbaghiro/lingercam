@@ -875,7 +875,17 @@ export function EventScreen() {
                     )}
                     showsVerticalScrollIndicator={false}
                     onScroll={(e) => {
-                        scrollY.current = e.nativeEvent.contentOffset.y;
+                        const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+                        scrollY.current = contentOffset.y;
+                        if (
+                            WEB &&
+                            showing.cursor &&
+                            !showing.loading &&
+                            !showing.moreFailed &&
+                            contentOffset.y > 0 &&
+                            contentSize.height - contentOffset.y <= 2 * layoutMeasurement.height
+                        )
+                            loadMoreGallery(code, roll?.id).catch(() => null);
                         placeShade();
                         placeFailed();
                     }}
