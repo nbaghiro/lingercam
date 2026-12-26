@@ -174,10 +174,10 @@ export async function stopApi() {
 
 export function eventsForFile() {
     test.beforeAll(() => startApi());
-    test.beforeAll(async () => {
+    test.beforeAll(() => startWorker());
+    test.beforeEach(async () => {
         await call("POST", "/v1/dev/limits/reset");
     });
-    test.beforeAll(() => startWorker());
     test.afterAll(async () => stopWorker());
     let host: Promise<string> | undefined;
     test.afterAll(async () => {

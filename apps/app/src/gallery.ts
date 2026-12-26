@@ -378,13 +378,13 @@ export function useFreshGallery(code: string, guest?: string | null): void {
     useOnForeground(renewIfDue);
     useEffect(() => {
         if (expiresAt === null || state.loading) return;
-        const id = setTimeout(
-            renewIfDue,
-            Math.max(
-                state.error ? 30000 : 1000,
-                expiresAt - RENEW_BEFORE_MS - serverNow().getTime(),
-            ),
-        );
+        const remaining = () => expiresAt - RENEW_BEFORE_MS - serverNow().getTime();
+        const check = () => {
+            const delay = remaining();
+            if (delay > 0) id = setTimeout(check, Math.max(1000, delay));
+            else renewIfDue();
+        };
+        let id = setTimeout(check, Math.max(state.error ? 30000 : 1000, remaining()));
         return () => clearTimeout(id);
     }, [expiresAt, state.error, state.loading, renewIfDue]);
 }
