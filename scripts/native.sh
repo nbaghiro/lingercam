@@ -28,6 +28,8 @@ if [[ "$1" == android ]]; then
   emulator -list-avds | grep -x linger
   export ANDROID_SERIAL=emulator-5554
   echo "E2E_ANDROID_DEVICE=$ANDROID_SERIAL" >> "$GITHUB_ENV"
+  export CMAKE_BUILD_PARALLEL_LEVEL=2
+  (cd apps/app/android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2)
   adb start-server
   df -h "$RUNNER_TEMP"
   emulator -accel-check
@@ -43,7 +45,6 @@ if [[ "$1" == android ]]; then
   done
   adb shell getprop sys.boot_completed | grep 1 || { tail -100 "$RUNNER_TEMP/emulator.log";exit 1; }
   adb shell input keyevent 82
-  (cd apps/app/android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2)
   docker compose up -d --wait postgres storage mailpit
   docker compose run --rm storage-init
   adb install apps/app/android/app/build/outputs/apk/debug/app-debug.apk
