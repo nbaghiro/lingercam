@@ -176,6 +176,7 @@ onFlowComplete:
       - extendedWaitUntil:
           visible: "Open Settings"
           timeout: 20000
+      - waitForAnimationToEnd
       - openLink: linger://j/BRNCH5
       - extendedWaitUntil:
           visible: "You're invited to shoot Sunday.brunch"

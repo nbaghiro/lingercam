@@ -16,7 +16,9 @@ env:
 - scrollUntilVisible:
     element: "Continue with email"
     direction: DOWN
+- waitForAnimationToEnd
 - tapOn: "Continue with email"
+- extendedWaitUntil: { visible: "Sign in with.email", timeout: 10000 }
 - waitForAnimationToEnd
 - tapOn: "you@example.com"
 - waitForAnimationToEnd
@@ -72,7 +74,9 @@ env:
 - scrollUntilVisible:
     element: "Continue with email"
     direction: DOWN
+- waitForAnimationToEnd
 - tapOn: "Continue with email"
+- extendedWaitUntil: { visible: "Sign in with.email", timeout: 10000 }
 - waitForAnimationToEnd
 - tapOn: "you@example.com"
 - waitForAnimationToEnd

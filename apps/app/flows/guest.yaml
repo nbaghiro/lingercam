@@ -26,6 +26,8 @@ onFlowComplete:
             notVisible: "Join code"
           commands:
             - tapOn: "Have a code?"
+      - extendedWaitUntil: { visible: "Join code", timeout: 10000 }
+      - waitForAnimationToEnd
       - tapOn: "Join code"
       - inputText: "maya3x"
       - extendedWaitUntil:

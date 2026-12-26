@@ -39,8 +39,10 @@ onFlowComplete:
 
 - scrollUntilVisible:
     element: "Maya turns thirty, Live. Camera open.*"
+    centerElement: true
+- waitForAnimationToEnd
 - longPressOn: "Maya turns thirty, Live. Camera open.*"
-- assertVisible: "Show code"
+- extendedWaitUntil: { visible: "Show code", timeout: 10000 }
 - assertVisible: "Share link"
 - assertVisible: "Manage"
 - assertVisible: "Delete event"

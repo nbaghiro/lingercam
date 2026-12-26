@@ -72,7 +72,9 @@ onFlowComplete:
 - assertVisible: "Print table cards"
 # "Link copied" shows for 2 seconds, less than a tap's wait for the screen to settle on Android,
 # so there the flow reads the system's own preview of the copied link instead (Android 13 on).
-- tapOn: "Copy link"
+- tapOn:
+    text: "Copy link"
+    waitToSettleTimeoutMs: 300
 - runFlow:
     when:
       platform: iOS
