@@ -111,9 +111,12 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "What should we call.you.*"
     timeout: 10000
+- waitForAnimationToEnd
 - tapOn: "Your name"
-- eraseText
 - inputText: "Robin"
+- extendedWaitUntil:
+    visible: { text: "Continue", enabled: true }
+    timeout: 10000
 - tapOn: "Continue"
 - runFlow:
     when:
