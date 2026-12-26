@@ -156,6 +156,58 @@ test.describe("the join sheet", () => {
     );
 
     test(
+        "two guests race for the last place and the waiting guest joins after an upgrade",
+        { tag: "@webkit" },
+        async ({ browser }) => {
+            const event = await makeEvent({ title: "Game night" });
+            for (let i = 0; i < 9; i++) await joinByApi(event.code, "Guest " + i);
+            const pages = await Promise.all(
+                ["Ana", "Ben"].map(async (name) => {
+                    const page = await browser.newPage({ permissions: ["camera"] });
+                    await page.goto("/j/" + event.code);
+                    await page.getByRole("button", { name: "Open camera" }).click();
+                    await page.getByLabel("Your name").fill(name);
+                    return page;
+                }),
+            );
+            const results = await Promise.all(
+                pages.map(async (page) => {
+                    const response = page.waitForResponse(
+                        (res) =>
+                            res.url() === API + "/v1/e/" + event.code + "/join" &&
+                            res.request().method() === "POST",
+                    );
+                    await page.getByRole("button", { name: "Continue" }).click();
+                    return { page, response: await response };
+                }),
+            );
+            const winner = results.find((r) => r.response.ok());
+            const waiting = results.find((r) => !r.response.ok());
+            assert(winner && waiting);
+            expect(await waiting.response.json()).toMatchObject({ code: "event-full" });
+            const summary = async () =>
+                (await call("GET", "/v1/e/" + event.code, { token: event.token })).event;
+            await expect(winner.page.getByRole("button", { name: "Take photo" })).toBeVisible();
+            await winner.page.reload();
+            await expect(winner.page.getByRole("button", { name: "Take photo" })).toBeVisible();
+            expect(await summary()).toMatchObject({ guestCount: 10, full: true });
+            const { page } = waiting;
+            await expect(sheetTitle(page, "Game night is full")).toBeVisible();
+            await call("POST", "/v1/billing/dev-claim", {
+                token: event.token,
+                body: { eventId: event.id, productId: "linger.tier.30" },
+            });
+            await page.getByRole("button", { name: "Open camera" }).click({ timeout: 15000 });
+            await expect(page.getByLabel("Your name")).toHaveValue(
+                pages[0] === page ? "Ana" : "Ben",
+            );
+            await page.getByRole("button", { name: "Continue" }).click();
+            await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+            expect(await summary()).toMatchObject({ guestCount: 11, guestLimit: 30, full: false });
+        },
+    );
+
+    test(
         "full: the title says so, and the sheet opens up when the host makes room",
         { tag: "@webkit" },
         async ({ page }) => {

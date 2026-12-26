@@ -1,0 +1,57 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: outage.js
+      env: { SECONDS: "0" }
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
+- runScript:
+    file: event.js
+    env: { STEP: create }
+- runFlow: open.yaml
+- openLink: linger://dev/guest?run=${output.run}
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil: { visible: "Continue with email|Events you joined", timeout: 30000 }
+- openLink: linger://j/${output.code}
+- extendedWaitUntil: { visible: "You.re invited to shoot Upload.check", timeout: 20000 }
+- tapOn: "Open camera"
+- tapOn: "Your name"
+- inputText: Robin
+- tapOn: Continue
+- runFlow:
+    when:
+      visible: "Allow camera"
+    commands:
+      - tapOn: "Allow camera"
+- extendedWaitUntil: { visible: "5 shots left", timeout: 20000 }
+- runScript:
+    file: outage.js
+    env: { SECONDS: "120" }
+- repeat:
+    times: 5
+    commands:
+      - tapOn: "Take photo"
+      - waitForAnimationToEnd
+- extendedWaitUntil: { visible: "No shots left|That.s your roll", timeout: 20000 }
+- openLink: linger://e/${output.code}
+- extendedWaitUntil: { visible: "5 photos waiting to upload", timeout: 20000 }
+- stopApp
+- runScript:
+    file: outage.js
+    env: { SECONDS: "0" }
+- runFlow: open.yaml
+- openLink: linger://e/${output.code}
+- extendedWaitUntil: { visible: "Upload check|Upload.check", timeout: 20000 }
+- runScript:
+    file: event.js
+    env: { STEP: arrived, COUNT: "5" }
+- assertNotVisible: ".*waiting to upload"
+- openLink: linger://e/${output.code}/camera
+- extendedWaitUntil: { visible: "No shots left|That.s your roll", timeout: 20000 }

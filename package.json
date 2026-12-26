@@ -18,6 +18,7 @@
         "test:android": "node scripts/check.ts android",
         "test:ios": "node scripts/check.ts ios",
         "test:export": "node scripts/check.ts links && E2E_EXPORT=1 playwright test site.e2e.ts home.e2e.ts uploads.e2e.ts --grep 'site.e2e|home.e2e|offline camera reload' --forbid-only",
+        "test:staging": "node scripts/staging.ts",
         "test:e2e": "playwright test --forbid-only",
         "device:on": "node scripts/device.mjs on",
         "device:staging": "node scripts/device.mjs staging",
@@ -26,7 +27,7 @@
         "storage:r2": "node scripts/storage.mjs r2",
         "storage:local": "node scripts/storage.mjs local",
         "routes": "pnpm --filter app routes",
-        "static": "pnpm routes && node scripts/check.ts && pnpm format:check && pnpm lint && tsc -p tsconfig.tools.json && pnpm -r typecheck"
+        "static": "pnpm routes && node scripts/check.ts && node scripts/staging.ts --config && pnpm format:check && pnpm lint && tsc -p tsconfig.tools.json && pnpm -r typecheck"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

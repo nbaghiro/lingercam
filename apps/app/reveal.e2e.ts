@@ -18,7 +18,7 @@ async function guest(
 ): Promise<Guest> {
     const device = crypto.randomUUID();
     await call("POST", `/v1/e/${code}/join`, { device, body: { name, device } });
-    const context = await browser.newContext(options);
+    const context = await browser.newContext({ ...options, permissions: ["camera"] });
     await context.addInitScript((id) => {
         window.localStorage.setItem("linger\\device", id);
     }, device);
@@ -261,31 +261,39 @@ test(
     },
 );
 
-test("a right-away event reads Live while shooting and closes with the night's line", async ({
-    browser,
-}) => {
-    const event = await makeEvent({
-        title: "Garden brunch",
-        revealMode: "right-away",
-        endsIn: 25_000,
-        shots: SHOTS,
-        look: "natural@1",
-    });
-    const { token } = event;
-    const { code } = event;
+test(
+    "a right-away event reads Live while shooting and closes with the night's line",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const event = await makeEvent({
+            title: "Garden brunch",
+            revealMode: "right-away",
+            endsIn: 52_000,
+            shots: SHOTS,
+            look: "natural@1",
+        });
+        const { token } = event;
+        const { code } = event;
 
-    const dev = await guest(browser, code, "Dev");
-    await shoot(dev.page, code, 2);
-    await until(gallery(code, token), (g) => g.kind === "photos" && g.total === 2);
+        const dev = await guest(browser, code, "Dev");
+        await shoot(dev.page, code, 2);
+        await until(gallery(code, token), (g) => g.kind === "photos" && g.total === 2);
 
-    await dev.page.goto(`/e/${code}`);
-    await expect(dev.page.getByText("Live", { exact: true })).toBeVisible();
-    await expect(dev.page.getByText("It's all here.")).toHaveCount(0);
-    await expect(dev.page.getByLabel("Photo by Dev")).toHaveCount(2);
+        await dev.page.goto(`/e/${code}`);
+        await expect(dev.page.getByText("Live", { exact: true })).toBeVisible();
+        await expect(dev.page.getByText("It's all here.")).toHaveCount(0);
+        await expect(dev.page.getByLabel("Photo by Dev")).toHaveCount(2);
 
-    await expect(dev.page.getByText("That's the night. 2 moments from 1 person.")).toBeVisible({
-        timeout: 60_000,
-    });
-    await expect(dev.page.getByRole("button", { name: "Watch the recap" })).toBeVisible();
-    expect(dev.errors).toEqual([]);
-});
+        const second = crypto.randomUUID();
+        await send(code, second, "Ivy", 1, readFileSync("brand/photos/b-cake.jpg"));
+        await until(gallery(code, token), (g) => g.total === 3);
+        await expect(dev.page.getByLabel("Photo by Ivy")).toHaveCount(1, { timeout: 35_000 });
+        await expect(dev.page.getByText("Live", { exact: true })).toBeVisible();
+        await expect(dev.page.getByRole("button", { name: "See every moment" })).toHaveCount(0);
+        await expect(dev.page.getByText("That's the night. 3 moments from 2 people.")).toBeVisible({
+            timeout: 60_000,
+        });
+        await expect(dev.page.getByRole("button", { name: "Watch the recap" })).toBeVisible();
+        expect(dev.errors).toEqual([]);
+    },
+);

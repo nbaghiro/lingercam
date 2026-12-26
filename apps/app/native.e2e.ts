@@ -148,7 +148,7 @@ if (device) {
             for (const page of tabs) {
                 await page.goto(`/j/${code}`);
                 await expect(
-                    page.getByText(/deleted|no event with that code/i).first(),
+                    page.getByText("This event isn't available any more.").first(),
                 ).toBeVisible();
                 await expect(page.getByRole("button", { name: "Take photo" })).toHaveCount(0);
                 await page.context().close();

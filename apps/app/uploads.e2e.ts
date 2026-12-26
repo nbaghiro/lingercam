@@ -1,5 +1,7 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
-import { call, eventsForFile, API, STORAGE, type Made } from "./testing";
+import { call, eventsForFile, API, STORAGE, signIn, until, type Made } from "./testing";
 const makeEvent = eventsForFile();
 const APP = process.env.E2E_APP_URL ?? "http://localhost:8173";
 const liveEvent = (title: string, shots: number) =>
@@ -624,6 +626,69 @@ test("a reconnect whose first try fails still sends within seconds", async ({ br
     expect(Date.now() - back).toBeLessThan(10_000);
     await context.close();
 });
+
+test(
+    "deleting a host revokes two guest sessions, purges the object and preserves an unsent original",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const other = await liveEvent("Other host", 5);
+        const token = await signIn();
+        let deleted = false;
+        try {
+            const event = await makeEvent({ revealMode: "right-away" }, true, token);
+            await call("PATCH", "/v1/me", { token, body: { name: "Rowan Lake" } });
+            const sent = await browser.newPage({ permissions: ["camera"] });
+            const queued = await browser.newPage({ permissions: ["camera"] });
+            await sent.goto("/j/" + event.code);
+            await expect(sent.getByText("Rowan invited you")).toBeVisible();
+            await openCamera(sent, event.code, "Ana");
+            await shoot(sent, 1);
+            const path = "/v1/e/" + event.code;
+            const gallery = await until(
+                () => call("GET", path + "/gallery", { token }),
+                (g) => g.total === 1,
+            );
+            const [photo] = gallery.items as { url: string }[];
+            assert(photo);
+            const { url } = photo;
+            expect((await fetch(url)).status).toBe(200);
+            await openCamera(queued, event.code, "Bo");
+            const held = await holdReservations(queued.context(), event.code);
+            await shoot(queued, 1);
+            await expect.poll(() => storedPhotos(queued)).toBe(1);
+            await call("DELETE", "/v1/me", { token });
+            deleted = true;
+            await expect(call("GET", "/v1/me", { token })).rejects.toThrow(/returned 401/);
+            await queued.context().unroute(held);
+            await queued.evaluate(() => window.dispatchEvent(new Event("online")));
+            for (const page of [sent, queued]) {
+                const device = await page.evaluate(
+                    () => localStorage.getItem("linger\\device") ?? "",
+                );
+                expect(device).toBeTruthy();
+                await expect(call("GET", path + "/gallery", { device })).rejects.toThrow(
+                    /returned 404/,
+                );
+                await page.reload();
+                await expect(page.getByText("This event isn't available any more.")).toBeVisible();
+                await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
+            }
+            const download = queued.waitForEvent("download");
+            await queued
+                .getByRole("button", { name: "Download", exact: true })
+                .click({ timeout: 20_000 });
+            const file = await download;
+            expect((await readFile(await file.path())).subarray(0, 3)).toEqual(
+                Buffer.from([255, 216, 255]),
+            );
+            await expect.poll(() => storedPhotos(queued)).toBe(0);
+            await expect.poll(async () => (await fetch(url)).status, { timeout: 60000 }).toBe(404);
+            expect(await arrived(other)).toBe(0);
+        } finally {
+            if (!deleted) await call("DELETE", "/v1/me", { token });
+        }
+    },
+);
 
 test(
     "a guest removed while a photo waits is told it wasn't added",

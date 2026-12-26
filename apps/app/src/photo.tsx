@@ -78,7 +78,27 @@ export function PhotoScreen() {
     const insets = useSafeAreaInsets();
     const { width, height } = useWindowDimensions();
     const gallery = useGallery(code, guest);
-    const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
+    const summary = useLoad(`summary:${code}`, () => api.guest.summary(code), {
+        intervalMs: 12_000,
+    });
+    const previous = useRef(summary.data);
+    useEffect(() => {
+        const before = previous.current;
+        const next = summary.data;
+        previous.current = next;
+        if (
+            summary.error?.status === 404 ||
+            next?.viewer.removed ||
+            (before &&
+                next &&
+                (before.visibility !== next.visibility || before.viewer.role !== next.viewer.role))
+        ) {
+            forgetGallery(code);
+            invalidate(`people:${code}`);
+        } else if (before && next && before.photoCount !== next.photoCount) {
+            refreshGallery(code, guest).catch(() => null);
+        }
+    }, [code, guest, summary.data, summary.error]);
     const host = useHostEvent(summary.data);
     const still = useReduceMotion();
     const list = useRef<FlatList<GalleryItem>>(null);

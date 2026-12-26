@@ -40,6 +40,7 @@ import {
     useLoad,
     useSession,
     type EventSummary,
+    asApiError,
     type GuestResponse,
 } from "@/api";
 import { useCameraAccess, type CameraAccess } from "@/camera";
@@ -127,7 +128,14 @@ export function JoinScreen() {
         intervalMs: waiting ? WAITING_POLL_MS : null,
     });
     const access = useCameraAccess();
-    const join = useAction((name: string) => api.guest.join(code, name));
+    const join = useAction(async (name: string) => {
+        try {
+            return await api.guest.join(code, name);
+        } catch (error) {
+            if (asApiError(error).code === "event-full") return null;
+            throw error;
+        }
+    });
     const restore = useAction((token: string) => api.guest.restore(code, token));
     const sendRestore = useAction((email: string) => api.guest.sendRestore(code, email));
     const [step, setStep] = useState<Step>("invite");
@@ -213,6 +221,10 @@ export function JoinScreen() {
             let confirmed: EventSummary | undefined;
             if (name !== undefined) {
                 const result = await join.run(name);
+                if (result === null && current === visit.current) {
+                    setStep("invite");
+                    summary.reload();
+                }
                 if (!result) return;
                 storage.set(NAME_KEY, name);
                 const { event: fresh, ...response } = result;

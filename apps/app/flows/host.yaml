@@ -165,7 +165,7 @@ onFlowComplete:
 - tapOn: "Done"
 - extendedWaitUntil:
     visible:
-      text: "${output.title}, Coming up.*"
+      text: "${output.title}, (Coming up. Opens|Live. Camera open).*"
       above: "New event"
     timeout: 10000
 

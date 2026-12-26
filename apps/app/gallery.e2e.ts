@@ -818,6 +818,48 @@ test(
 );
 
 test(
+    "an open viewer drops restricted photos and revoked guests lose their own roll",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const event = await makeEvent({
+            title: "Access check",
+            revealMode: "right-away",
+            look: "natural@1",
+        });
+        await shoot(event.code, ana, "Ana", 1, jpeg);
+        await shoot(event.code, ben, "Ben", 1, jpeg);
+        const path = "/v1/e/" + event.code + "/gallery";
+        const host = () => call("GET", path, { token: event.token });
+        const gallery = await until(host, (g) => g.total === 2);
+        const items = gallery.items as { id: string; photographer: { id: string; name: string } }[];
+        const shared = items.find((i) => i.photographer.name === "Ana");
+        const mine = items.find((i) => i.photographer.name === "Ben");
+        assert(shared && mine);
+        const page = await asGuest(browser, ben);
+        const more = page.getByRole("button", { name: "More", exact: true });
+        const unavailable = page.getByText("This photo isn't available.");
+        await page.goto("/e/" + event.code + "/" + shared.id);
+        await expect(more).toBeVisible();
+        await call("PATCH", "/v1/events/" + event.id, {
+            token: event.token,
+            body: { visibility: "host-only" },
+        });
+        await expect(unavailable).toBeVisible();
+        await expect(more).toHaveCount(0);
+        await page.goto("/e/" + event.code + "/" + mine.id);
+        await expect(more).toBeVisible();
+        await call("DELETE", "/v1/events/" + event.id + "/guests/" + mine.photographer.id, {
+            token: event.token,
+        });
+        await expect(unavailable).toBeVisible();
+        await expect(more).toHaveCount(0);
+        await page.reload();
+        await expect(unavailable).toBeVisible();
+        expect((await host()).items).toEqual([expect.objectContaining({ id: shared.id })]);
+    },
+);
+
+test(
     "reports hide a photo across devices and a host can review it",
     { tag: "@webkit" },
     async ({ browser }) => {

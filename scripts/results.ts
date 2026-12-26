@@ -4,19 +4,19 @@ import { basename } from "node:path";
 
 const minimum: Record<string, Record<string, number>> = {
     split: {
-        "chromium/gallery": 27,
-        "chromium/guest": 47,
+        "chromium/gallery": 28,
+        "chromium/guest": 48,
         "chromium/home": 2,
         "chromium/reveal": 4,
         "chromium/site": 12,
-        "chromium/uploads": 17,
+        "chromium/uploads": 18,
         "chromium/web": 1,
-        "webkit/gallery": 14,
-        "webkit/guest": 30,
+        "webkit/gallery": 15,
+        "webkit/guest": 31,
         "webkit/home": 2,
-        "webkit/reveal": 2,
+        "webkit/reveal": 3,
         "webkit/site": 12,
-        "webkit/uploads": 7,
+        "webkit/uploads": 8,
     },
     export: {
         "chromium/home": 2,
@@ -27,7 +27,7 @@ const minimum: Record<string, Record<string, number>> = {
         "webkit/uploads": 1,
     },
     smoke: { "chromium/native": 5 },
-    full: { "chromium/native": 22 },
+    full: { "chromium/native": 23 },
 };
 
 export default class Results implements Reporter {

@@ -104,8 +104,8 @@ in `deployment.md` step 2. Copy the connection string with pooling off.
 
 **Cloudflare R2 (Naib):**
 
-- [ ] Cloudflare dashboard → R2 → Create bucket `linger-staging` (location: automatic).
-- [ ] R2 → Manage API tokens → Create token with **Object Read & Write** on `linger-staging`.
+- [ ] Cloudflare dashboard → R2 → Create bucket `lingercam-staging` (location: automatic).
+- [ ] R2 → Manage API tokens → Create token with **Object Read & Write** on `lingercam-staging`.
       Keep the Access Key ID, Secret Access Key and the S3 endpoint
       (`https://<account id>.r2.cloudflarestorage.com`).
 - [ ] Bucket → Settings → CORS policy, so the browser guest page can upload:

@@ -85,7 +85,7 @@ export async function mail(to: string, subject: RegExp): Promise<string> {
     throw new Error(`No email matching ${subject} arrived for ${to}`);
 }
 
-async function signIn(): Promise<string> {
+export async function signIn(): Promise<string> {
     const email = `guest-e2e-${crypto.randomUUID().slice(0, 8)}@example.com`;
     await call("POST", "/v1/auth/email/start", { body: { email } });
     const text = await mail(email, /^\d{6} /);
@@ -150,9 +150,9 @@ export function eventsForFile() {
             visibility?: "everyone" | "host-only";
         } = {},
         live = true,
+        owner?: string,
     ): Promise<Made> {
-        host ??= signIn();
-        const token = await host;
+        const token = owner ?? (await (host ??= signIn()));
         const now = Date.now();
         const created = await call("POST", "/v1/events", {
             token,

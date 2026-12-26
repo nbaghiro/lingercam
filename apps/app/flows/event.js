@@ -169,5 +169,5 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
         total = send("GET", "/v1/e/" + output.code + "/gallery").total;
         if (total >= want) break;
     }
-    if (total < want) throw new Error("Expected " + want + " photos on the server, got " + total);
+    if (total !== want) throw new Error("Expected " + want + " photos on the server, got " + total);
 }

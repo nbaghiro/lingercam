@@ -90,9 +90,9 @@ env:
       - assertVisible: "Choose a cover photo"
       - assertVisible: "Account check"
 - tapOn: "Continue"
-- assertVisible: "How should it work?"
+- assertVisible: "How should it.work\\?"
 - tapOn: "Continue"
-- assertVisible: "Pick a look"
+- assertVisible: "Pick a.look"
 - runFlow: open.yaml
 - extendedWaitUntil:
     visible: "Account check, Draft.*"
