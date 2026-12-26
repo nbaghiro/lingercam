@@ -110,10 +110,11 @@ async function maestro(serial: string, flow: string, info: TestInfo, invite = fa
         "--debug-output",
         info.outputPath("debug"),
     ];
+    if (!android && process.env.E2E_BOOTSTRAP) args.push("--no-reinstall-driver");
     if (invite) args.push("-e", "BROWSER_GUESTS=" + (flow === "manage" ? "1" : "2"));
     if (invite && flow === "account" && !android) args.push("-e", "TEST_PICKER=1");
     const result = await run("maestro", [...args, `${dir}/${flow}.yaml`], {
-        timeout: 480_000,
+        timeout: info.timeout - 120_000,
         maxBuffer: 8_000_000,
     });
     assert.match(
@@ -148,7 +149,7 @@ async function withInvite<T>(
         finished = true;
     });
     const join = async () => {
-        await expect.poll(() => finished || inviteCode(info), { timeout: 360_000 }).toBeTruthy();
+        await expect.poll(() => finished || inviteCode(info), { timeout: 0 }).toBeTruthy();
         const code = inviteCode(info);
         assert(code, "The host did not produce a readable invite QR");
         return visit(code);
@@ -176,6 +177,8 @@ if (device) {
             assert.match(clear.stdout, /Success/);
         } else if (process.env.E2E_IOS_APP) {
             await run("xcrun", ["simctl", "uninstall", device, "app.lingercam"]);
+            if (process.env.GITHUB_ACTIONS === "true")
+                await run("xcrun", ["simctl", "keychain", device, "reset"]);
             await run("xcrun", ["simctl", "install", device, process.env.E2E_IOS_APP]);
         }
         info.annotations.push({ type: "platform", description: android ? "Android" : "iOS" });

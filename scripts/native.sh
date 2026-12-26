@@ -44,6 +44,8 @@ if [[ "$1" == android ]]; then
     sleep 2
   done
   adb shell getprop sys.boot_completed | grep 1 || { tail -100 "$RUNNER_TEMP/emulator.log";exit 1; }
+  adb shell wm size 720x1600
+  adb shell wm density 280
   adb shell svc power stayon true
   adb shell input keyevent 82
   for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -67,6 +69,7 @@ elif [[ "$1" == ios ]]; then
   xcrun simctl addmedia "$udid" brand/photos/b-cake.jpg brand/photos/b-cup.jpg
   app="$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/LingerCam.app"
   xcrun simctl install "$udid" "$app"
+  echo "MAESTRO_DRIVER_STARTUP_TIMEOUT=240000" >> "$GITHUB_ENV"
   echo "E2E_IOS_APP=$app" >> "$GITHUB_ENV"
   echo "E2E_IOS_DEVICE=$udid" >> "$GITHUB_ENV"
   brew install postgresql@18 mailpit

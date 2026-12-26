@@ -7,6 +7,11 @@ on:
     - cron: "21 6 * * *"
   workflow_dispatch:
     inputs:
+      platform:
+        description: Device platform
+        type: choice
+        options: [both, android, ios]
+        default: both
       suite:
         description: Device journeys
         type: choice
@@ -26,12 +31,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: ios
-            runner: macos-26
-          - platform: android
-            runner: ubuntu-latest
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(inputs.platform == 'ios' && '["ios"]' || inputs.platform == 'android' && '["android"]' || '["ios","android"]') }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-latest' }}
     timeout-minutes: 210
     env:
       EXPO_NO_TELEMETRY: "1"

@@ -71,8 +71,8 @@ onFlowComplete:
 - assertTrue: ${parseInt(maestro.copiedText, 10) === output.before - 2}
 
 - tapOn: "Most recent photo. See the event|See the event\\. \\d+ photos? (is|are) still sending"
-- extendedWaitUntil:
-    visible: "\\d+ photos? developing"
+- scrollUntilVisible:
+    element: "\\d+ photos? developing"
     timeout: 20000
 - openLink: linger://e/MAYA3X/camera
 - extendedWaitUntil:

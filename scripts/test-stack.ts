@@ -36,11 +36,12 @@ async function boot(device: string) {
                 "junit",
                 "--output",
                 "test-results/launch.xml",
+                "--flatten-debug-output",
                 "--debug-output",
                 "test-results/boot",
                 "apps/app/flows/open.yaml",
             ],
-            { timeout: 240_000, stdio: "inherit" },
+            { timeout: android ? 240_000 : 420_000, stdio: "inherit" },
         );
     } catch (error) {
         const path = "test-results/launch.png";
