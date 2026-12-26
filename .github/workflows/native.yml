@@ -64,6 +64,9 @@ jobs:
           pnpm exec playwright install --with-deps chromium
       - name: Exercise the installed build
         env:
+          E2E_BOOTSTRAP: "1"
+          EXPO_NO_DOTENV: "1"
+          EXPO_PUBLIC_API_URL: http://localhost:8171
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [[ -n "$BASE" ]] && ! git diff --quiet "$BASE"...HEAD -- apps/app apps/api packages/core scripts .github playwright.config.ts package.json pnpm-lock.yaml; then
@@ -82,5 +85,6 @@ jobs:
           path: |
             test-results/**/flow.xml
             test-results/*.json
+            test-results/launch.png
           retention-days: 7
           if-no-files-found: error

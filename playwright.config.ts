@@ -61,7 +61,11 @@ export default defineConfig({
                   },
               ]),
         {
-            command: process.env.E2E_EXPORT ? "node scripts/preview.ts" : "pnpm --filter app web",
+            command: process.env.E2E_EXPORT
+                ? "node scripts/preview.ts"
+                : process.env.E2E_NATIVE
+                  ? "pnpm --filter app start --localhost --max-workers 2"
+                  : "pnpm --filter app web",
             url: app,
             reuseExistingServer: !process.env.CI,
             timeout: 180_000,

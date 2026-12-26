@@ -1,5 +1,42 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { once } from "node:events";
+
+async function boot(device: string) {
+    const android = device.startsWith("emulator-");
+    const platform = android ? "android" : "ios";
+    const manifest = await fetch("http://localhost:8173", {
+        headers: { "expo-platform": platform, accept: "application/expo+json" },
+    });
+    assert(manifest.ok, "Metro manifest unavailable");
+    const data: unknown = await manifest.json();
+    assert(data && typeof data === "object" && "launchAsset" in data);
+    const asset = data.launchAsset;
+    assert(asset && typeof asset === "object" && "url" in asset && typeof asset.url === "string");
+    const url = new URL(asset.url);
+    assert(["localhost", "127.0.0.1"].includes(url.hostname), "Expected loopback Metro bundle");
+    const bundle = await fetch(url);
+    assert(bundle.ok, "Native bundle failed to compile");
+    await bundle.arrayBuffer();
+    try {
+        execFileSync("maestro", ["--device", device, "test", "apps/app/flows/open.yaml"], {
+            timeout: 240_000,
+            stdio: "inherit",
+        });
+    } catch (error) {
+        mkdirSync("test-results", { recursive: true });
+        const path = "test-results/launch.png";
+        if (android) {
+            const shot = execFileSync("adb", ["-s", device, "exec-out", "screencap", "-p"], {
+                maxBuffer: 12_000_000,
+            });
+            writeFileSync(path, shot);
+        } else execFileSync("xcrun", ["simctl", "io", device, "screenshot", path]);
+        throw error;
+    }
+}
 
 export default async function lockTestStack() {
     const lock = createServer((socket) => socket.destroy());
@@ -11,6 +48,14 @@ export default async function lockTestStack() {
             "The LingerCam test stack is busy. Browser and native runs share accounts, rate limits and storage on this machine.",
             { cause },
         );
+    }
+    if (process.env.E2E_BOOTSTRAP && process.env.E2E_NATIVE) {
+        try {
+            await boot(process.env.E2E_NATIVE);
+        } catch (error) {
+            lock.close();
+            throw error;
+        }
     }
     return () => {
         lock.close();
