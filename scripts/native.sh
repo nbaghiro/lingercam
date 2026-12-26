@@ -69,6 +69,7 @@ elif [[ "$1" == ios ]]; then
   xcrun simctl addmedia "$udid" brand/photos/b-cake.jpg brand/photos/b-cup.jpg
   app="$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/LingerCam.app"
   xcrun simctl install "$udid" "$app"
+  echo "MAESTRO_OPTS=-Xmx512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2" >> "$GITHUB_ENV"
   echo "MAESTRO_DRIVER_STARTUP_TIMEOUT=240000" >> "$GITHUB_ENV"
   echo "E2E_IOS_APP=$app" >> "$GITHUB_ENV"
   echo "E2E_IOS_DEVICE=$udid" >> "$GITHUB_ENV"

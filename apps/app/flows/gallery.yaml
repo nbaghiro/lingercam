@@ -46,8 +46,9 @@ appId: app.lingercam
 - scroll
 - scroll
 - scrollUntilVisible:
-    element: "Watch the recap"
+    element: "Emma & Daniel's Wedding.day"
     direction: UP
+- assertVisible: "Watch the recap"
 - tapOn:
     text: "Photo by .*"
     index: 0
