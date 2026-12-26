@@ -621,6 +621,7 @@ async function forgetEvents(codes: readonly string[], gone = false): Promise<voi
             );
         }
     }
+    if (codes.length) invalidate("joined");
     for (const forget of forgetters) forget(codes, gone);
 }
 

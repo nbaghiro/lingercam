@@ -1066,10 +1066,17 @@ test.describe("the guest home", () => {
         { tag: "@webkit" },
         async ({ page }) => {
             const kept = await makeEvent({ title: "Kept party" });
-            const dropped = await makeEvent({ title: "Dropped party" });
+            const dropped = await makeEvent({ title: "Dropped party", startsIn: 600_000 });
             await joinInBrowser(page, kept.code, "Cy");
-            await joinInBrowser(page, dropped.code, "Cy");
             await page.goto("/");
+            await expect(page.getByRole("button", { name: /^Kept party\./ })).toBeVisible();
+            const home = await page.evaluate(() => performance.timeOrigin);
+            await page.getByLabel("Join code").fill(dropped.code);
+            await page.getByRole("button", { name: "Join as Cy" }).click();
+            await expect(page).toHaveURL(new RegExp(`/e/${dropped.code}$`));
+            await page.goBack();
+            await expect(page).toHaveURL("/");
+            expect(await page.evaluate(() => performance.timeOrigin)).toBe(home);
             await expect(
                 page.getByRole("button", { name: /^Kept party\. Camera open$/ }),
             ).toBeVisible();

@@ -186,13 +186,16 @@ if (device) {
     for (const flow of flows) {
         if (flow === "manage") {
             test("native manage", { tag: "@full" }, async ({ page }, info) => {
+                await page.goto("/");
+                const entry = page.getByLabel("Join code");
+                await expect(entry).toBeVisible();
                 await withInvite(device, flow, info, async (code) => {
                     const id = "e2e-" + crypto.randomUUID().replace(/-/g, "");
                     await call("POST", `/v1/e/${code}/join`, {
                         device: id,
                         body: { device: id, name: "Tenth" },
                     });
-                    await page.goto(`/j/${code}`);
+                    await entry.fill(code);
                     await expect(page.getByText("Ask the host to make room.")).toBeVisible();
                     const { session } = await call("POST", "/v1/auth/demo");
                     assert(typeof session === "string");

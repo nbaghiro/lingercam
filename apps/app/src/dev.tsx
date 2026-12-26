@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
-import { SCREENSHOTS_KEY, api, currentHostId, resetDevice, storage } from "@/api";
+import { SCREENSHOTS_KEY, api, currentHostId, invalidate, resetDevice, storage } from "@/api";
 import { forgetGallery } from "@/gallery";
 import { MissingScreen } from "@/missing";
 import { Text, color } from "@/ui";
@@ -48,6 +48,7 @@ function Switch({
             if (persona === "power") await api.auth.demo();
             if (persona === "new" || persona === "half") await api.auth.demo(persona);
             const { codes } = await api.auth.demoGuest(persona !== "guest");
+            invalidate("joined");
             // A screen still open can have asked as no one, between the two people.
             for (const code of codes) forgetGallery(code);
             if (router.canDismiss()) router.dismissAll();

@@ -13,7 +13,7 @@ if [[ "$1" == android ]]; then
   sudo setfacl -m "u:$USER:rw" /dev/kvm
   export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
   echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-  system="system-images;android-35;google_apis;x86_64"
+  system="system-images;android-36;google_apis;x86_64"
   sdkmanager "emulator" "platform-tools" "$system"
   export ANDROID_USER_HOME="$RUNNER_TEMP/android"
   export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
@@ -23,7 +23,7 @@ if [[ "$1" == android ]]; then
   echo no | avdmanager create avd --force --name linger --package "$system" --device pixel_6 --path "$avd"
   test -s "$avd/config.ini"
   if [[ ! -s "$ANDROID_AVD_HOME/linger.ini" ]]; then
-    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd" > "$ANDROID_AVD_HOME/linger.ini"
+    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$avd" > "$ANDROID_AVD_HOME/linger.ini"
   fi
   emulator -list-avds | grep -x linger
   export ANDROID_SERIAL=emulator-5554
@@ -44,13 +44,8 @@ if [[ "$1" == android ]]; then
     sleep 2
   done
   adb shell getprop sys.boot_completed | grep 1 || { tail -100 "$RUNNER_TEMP/emulator.log";exit 1; }
-  adb shell wm size 720x1600
-  adb shell wm density 280
   adb shell svc power stayon true
   adb shell input keyevent 82
-  for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
-    adb shell settings put global "$animation" 0
-  done
   docker compose up -d --wait postgres storage mailpit
   docker compose run --rm storage-init
   adb install apps/app/android/app/build/outputs/apk/debug/app-debug.apk
