@@ -9,14 +9,14 @@ const minimum: Record<string, Record<string, number>> = {
         "chromium/home": 7,
         "chromium/reveal": 4,
         "chromium/site": 7,
-        "chromium/uploads": 20,
+        "chromium/uploads": 21,
         "chromium/web": 1,
         "webkit/gallery": 15,
         "webkit/guest": 31,
         "webkit/home": 7,
         "webkit/reveal": 3,
         "webkit/site": 7,
-        "webkit/uploads": 9,
+        "webkit/uploads": 10,
     },
     export: {
         "chromium/home": 7,
@@ -27,7 +27,7 @@ const minimum: Record<string, Record<string, number>> = {
         "webkit/uploads": 1,
     },
     smoke: { "chromium/native": 5 },
-    full: { "chromium/native": 25 },
+    full: { "chromium/native": 26 },
 };
 
 export default class Results implements Reporter {

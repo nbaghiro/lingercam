@@ -1,6 +1,7 @@
 flows:
   - account.yaml
   - delete-account.yaml
+  - signout-uploads.yaml
   - host.yaml
   - create-included.yaml
   - pricing.yaml
@@ -28,6 +29,7 @@ executionOrder:
   flowsOrder:
     - account
     - delete-account
+    - signout-uploads
     - host
     - create-included
     - pricing

@@ -38,10 +38,12 @@ function RootLayout() {
     useEffect(() => {
         const timer = setTimeout(() => setTimedOut(true), SPLASH_TIMEOUT_MS);
         loadSession()
-            .then(claimPending)
+            .then(() => {
+                resumeUploads();
+                return claimPending();
+            })
             .catch(() => null)
             .finally(() => setSessionLoaded(true));
-        resumeUploads();
         resyncReminders().catch(() => null);
         return () => clearTimeout(timer);
     }, []);

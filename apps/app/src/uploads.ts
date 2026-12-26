@@ -4,7 +4,16 @@ import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import { z } from "zod";
 
-import { api, ApiError, asApiError, onForgetEvents, storage, uploadFile } from "@/api";
+import {
+    api,
+    ApiError,
+    asApiError,
+    currentHostId,
+    onAccountChange,
+    onForgetEvents,
+    storage,
+    uploadFile,
+} from "@/api";
 import { onReconnect } from "@/network";
 import { keepInPhotos } from "@/save";
 import { shrinkPhoto } from "@/shrink";
@@ -14,6 +23,7 @@ const Upload = z.object({
     code: z.string(),
     uri: z.string(),
     takenAt: z.string(),
+    host: z.string().nullable().optional(),
     shotId: z.string().optional(),
     uploadUrl: z.string().optional(),
     uploaded: z.boolean().optional(),
@@ -174,7 +184,8 @@ function discard(upload: Upload): void {
     }
 }
 
-const sending = (u: Upload) => !u.refused;
+const belongs = (u: Upload) => !u.host || u.host === currentHostId();
+const sending = (u: Upload) => !u.refused && belongs(u);
 
 function settle(code: string): void {
     if (!queue.some((u) => u.code === code && sending(u))) drainedAt.set(code, Date.now());
@@ -229,7 +240,12 @@ function knownLeft(code: string): number | null | undefined {
     return raw === "unlimited" ? null : Number(raw);
 }
 
-export async function enqueue(code: string, uri: string, takenAt: Date): Promise<void> {
+export async function enqueue(
+    code: string,
+    uri: string,
+    takenAt: Date,
+    host: string | null,
+): Promise<void> {
     const id = randomUUID();
     let kept = uri;
     if (WEB && !uri.startsWith("file:")) {
@@ -240,7 +256,7 @@ export async function enqueue(code: string, uri: string, takenAt: Date): Promise
     }
     queue = [
         ...queue,
-        { id, code, uri: kept, takenAt: takenAt.toISOString(), attempts: 0, nextAt: 0 },
+        { id, code, host, uri: kept, takenAt: takenAt.toISOString(), attempts: 0, nextAt: 0 },
     ];
     changed();
     resumeUploads();
@@ -317,7 +333,7 @@ async function refuse(upload: Upload, code: string): Promise<void> {
 }
 
 export async function saveRefused(code: string): Promise<number> {
-    const waiting = queue.filter((u) => u.code === code && u.refused);
+    const waiting = queue.filter((u) => u.code === code && belongs(u) && u.refused);
     for (const upload of WEB ? waiting.slice(0, 1) : waiting) {
         const local = await open(upload);
         if (!local) {
@@ -335,7 +351,7 @@ export async function saveRefused(code: string): Promise<number> {
             local.release();
         }
     }
-    return queue.filter((u) => u.code === code && u.refused).length;
+    return queue.filter((u) => u.code === code && belongs(u) && u.refused).length;
 }
 
 function unreadable(upload: Upload): void {
@@ -352,6 +368,7 @@ async function send(upload: Upload): Promise<void> {
     }
     let { shotId, uploadUrl } = upload;
     try {
+        if (!belongs(upload)) return;
         if (!shotId || !uploadUrl) {
             if (!upload.asked) update(upload.id, { asked: true });
             // The queue id goes along, so a retry after a lost reply gets the same reservation.
@@ -365,9 +382,11 @@ async function send(upload: Upload): Promise<void> {
             await put(uploadUrl, local);
             update(upload.id, { uploaded: true });
         }
+        if (!belongs(upload)) return;
         await api.shots.confirm(shotId);
         remove(upload);
     } catch (error) {
+        if (!belongs(upload)) return;
         const { code, status } = asApiError(error);
         const current = queue.find((u) => u.id === upload.id) ?? upload;
         if (!current.shotId && FINAL.has(code)) {
@@ -394,6 +413,7 @@ async function send(upload: Upload): Promise<void> {
         ) {
             const fresh: Upload = {
                 id: current.id,
+                host: current.host,
                 code: current.code,
                 uri: current.uri,
                 takenAt: current.takenAt,
@@ -491,6 +511,10 @@ AppState.addEventListener("change", (state) => {
 });
 
 onReconnect(retryNow);
+onAccountChange(() => {
+    notify();
+    retryNow();
+});
 
 export interface ShotsState {
     left: number | null | undefined;
@@ -507,7 +531,7 @@ export interface ShotsState {
 }
 
 function measure(code: string): ShotsState {
-    const all = queue.filter((u) => u.code === code);
+    const all = queue.filter((u) => u.code === code && belongs(u));
     const mine = all.filter(sending);
     const known = knownLeft(code);
     const unreserved = mine.filter((u) => !u.shotId).length;
@@ -521,7 +545,7 @@ function measure(code: string): ShotsState {
         keptInPhotos: storage.getNumber(keptKey(code)) ?? 0,
         refused: all.length - mine.length,
         unreadable: storage.getNumber(unreadableKey(code)) ?? 0,
-        sending: inFlight?.code === code,
+        sending: inFlight?.code === code && belongs(inFlight),
         drained: drainedAt.get(code) ?? 0,
     };
 }

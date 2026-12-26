@@ -16,19 +16,26 @@ if [[ "$1" == android ]]; then
   system="system-images;android-35;google_apis;x86_64"
   sdkmanager "emulator" "platform-tools" "$system"
   echo no | avdmanager create avd --force --name linger --package "$system" --device pixel_6
+  export ANDROID_SERIAL=emulator-5554
+  echo "E2E_ANDROID_DEVICE=$ANDROID_SERIAL" >> "$GITHUB_ENV"
+  adb start-server
+  df -h "$RUNNER_TEMP"
+  emulator -accel-check
+  nohup "$ANDROID_HOME/emulator/emulator" -avd linger -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -no-metrics -gpu swiftshader -partition-size 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
+  emulator_pid=$!
+  for i in {1..150}; do
+    if ! kill -0 "$emulator_pid"; then
+      tail -100 "$RUNNER_TEMP/emulator.log"
+      exit 1
+    fi
+    if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+    sleep 2
+  done
+  adb shell getprop sys.boot_completed | grep 1 || { tail -100 "$RUNNER_TEMP/emulator.log";exit 1; }
+  adb shell input keyevent 82
   (cd apps/app/android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2)
   docker compose up -d --wait postgres storage mailpit
   docker compose run --rm storage-init
-  nohup emulator -avd linger -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
-  export ANDROID_SERIAL=emulator-5554
-  echo "E2E_ANDROID_DEVICE=$ANDROID_SERIAL" >> "$GITHUB_ENV"
-  timeout 300 adb wait-for-device
-  for i in {1..120}; do
-    if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
-    sleep 2
-  done
-  adb shell getprop sys.boot_completed | grep 1
-  adb shell input keyevent 82
   adb install apps/app/android/app/build/outputs/apk/debug/app-debug.apk
   for name in b-cake b-cup; do
     adb push "brand/photos/$name.jpg" "/sdcard/DCIM/$name.jpg"

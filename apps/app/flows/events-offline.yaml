@@ -62,7 +62,8 @@ onFlowComplete:
 - assertNotVisible: "Your events couldn't be loaded."
 - assertNotVisible: "Couldn't refresh. Showing what was loaded earlier."
 
-- tapOn: "Settings"
+- openLink: linger://settings
+- extendedWaitUntil: { visible: "Name, Alex Morgan", timeout: 20000 }
 - scrollUntilVisible:
     element: "Sign out"
 - tapOn: "Sign out"

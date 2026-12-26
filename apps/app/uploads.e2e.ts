@@ -727,6 +727,57 @@ test("a reconnect whose first try fails still sends within seconds", async ({ br
 });
 
 test(
+    "a queued host capture waits for the original account after switching sessions",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const event = await liveEvent("Private roll", 5);
+        const other = await signIn();
+        const page = await browser.newPage({ permissions: ["camera"] });
+        const changeHost = async (token: string) => {
+            const { host } = await call("GET", "/v1/me", { token });
+            await page.evaluate(
+                (session) => localStorage.setItem("linger.session", session),
+                JSON.stringify({ session: token, host }),
+            );
+        };
+        try {
+            await page.goto("/");
+            await changeHost(event.token);
+            await page.goto("/e/" + event.code + "/camera");
+            await expect(page.getByLabel("5 shots left")).toBeVisible();
+            const held = await holdReservations(page.context(), event.code);
+            await shoot(page, 2);
+            await expect.poll(() => storedPhotos(page)).toBe(2);
+            await changeHost(other);
+            await page.goto("about:blank");
+            await page.context().unroute(held);
+            const sends: string[] = [];
+            page.on("request", (req) => {
+                if (req.method() === "POST" && req.url() === API + "/v1/e/" + event.code + "/shots")
+                    sends.push(req.url());
+            });
+            await page.goto("/j/" + event.code);
+            await expect(page.getByRole("button", { name: "Join as Alex" })).toBeVisible();
+            await expect(page.getByText(/waiting to upload|couldn't be added/)).toHaveCount(0);
+            expect(sends).toEqual([]);
+            expect(await arrived(event)).toBe(0);
+            expect(await storedPhotos(page)).toBe(2);
+            await changeHost(event.token);
+            await page.goto("/e/" + event.code + "/camera");
+            await expect.poll(() => arrived(event), { timeout: 30_000 }).toBe(2);
+            await expect.poll(() => storedPhotos(page)).toBe(0);
+            await expect(page.getByLabel("3 shots left")).toBeVisible();
+            expect(sends).toHaveLength(2);
+            expect(
+                (await call("GET", "/v1/e/" + event.code, { token: event.token })).event,
+            ).toMatchObject({ guestCount: 0, viewer: { role: "host", shotsTaken: 2 } });
+        } finally {
+            await call("DELETE", "/v1/me", { token: other });
+        }
+    },
+);
+
+test(
     "deleting a host revokes two guest sessions, purges the object and preserves an unsent original",
     { tag: "@webkit" },
     async ({ browser }) => {

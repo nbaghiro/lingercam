@@ -25,6 +25,7 @@ import {
     forgetGoneEvent,
     invalidate,
     notInEvent,
+    useSession,
     onForgetEvents,
     serverNow,
     storage,
@@ -241,6 +242,7 @@ onForgetEvents((codes) => {
         const thumb = storage.getString(lastKey(code));
         if (thumb) forgetThumb(thumb);
         storage.remove(lastKey(code));
+        storage.remove(lastKey(code) + ":host");
     }
 });
 
@@ -319,7 +321,12 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     const reduceMotion = useReduceMotion();
     const net = useNetInfo();
     const { code, summary, shots, now } = event;
-    const [last, setLast] = useState<string | null>(() => storage.getString(lastKey(code)) ?? null);
+    const session = useSession();
+    const host = summary?.viewer.role === "host" ? (session?.host.id ?? null) : null;
+    const [last, setLast] = useState(() => ({
+        uri: storage.getString(lastKey(code)) ?? null,
+        host: storage.getString(lastKey(code) + ":host") ?? null,
+    }));
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(0);
     const [inviting, setInviting] = useState(false);
@@ -333,7 +340,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     }, []);
 
     const gone = isGone(summary, event.error);
-    const thumb = gone ? null : last;
+    const thumb = gone || last.host !== host ? null : last.uri;
     const phase: ShootingPhase | null = summary ? shootingPhase(summary, now) : null;
     const open = phase === "open" && !gone;
     const revealed = summary !== undefined && isRevealed(summary, now);
@@ -389,9 +396,11 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
         playShutter();
         try {
             const shot = await lens.capture(lens.flash === "flash" ? flash : "off");
-            await enqueue(code, shot.uri, takenAt);
-            if (last) forgetThumb(last);
-            setLast(shot.thumb);
+            await enqueue(code, shot.uri, takenAt, host);
+            if (last.uri) forgetThumb(last.uri);
+            setLast({ uri: shot.thumb, host });
+            if (host) storage.set(lastKey(code) + ":host", host);
+            else storage.remove(lastKey(code) + ":host");
             storage.set(lastKey(code), shot.thumb);
             if (shots.left !== undefined) {
                 const left = shots.left === null ? null : Math.max(0, shots.left - 1);

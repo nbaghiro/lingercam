@@ -1,0 +1,59 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: outage.js
+      env: { SECONDS: "0" }
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- evalScript: ${output.run = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12)}
+- runScript:
+    file: event.js
+    env: { STEP: create }
+- runFlow: open.yaml
+- openLink: linger://dev/power?run=${output.run}
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil: { visible: "Live now", timeout: 30000 }
+- openLink: linger://e/${output.code}/camera
+- extendedWaitUntil: { visible: "5 shots left", timeout: 20000 }
+- runScript:
+    file: outage.js
+    env: { SECONDS: "240" }
+- tapOn: "Take photo"
+- extendedWaitUntil: { visible: "4 shots left", timeout: 15000 }
+- tapOn: "Take photo"
+- extendedWaitUntil: { visible: "3 shots left", timeout: 15000 }
+- openLink: linger://settings
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- assertVisible: "2 photos are still uploading. Sign out anyway.*"
+- tapOn: "Cancel"
+- assertVisible: "Sign out"
+- tapOn: "Sign out"
+- assertVisible: "2 photos are still uploading. Sign out anyway.*"
+- tapOn: "Sign out"
+- runScript:
+    file: outage.js
+    env: { SECONDS: "0" }
+- runFlow: open.yaml
+- extendedWaitUntil: { visible: "Continue with email|Events you joined", timeout: 20000 }
+- assertNotVisible: "Upload check, Live.*"
+- openLink: linger://dev/new
+- extendedWaitUntil: { visible: "No events.yet", timeout: 20000 }
+- assertNotVisible: "Upload check, Live.*"
+- runScript:
+    file: event.js
+    env: { STEP: arrived, COUNT: "0" }
+- openLink: linger://dev/power
+- extendedWaitUntil: { visible: "Live now", timeout: 30000 }
+- runScript:
+    file: event.js
+    env: { STEP: arrived, COUNT: "2" }
+- openLink: linger://e/${output.code}/camera
+- extendedWaitUntil: { visible: "3 shots left", timeout: 20000 }
