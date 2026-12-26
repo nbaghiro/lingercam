@@ -97,7 +97,8 @@ async function maestro(serial: string, flow: string, info: TestInfo, invite = fa
         "--debug-output",
         info.outputPath("debug"),
     ];
-    if (invite) args.push("-e", "BROWSER_GUESTS=2", "-e", "TEST_PICKER=" + (android ? "0" : "1"));
+    if (invite) args.push("-e", "BROWSER_GUESTS=" + (flow === "manage" ? "1" : "2"));
+    if (invite && flow === "account" && !android) args.push("-e", "TEST_PICKER=1");
     const result = await run("maestro", [...args, `${dir}/${flow}.yaml`], {
         timeout: 480_000,
         maxBuffer: 8_000_000,
@@ -121,6 +122,30 @@ function inviteCode(info: TestInfo) {
     return qr?.data.match(/\/(?:j\/)?([A-Z0-9]{6})(?:[/?#]|$)/)?.[1];
 }
 
+async function withInvite<T>(
+    serial: string,
+    flow: "account" | "manage",
+    info: TestInfo,
+    visit: (code: string) => Promise<T>,
+) {
+    let finished = false;
+    const host = maestro(serial, flow, info, true).finally(() => {
+        finished = true;
+    });
+    const join = async () => {
+        await expect.poll(() => finished || inviteCode(info), { timeout: 360_000 }).toBeTruthy();
+        const code = inviteCode(info);
+        assert(code, "The host did not produce a readable invite QR");
+        return visit(code);
+    };
+    const [hostResult, guests] = await Promise.allSettled([host, join()]);
+    if (guests.status === "rejected" && hostResult.status === "rejected")
+        throw new AggregateError([hostResult.reason, guests.reason], "Host and guests failed");
+    if (hostResult.status === "rejected") throw hostResult.reason;
+    if (guests.status === "rejected") throw guests.reason;
+    return guests.value;
+}
+
 if (device) {
     test.beforeEach(async () => {
         const info = test.info();
@@ -137,6 +162,35 @@ if (device) {
         info.annotations.push({ type: "platform", description: android ? "Android" : "iOS" });
     });
     for (const flow of flows) {
+        if (flow === "manage") {
+            test("native manage", { tag: "@full" }, async ({ page }, info) => {
+                await withInvite(device, flow, info, async (code) => {
+                    const id = "e2e-" + crypto.randomUUID().replace(/-/g, "");
+                    await call("POST", `/v1/e/${code}/join`, {
+                        device: id,
+                        body: { device: id, name: "Tenth" },
+                    });
+                    await page.goto(`/j/${code}`);
+                    await expect(page.getByText("Ask the host to make room.")).toBeVisible();
+                    const { session } = await call("POST", "/v1/auth/demo");
+                    assert(typeof session === "string");
+                    const summary = async () =>
+                        (await call("GET", `/v1/e/${code}`, { token: session })).event;
+                    expect(await summary()).toMatchObject({ guestCount: 10, full: true });
+                    await expect
+                        .poll(summary, { timeout: 90_000, intervals: [500] })
+                        .toMatchObject({ guestLimit: 30, full: false });
+                    await page
+                        .getByRole("button", { name: "Open camera" })
+                        .click({ timeout: 15_000 });
+                    await page.getByLabel("Your name").fill("Eleventh");
+                    await page.getByRole("button", { name: "Continue" }).click();
+                    await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+                    expect(await summary()).toMatchObject({ guestCount: 11, guestLimit: 30 });
+                });
+            });
+            continue;
+        }
         test(`native ${flow}`, { tag: smoke.has(flow) ? "@smoke" : "@full" }, async () => {
             const info = test.info();
             try {
@@ -158,16 +212,7 @@ if (device) {
         "two browser guests join a native invite and lose access after account deletion",
         { tag: "@smoke" },
         async ({ browser, request }, info) => {
-            let finished = false;
-            const host = maestro(device, "account", info, true).finally(() => {
-                finished = true;
-            });
-            const join = async () => {
-                await expect
-                    .poll(() => finished || inviteCode(info), { timeout: 360_000 })
-                    .toBeTruthy();
-                const code = inviteCode(info);
-                assert(code, "The host did not produce a readable invite QR");
+            const { code, tabs } = await withInvite(device, "account", info, async (code) => {
                 const tabs = await Promise.all(
                     ["Ava", "Ben"].map(async (name) => {
                         const page = await browser.newPage({ permissions: ["camera"] });
@@ -187,11 +232,7 @@ if (device) {
                     }),
                 );
                 return { code, tabs };
-            };
-            const [hostResult, guests] = await Promise.allSettled([host, join()]);
-            if (hostResult.status === "rejected") throw hostResult.reason;
-            if (guests.status === "rejected") throw guests.reason;
-            const { code, tabs } = guests.value;
+            });
             expect((await request.get(`${API}/v1/e/${code}`)).status()).toBe(404);
             for (const page of tabs) {
                 await page.goto(`/j/${code}`);

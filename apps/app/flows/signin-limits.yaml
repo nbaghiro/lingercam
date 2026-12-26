@@ -75,7 +75,15 @@ appId: app.lingercam
 - tapOn: "Send a new code"
 - extendedWaitUntil: { visible: "A new code is on its way.", timeout: 10000 }
 - assertVisible: { text: "Send a new code in (30|29|28)s", enabled: false }
-- extendedWaitUntil: { visible: "Send a new code in 1\\ds", timeout: 20000 }
+- runScript:
+    file: screens/signin.js
+    env: { EMAIL: "${output.email}" }
+- runScript:
+    file: event.js
+    env: { STEP: consumeCode }
+- tapOn: "Sign-in code"
+- inputText: ${output.code}
+- extendedWaitUntil: { visible: "That code has expired. Send a new one.", timeout: 10000 }
 - extendedWaitUntil: { visible: "Send a new code", timeout: 40000 }
 - tapOn: "Send a new code"
 - extendedWaitUntil: { visible: "Send a new code in (30|29|28)s", timeout: 10000 }

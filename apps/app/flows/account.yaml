@@ -21,6 +21,11 @@ env:
 - tapOn: "you@example.com"
 - waitForAnimationToEnd
 - eraseText: 50
+- inputText: "rowan@"
+- tapOn: "Send code"
+- assertVisible: "Please enter a valid email address."
+- tapOn: "rowan@"
+- eraseText: 50
 - inputText: ${output.email}
 - assertVisible: "maestro.*@example.com"
 - tapOn: "Send code"
@@ -31,11 +36,19 @@ env:
 - inputText: '${output.code === "000000" ? "111111" : "000000"}'
 - assertVisible: "That code doesn't match.*"
 - extendedWaitUntil: { visible: "Send a new code", timeout: 40000 }
+- evalScript: ${output.previous = output.code}
 - tapOn: "Send a new code"
 - assertVisible: "A new code is on its way."
 - runScript:
     file: screens/signin.js
     env: { EMAIL: "${output.email}" }
+- runFlow:
+    when:
+      true: ${output.previous !== output.code}
+    commands:
+      - tapOn: "Sign-in code"
+      - inputText: ${output.previous}
+      - extendedWaitUntil: { visible: "That code doesn't match.*", timeout: 10000 }
 - tapOn: "Sign-in code"
 - inputText: ${output.code}
 - extendedWaitUntil: { visible: "What should guests call.you\\?", timeout: 20000 }

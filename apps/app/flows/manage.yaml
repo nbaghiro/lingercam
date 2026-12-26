@@ -1,4 +1,6 @@
 appId: app.lingercam
+env:
+  BROWSER_GUESTS: ${BROWSER_GUESTS || "0"}
 onFlowComplete:
   - runScript:
       file: event.js
@@ -41,6 +43,16 @@ onFlowComplete:
     env: { STEP: arrived, COUNT: "1" }
 - openLink: linger://e/${output.code}
 - extendedWaitUntil: { visible: "9 of 10 guests", timeout: 20000 }
+- runFlow:
+    when:
+      true: ${BROWSER_GUESTS === "1"}
+    commands:
+      - tapOn: "Show code"
+      - extendedWaitUntil: { visible: "Print table cards", timeout: 10000 }
+      - waitForAnimationToEnd
+      - takeScreenshot: native-host-invite
+      - tapOn: { point: "50%,8%" }
+      - extendedWaitUntil: { visible: "10 of 10 guests", timeout: 40000 }
 - tapOn: "Make room"
 - assertVisible: "One payment for this event. No subscription."
 - assertNotVisible: "Up to 10 guests.*"
@@ -50,8 +62,8 @@ onFlowComplete:
     visible: "There's room for up to 30 guests now."
     timeout: 15000
 - extendedWaitUntil:
-    visible: "9 of 30 guests"
-    timeout: 15000
+    visible: '${BROWSER_GUESTS === "1" ? "11 of 30 guests" : "9 of 30 guests"}'
+    timeout: 60000
 
 - tapOn: "Show code"
 - assertVisible: ".*Code ${output.spaced}.*"

@@ -63,3 +63,8 @@ env:
 - extendedWaitUntil:
     visible: "Your.events|No events.yet|Continue with email|Events you joined"
     timeout: 120000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - openLink: exp+linger://?__expo_disable_fab=1

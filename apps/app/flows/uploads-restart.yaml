@@ -43,15 +43,26 @@ onFlowComplete:
 - openLink: linger://e/${output.code}
 - extendedWaitUntil: { visible: "5 photos waiting to upload", timeout: 20000 }
 - stopApp
+- runFlow: open.yaml
+- runScript:
+    file: event.js
+    env: { STEP: arrived, COUNT: "0" }
 - runScript:
     file: outage.js
     env: { SECONDS: "0" }
-- runFlow: open.yaml
+- pressKey: Home
+- launchApp: { stopApp: false }
 - openLink: linger://e/${output.code}
 - extendedWaitUntil: { visible: "Upload check|Upload.check", timeout: 20000 }
 - runScript:
     file: event.js
     env: { STEP: arrived, COUNT: "5" }
-- assertNotVisible: ".*waiting to upload"
+- extendedWaitUntil: { notVisible: ".*waiting to upload", timeout: 10000 }
 - openLink: linger://e/${output.code}/camera
 - extendedWaitUntil: { visible: "No shots left|That.s your roll", timeout: 20000 }
+- runScript:
+    file: event.js
+    env: { STEP: end }
+- runScript:
+    file: event.js
+    env: { STEP: developed, COUNT: "5" }

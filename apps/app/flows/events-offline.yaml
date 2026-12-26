@@ -49,6 +49,11 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "Your events couldn't be loaded."
     timeout: 120000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - openLink: exp+linger://?__expo_disable_fab=1
 - assertNotVisible: "Live now"
 
 # Try again loads the list once the API is back.

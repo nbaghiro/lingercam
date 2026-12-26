@@ -241,12 +241,12 @@ describe("advancing events", () => {
         await waitFor(async () => (await stateOf(event.id))?.state === "revealed");
     });
 
-    test("a reveal more than ten minutes late is reported, a few minutes late isn't", async () => {
+    test("the late reveal alert fires once, strictly after ten minutes", async () => {
         const { token } = await newHost();
-        const late = await newEvent(token, { live: true });
-        const slightly = await newEvent(token, { live: true });
-        const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-        // The worker's minute sweep can reveal them as soon as they're overdue, so listen first.
+        const end = Date.now() + 3_600_000;
+        const settings = { endsAt: new Date(end).toISOString(), revealMode: "at-end" } as const;
+        const late = await newEvent(token, { live: true, settings });
+        const boundary = await newEvent(token, { live: true, settings });
         const errors: string[] = [];
         const write = process.stderr.write.bind(process.stderr);
         process.stderr.write = (chunk: string | Uint8Array) => {
@@ -254,23 +254,14 @@ describe("advancing events", () => {
             return true;
         };
         try {
-            for (const [id, minutes] of [
-                [late.id, 15],
-                [slightly.id, 3],
-            ] as const) {
-                const row = await stateOf(id);
-                if (!row) throw new Error("missing");
-                await db
-                    .update(events)
-                    .set({ settings: { ...row.settings, startsAt: ago(60), endsAt: ago(minutes) } })
-                    .where(eq(events.id, id));
-            }
-            await revealOverdue();
+            await advance(boundary.id, new Date(end + 600_000));
+            await advance(late.id, new Date(end + 600_001));
+            await advance(late.id, new Date(end + 660_000));
         } finally {
             process.stderr.write = write;
         }
         expect((await stateOf(late.id))?.state).toBe("revealed");
-        expect((await stateOf(slightly.id))?.state).toBe("revealed");
+        expect((await stateOf(boundary.id))?.state).toBe("revealed");
         const missed = errors
             .map((line) => JSON.parse(line) as { message: string; eventId?: string })
             .filter((line) => line.message === "event revealed late");

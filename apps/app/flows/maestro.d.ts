@@ -21,5 +21,6 @@ declare function json(text: string): {
     event: MaestroEvent;
     events: MaestroEvent[];
     total: number;
+    items?: { id: string; url: string; takenAt: string }[];
     people: MaestroPerson[];
 };

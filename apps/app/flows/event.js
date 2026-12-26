@@ -65,6 +65,13 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
             });
         }
     }
+} else if (STEP === "consumeCode") {
+    output.token = send("POST", "/v1/auth/email/verify", {
+        email: output.email,
+        code: output.code,
+    }).session;
+    send("DELETE", "/v1/me");
+    output.token = "";
 } else if (STEP === "addGuest") {
     send("POST", "/v1/e/" + output.code + "/join", {
         device: "maestro-" + output.code + "-" + COUNT,
@@ -170,6 +177,25 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
         throw new Error("No guest called " + NAME + " in " + output.code + ": " + names.join(", "));
     }
     send("DELETE", "/v1/events/" + output.id + "/guests/" + guest.id);
+} else if (STEP === "developed") {
+    var expected = parseInt(COUNT, 10);
+    var developBy = Date.now() + 30000;
+    var gallery;
+    do {
+        gallery = send("GET", "/v1/e/" + output.code + "/gallery");
+    } while (gallery.total !== expected && Date.now() < developBy);
+    if (!gallery.items || gallery.items.length !== expected || gallery.total !== expected)
+        throw new Error("Expected " + expected + " developed photos");
+    var ids = new Set();
+    var paths = new Set();
+    var times = new Set();
+    for (var photo of gallery.items) {
+        ids.add(photo.id);
+        paths.add(photo.url.split("?")[0]);
+        times.add(photo.takenAt);
+    }
+    if (ids.size !== expected || paths.size !== expected || times.size !== expected)
+        throw new Error("Duplicate capture, photo or object after restart");
 } else if (STEP === "arrived") {
     var want = parseInt(COUNT, 10);
     var deadline = Date.now() + 30000;
