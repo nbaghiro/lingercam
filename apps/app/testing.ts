@@ -1,7 +1,9 @@
 /// <reference types="node" />
-import { spawn, type ChildProcess } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { test } from "@playwright/test";
+import assert from "node:assert/strict";
+import { expect, test } from "@playwright/test";
 
 export const API = process.env.E2E_API_URL ?? "http://localhost:8171";
 const MAILPIT = process.env.MAILPIT_URL ?? "http://localhost:8176";
@@ -12,6 +14,24 @@ const MINUTE = 60_000;
 
 interface Json {
     [key: string]: unknown;
+}
+
+export async function storageUnavailable<T>(exercise: () => Promise<T>) {
+    assert.equal(process.env.E2E_STORAGE_FAULT, "1");
+    assert.equal(STORAGE, "localhost:8174");
+    assert.equal(API, "http://localhost:8171");
+    assert(server && worker);
+    const compose = (...args: string[]) =>
+        promisify(execFile)("docker", ["compose", ...args, "storage"], { timeout: 90_000 });
+    try {
+        await compose("stop", "--timeout", "10");
+        expect((await fetch(API + "/health")).ok).toBe(true);
+        await expect(fetch("http://" + STORAGE + "/health")).rejects.toThrow();
+        return await exercise();
+    } finally {
+        await compose("up", "-d", "--wait");
+        await expect.poll(async () => (await fetch(API + "/health/deep")).ok).toBe(true);
+    }
 }
 
 export async function call(
@@ -103,28 +123,57 @@ export interface Made {
 }
 
 let worker: ChildProcess | undefined;
+let server: ChildProcess | undefined;
 
-export function startWorker() {
-    if (!process.env.E2E_SPLIT || worker) return;
-    worker = spawn(process.execPath, ["--env-file=../../.env", "src/server.ts"], {
+function launch(role: "api" | "worker") {
+    assert.equal(API, "http://localhost:8171");
+    return spawn(process.execPath, ["--env-file=../../.env", "src/server.ts"], {
         cwd: "apps/api",
-        env: { ...process.env, ROLE: "worker" },
+        env: { ...process.env, ROLE: role, PORT: "8171" },
         stdio: ["ignore", "ignore", "inherit"],
     });
 }
 
+async function stop(child: ChildProcess | undefined) {
+    if (!child) return;
+    assert(child.exitCode === null && child.signalCode === null, "Test server exited unexpectedly");
+    const exited = once(child, "exit");
+    child.kill("SIGTERM");
+    await exited;
+    assert.equal(child.exitCode, 0);
+}
+
+export function startWorker() {
+    if (process.env.E2E_SPLIT && !worker) worker = launch("worker");
+}
+
 export async function stopWorker() {
-    if (!worker) return;
     const running = worker;
     worker = undefined;
-    if (running.exitCode !== null || running.signalCode !== null)
-        throw new Error("Worker exited unexpectedly");
-    const exited = once(running, "exit");
-    running.kill("SIGTERM");
-    await exited;
+    await stop(running);
+}
+
+export async function startApi() {
+    if (!process.env.E2E_SPLIT || server) return;
+    assert.equal(API, "http://localhost:8171");
+    const health = () =>
+        fetch(API + "/health", { signal: AbortSignal.timeout(2000) }).then(
+            (res) => res.ok,
+            () => false,
+        );
+    assert(!(await health()), "Split tests require an exclusive API port");
+    server = launch("api");
+    await expect.poll(health, { timeout: 30_000 }).toBe(true);
+}
+
+export async function stopApi() {
+    const running = server;
+    server = undefined;
+    await stop(running);
 }
 
 export function eventsForFile() {
+    test.beforeAll(() => startApi());
     test.beforeAll(async () => {
         await call("POST", "/v1/dev/limits/reset");
     });
@@ -135,6 +184,7 @@ export function eventsForFile() {
         if (host) await call("DELETE", "/v1/me", { token: await host });
         host = undefined;
     });
+    test.afterAll(() => stopApi());
     test.afterEach(async ({ browser }) => {
         await Promise.all(browser.contexts().map((context) => context.close()));
     });

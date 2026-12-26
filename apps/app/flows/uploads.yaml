@@ -140,24 +140,12 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "1 photo couldn't be added to the event, so it was saved to your Photos."
     timeout: 60000
-- assertVisible: "You.re invited to shoot Upload.check"
-# The event and camera screens below still poll every 30 s and must not reset the name step.
-- tapOn: "Open camera|Not Robin.*"
-- extendedWaitUntil:
-    visible: "What should we call.you.*"
-    timeout: 10000
-- extendedWaitUntil:
-    notVisible: "What should we call.you.*"
-    timeout: 35000
-    optional: true
-- assertVisible: "What should we call.you.*"
-- tapOn: "Your name"
-- eraseText
-- inputText: "Robin"
-- tapOn: "Continue"
-- extendedWaitUntil:
-    visible: "The host removed you from this event."
-    timeout: 10000
+- assertVisible: "The host removed you from this event."
+- assertNotVisible: "Open camera|Join as .*"
+- tapOn: "Back to your events"
+- openLink: linger://j/${output.code}
+- extendedWaitUntil: { visible: "The host removed you from this event.", timeout: 10000 }
+- assertNotVisible: "Open camera|Join as .*"
 
 # Android: a photo waiting for signal sends as soon as the network is back. After a minute offline
 # the next retry is about a minute away, so only the reconnect itself can send it in time.

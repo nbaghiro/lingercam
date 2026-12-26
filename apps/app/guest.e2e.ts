@@ -8,6 +8,8 @@ import {
     mail,
     mailCount,
     shoot,
+    startApi,
+    stopApi,
     startWorker,
     stopWorker,
 } from "./testing";
@@ -442,11 +444,15 @@ test.describe("the join sheet", () => {
             expect(JSON.stringify(pending)).not.toContain("X-Amz");
             const current = await call("GET", `/v1/events/${event.id}`, { token: event.token });
             const { settings } = current.event as { settings: { endsAt: string } };
+            await stopApi();
+            await expect(fetch(API + "/health")).rejects.toThrow();
             await expect.poll(() => Date.now()).toBeGreaterThan(Date.parse(settings.endsAt));
+            await startApi();
             expect(
                 (await call("GET", `/v1/events/${event.id}`, { token: event.token })).event,
             ).toMatchObject({ state: "live" });
         } finally {
+            await startApi();
             startWorker();
         }
         const message = await mail(email, /the photos are ready$/);

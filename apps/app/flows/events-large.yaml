@@ -1,0 +1,29 @@
+appId: app.lingercam
+---
+- runFlow: open.yaml
+- openLink: linger://dev/power
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil: { visible: "Live now", timeout: 30000 }
+- assertVisible:
+    text: "Live now"
+    above: "New event"
+- takeScreenshot: events-large-header
+- scrollUntilVisible:
+    element: "Maya turns thirty, Live. Camera open.*"
+    centerElement: true
+    timeout: 30000
+- assertVisible:
+    text: "Maya turns thirty, Live. Camera open.*"
+    above: "New event"
+- takeScreenshot: events-large-card
+- tapOn: "Maya turns thirty, Live. Camera open.*"
+- extendedWaitUntil: { visible: "Maya turns.thirty|Maya turns thirty", timeout: 20000 }
+- tapOn: "Back"
+- extendedWaitUntil: { visible: "New event", timeout: 20000 }
+- tapOn: "New event"
+- assertVisible: "What are we.capturing\\?"
+- tapOn: Close

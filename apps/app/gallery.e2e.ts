@@ -3,7 +3,16 @@ import { readFile } from "node:fs/promises";
 import { photoSaver } from "./src/save.web";
 import { unzipSync } from "fflate";
 import { expect, test, type Browser, type Page, type Download } from "@playwright/test";
-import { call, eventsForFile, API, mail, shoot, STORAGE, until } from "./testing";
+import {
+    call,
+    eventsForFile,
+    API,
+    mail,
+    shoot,
+    STORAGE,
+    storageUnavailable,
+    until,
+} from "./testing";
 const makeEvent = eventsForFile();
 const ANA_SHOTS = 31;
 const BEN_SHOTS = 3;
@@ -474,11 +483,6 @@ for (const recovery of ["manual", "automatic"])
         { tag: "@webkit" },
         async ({ browser }) => {
             const page = await asGuest(browser, ben);
-            const storage = (url: URL) => url.host === STORAGE;
-            await page.route(storage, (route) => route.abort());
-            await page.goto(`/e/${code}`);
-            await expect(page.getByText(String(TOTAL), { exact: true })).toBeVisible();
-            await expect(page.getByText("Some photos couldn't be loaded.")).toBeVisible();
             const retry = page.getByRole("button", { name: "Try again" });
             const drawn = () =>
                 page
@@ -486,8 +490,20 @@ for (const recovery of ["manual", "automatic"])
                     .evaluateAll(
                         (all) => (all as HTMLImageElement[]).filter((i) => i.naturalWidth).length,
                     );
-            expect(await drawn()).toBe(0);
-            await page.unroute(storage);
+            const openBrokenGallery = async () => {
+                await page.goto(`/e/${code}`);
+                await expect(page.getByText(String(TOTAL), { exact: true })).toBeVisible();
+                await expect(page.getByText("Some photos couldn't be loaded.")).toBeVisible();
+                expect(await drawn()).toBe(0);
+            };
+            if (process.env.E2E_STORAGE_FAULT === "1" && recovery === "automatic") {
+                await storageUnavailable(openBrokenGallery);
+            } else {
+                const storage = (url: URL) => url.host === STORAGE;
+                await page.route(storage, (route) => route.abort());
+                await openBrokenGallery();
+                await page.unroute(storage);
+            }
             if (recovery === "manual") await retry.click();
             await expect
                 .poll(drawn, { timeout: recovery === "manual" ? 3000 : 30_000 })

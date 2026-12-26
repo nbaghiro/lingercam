@@ -8,6 +8,9 @@ type MaestroRequest = (
 ) => { ok: boolean; status: number; body: string };
 declare const http: { get: MaestroRequest; post: MaestroRequest; delete: MaestroRequest };
 type MaestroEvent = {
+    guestLimit: number;
+    unlimitedShots: boolean;
+    state: string;
     code: string;
     id: string;
     coverUrl: string | null;

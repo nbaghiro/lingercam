@@ -48,13 +48,17 @@ export default defineConfig({
             reuseExistingServer: !process.env.CI,
             timeout: 120_000,
         },
-        {
-            command: "pnpm --filter api start",
-            env: { ROLE: process.env.E2E_SPLIT ? "api" : "all" },
-            url: `${api}/health`,
-            reuseExistingServer: !process.env.CI,
-            timeout: 120_000,
-        },
+        ...(process.env.E2E_SPLIT
+            ? []
+            : [
+                  {
+                      command: "pnpm --filter api start",
+                      env: { ROLE: "all" },
+                      url: `${api}/health`,
+                      reuseExistingServer: !process.env.CI,
+                      timeout: 120_000,
+                  },
+              ]),
         {
             command: process.env.E2E_EXPORT ? "node scripts/preview.ts" : "pnpm --filter app web",
             url: app,

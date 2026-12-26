@@ -3,6 +3,7 @@ flows:
   - delete-account.yaml
   - host.yaml
   - create-included.yaml
+  - pricing.yaml
   - guest.yaml
   - join-edges.yaml
   - camera.yaml
@@ -13,6 +14,7 @@ flows:
   - like-offline.yaml
   - people.yaml
   - events-offline.yaml
+  - events-large.yaml
   - notify.yaml
   - signin-limits.yaml
   - create-cover.yaml
@@ -28,6 +30,7 @@ executionOrder:
     - delete-account
     - host
     - create-included
+    - pricing
     - guest
     - join-edges
     - camera
@@ -38,6 +41,7 @@ executionOrder:
     - like-offline
     - people
     - events-offline
+    - events-large
     - notify
     - signin-limits
     - create-cover

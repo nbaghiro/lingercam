@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
-import { call, eventsForFile, API, STORAGE, signIn, until, type Made } from "./testing";
+import {
+    call,
+    eventsForFile,
+    API,
+    STORAGE,
+    storageUnavailable,
+    signIn,
+    until,
+    type Made,
+} from "./testing";
 const makeEvent = eventsForFile();
 const APP = process.env.E2E_APP_URL ?? "http://localhost:8173";
 const liveEvent = (title: string, shots: number) =>
@@ -206,6 +215,45 @@ test(
         await context.close();
     },
 );
+
+if (process.env.E2E_STORAGE_FAULT === "1") {
+    test("a storage outage during PUT keeps the original and the same reservation across relaunch", async ({
+        browser,
+    }) => {
+        const event = await liveEvent("Storage down", 5);
+        const context = await browser.newContext({ permissions: ["camera"] });
+        const page = await context.newPage();
+        const ids = new Set<string>();
+        page.on("request", (r) => {
+            if (r.method() === "POST" && r.url() === API + "/v1/e/" + event.code + "/shots") {
+                const data: unknown = r.postDataJSON();
+                assert(
+                    data &&
+                        typeof data === "object" &&
+                        "clientId" in data &&
+                        typeof data.clientId === "string",
+                );
+                ids.add(data.clientId);
+            }
+        });
+        await openCamera(page, event.code, "Lia");
+        await storageUnavailable(async () => {
+            const failed = page.waitForEvent("requestfailed", {
+                predicate: (r) => new URL(r.url()).host === STORAGE && r.method() === "PUT",
+                timeout: 20_000,
+            });
+            await shoot(page, 1);
+            await failed;
+            expect(await storedPhotos(page)).toBe(1);
+            expect(await arrived(event)).toBe(0);
+        });
+        await page.reload();
+        await expect.poll(() => arrived(event), { timeout: 60_000 }).toBe(1);
+        await expect.poll(() => storedPhotos(page)).toBe(0);
+        await expect(page.getByLabel("4 shots left")).toBeVisible();
+        expect(ids.size).toBe(1);
+    });
+}
 
 test("after PUT a reopened tab confirms exactly one shot", async ({ browser }) => {
     const event = await liveEvent("Interrupted", 5);
@@ -473,6 +521,57 @@ test("reconnecting sends a waiting photo at once instead of at the next retry", 
     expect(Date.now() - back).toBeLessThan(10_000);
     await context.close();
 });
+
+test(
+    "server time rescues a skewed clock but a queued pre-join photo is recoverable after closing",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const event = await makeEvent({
+            title: "Bad clock",
+            startsIn: -3600000,
+            revealMode: "next-morning",
+        });
+        const context = await browser.newContext({ permissions: ["camera"] });
+        const page = await context.newPage();
+        await page.clock.install({ time: new Date(Date.now() - 2 * 3600000) });
+        await openCamera(page, event.code, "Sam");
+        const held = await holdReservations(context, event.code);
+        const before = Date.now();
+        await shoot(page, 2);
+        await expect.poll(() => storedPhotos(page)).toBe(2);
+        const when = await page.evaluate(
+            (old) => {
+                const key = "linger\\uploads";
+                const queue = JSON.parse(localStorage.getItem(key) ?? "[]") as {
+                    takenAt: string;
+                }[];
+                const item = queue[0];
+                if (!item) throw new Error("Missing queued photo");
+                const times = queue.map((q) => Date.parse(q.takenAt));
+                item.takenAt = old;
+                localStorage.setItem(key, JSON.stringify(queue));
+                return times;
+            },
+            new Date(before - 300000).toISOString(),
+        );
+        expect(when).toHaveLength(2);
+        for (const time of when) expect(time).toBeGreaterThanOrEqual(before - 3000);
+        await page.goto("about:blank");
+        await call("POST", "/v1/events/" + event.id + "/end", { token: event.token });
+        await context.unroute(held);
+        await page.goto("/e/" + event.code);
+        await expect(
+            page.getByText("1 photo couldn't be added to the event. Download it to keep it."),
+        ).toBeVisible();
+        await expect.poll(() => arrived(event)).toBe(1);
+        await expect.poll(() => storedPhotos(page)).toBe(1);
+        const download = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download", exact: true }).click();
+        expect(await (await download).failure()).toBeNull();
+        await expect.poll(() => storedPhotos(page)).toBe(0);
+        expect(await arrived(event)).toBe(1);
+    },
+);
 
 test("a photo the event refuses for good is kept until the guest downloads it", async ({
     browser,

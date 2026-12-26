@@ -41,6 +41,47 @@ const android = device?.startsWith("emulator-");
 const smoke = new Set(["delete-account", "camera", "gallery-error", "join-edges"]);
 const mutations = new Set(["moderation", "guest", "join-edges", "camera", "host"]);
 
+async function largeText(serial: string, journey: () => Promise<void>) {
+    const setting = async (value?: string) => {
+        const { stdout } = android
+            ? await run("adb", [
+                  "-s",
+                  serial,
+                  "shell",
+                  "settings",
+                  value ? "put" : "get",
+                  "system",
+                  "font_scale",
+                  ...(value ? [value] : []),
+              ])
+            : await run("xcrun", [
+                  "simctl",
+                  "ui",
+                  serial,
+                  "content_size",
+                  ...(value ? [value] : []),
+              ]);
+        return stdout.trim();
+    };
+    const before = await setting();
+    const size = android ? "2.0" : "accessibility-extra-extra-extra-large";
+    const previous = android ? before : before.match(/[a-z]+(?:-[a-z]+)*$/)?.[0];
+    assert(
+        previous &&
+            (android
+                ? /^\d+(\.\d+)?$/.test(previous)
+                : /^(accessibility-)?(extra-)*(small|medium|large)$/.test(previous)),
+        before,
+    );
+    try {
+        await setting(size);
+        assert((await setting()).endsWith(size));
+        await journey();
+    } finally {
+        await setting(previous);
+    }
+}
+
 async function maestro(serial: string, flow: string, info: TestInfo, invite = false) {
     const report = info.outputPath("flow.xml");
     const args = [
@@ -99,7 +140,9 @@ if (device) {
         test(`native ${flow}`, { tag: smoke.has(flow) ? "@smoke" : "@full" }, async () => {
             const info = test.info();
             try {
-                await maestro(device, flow, info);
+                const journey = () => maestro(device, flow, info);
+                if (flow === "events-large") await largeText(device, journey);
+                else await journey();
             } finally {
                 if (mutations.has(flow))
                     await run(
@@ -115,14 +158,19 @@ if (device) {
         "two browser guests join a native invite and lose access after account deletion",
         { tag: "@smoke" },
         async ({ browser, request }, info) => {
-            const host = maestro(device, "account", info, true);
+            let finished = false;
+            const host = maestro(device, "account", info, true).finally(() => {
+                finished = true;
+            });
             const join = async () => {
-                await expect.poll(() => inviteCode(info), { timeout: 360_000 }).toBeTruthy();
+                await expect
+                    .poll(() => finished || inviteCode(info), { timeout: 360_000 })
+                    .toBeTruthy();
                 const code = inviteCode(info);
-                assert(code);
+                assert(code, "The host did not produce a readable invite QR");
                 const tabs = await Promise.all(
                     ["Ava", "Ben"].map(async (name) => {
-                        const page = await browser.newPage();
+                        const page = await browser.newPage({ permissions: ["camera"] });
                         await page.goto(`/j/${code}`);
                         await page
                             .getByRole("button", { name: /^(Join now|Open camera)$/ })

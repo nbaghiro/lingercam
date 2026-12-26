@@ -1,0 +1,32 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- runScript:
+    file: event.js
+    env: { STEP: draft }
+- runFlow: open.yaml
+- runFlow: signin.yaml
+- scrollUntilVisible:
+    element: "${output.draft}, Draft.*"
+    timeout: 60000
+    centerElement: true
+- tapOn: "${output.draft}, Draft.*"
+- extendedWaitUntil: { visible: "How many.guests\\?", timeout: 20000 }
+- assertVisible: "One payment for this event. No.subscription."
+- tapOn: 'Up to 80 guests, \$19\.99, Popular'
+- assertVisible: 'Start my film for \$19\.99'
+- scrollUntilVisible:
+    element: "Unlimited shots"
+- assertVisible: 'Add \$9\.99'
+- tapOn: "Unlimited shots"
+- assertVisible: 'Start my film for \$29\.98'
+- tapOn: 'Start my film for \$29\.98'
+- extendedWaitUntil: { visible: "Your film is.ready", timeout: 20000 }
+- runScript:
+    file: event.js
+    env: { STEP: checkPurchase }
+- tapOn: Done
+- extendedWaitUntil: { visible: "${output.draft}, Live.*", timeout: 20000 }

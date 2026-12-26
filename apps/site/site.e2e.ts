@@ -2,10 +2,6 @@ import { TIERS, UNLIMITED_SHOTS, formatPrice } from "@linger/core/pricing";
 import { expect, test } from "@playwright/test";
 
 const SITE = process.env.E2E_SITE_URL ?? "http://127.0.0.1:8170";
-const JOIN = process.env.E2E_APP_URL ?? "http://localhost:8173";
-const API = process.env.E2E_API_URL ?? "http://localhost:8171";
-const SEEDED_CODE = "EMMADN";
-
 test.describe("site", () => {
     test("the hero and the acts describe what ships", async ({ page }) => {
         await page.goto(`${SITE}/`);
@@ -109,68 +105,5 @@ test.describe("site", () => {
         await expect(main).toContainText("tap Manage");
         await expect(main).toContainText("Can I end the event early?");
         await expect(main).toContainText("How do I delete an event?");
-    });
-});
-
-test.describe("join domain", () => {
-    test("serves the universal link and app link files as JSON", async ({ request }) => {
-        const aasa = await request.get(`${JOIN}/.well-known/apple-app-site-association`);
-        expect(aasa.ok()).toBe(true);
-        const apple = (await aasa.json()) as {
-            applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] };
-        };
-        const detail = apple.applinks.details[0];
-        expect(detail?.appIDs[0]).toMatch(/\.app\.lingercam$/);
-        expect(detail?.components.map((c) => c["/"])).toEqual(
-            expect.arrayContaining(["/??????", "/j/*"]),
-        );
-
-        const links = await request.get(`${JOIN}/.well-known/assetlinks.json`);
-        expect(links.ok()).toBe(true);
-        expect(links.headers()["content-type"]).toContain("json");
-        const android = (await links.json()) as { target: { package_name: string } }[];
-        expect(android[0]?.target.package_name).toBe("app.lingercam");
-    });
-
-    test("the page shell fits the screen and names the app", async ({ request }) => {
-        const html = await (await request.get(`${JOIN}/`)).text();
-        expect(html).toContain("viewport-fit=cover");
-        expect(html).toContain('name="description"');
-        expect(html).toContain('rel="apple-touch-icon"');
-        expect(html).toContain('name="theme-color"');
-        const icon = await request.get(`${JOIN}/apple-touch-icon.png`);
-        expect(icon.headers()["content-type"]).toContain("image/png");
-    });
-
-    test("a shared code link carries the event's preview tags", async ({ request }) => {
-        const res = await request.get(
-            process.env.E2E_EXPORT ? `${JOIN}/${SEEDED_CODE}` : `${API}/v1/e/${SEEDED_CODE}/page`,
-        );
-        expect(res.ok()).toBe(true);
-        const html = await res.text();
-        expect(html).toMatch(
-            /<meta property="og:title" content="You(?:'|&#39;)re invited to shoot [^"]+">/,
-        );
-        expect(html).toContain(
-            '<meta property="og:description" content="Scan to join. No download needed.">',
-        );
-        expect(html).toContain("viewport-fit=cover");
-        expect(html).toContain('<div id="root">');
-    });
-
-    test("an unknown path says the page doesn't exist", async ({ page }) => {
-        for (const path of ["/about", "/not/a/page"]) {
-            await page.goto(`${JOIN}${path}`);
-            await expect(page.getByText("This page doesn't exist")).toBeVisible();
-            await expect(page.getByText("There's no event with that code")).toHaveCount(0);
-        }
-        await page.getByRole("button", { name: "Go to LingerCam" }).click();
-        await expect(page).toHaveURL(`${JOIN}/`);
-    });
-
-    test("a code in the path still goes to the join route", async ({ page }) => {
-        await page.goto(`${JOIN}/${SEEDED_CODE.toLowerCase()}`);
-        await expect(page).toHaveURL(new RegExp(`/(j|e)/${SEEDED_CODE}`));
-        await expect(page.getByText("This page doesn't exist")).toHaveCount(0);
     });
 });

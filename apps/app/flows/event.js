@@ -124,6 +124,10 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
         if ([output.title, output.draft, output.other].includes(event.settings.title))
             send("DELETE", "/v1/events/" + event.id);
     });
+} else if (STEP === "checkPurchase") {
+    var paid = send("GET", "/v1/events/" + output.id).event;
+    if (paid.guestLimit !== 80 || !paid.unlimitedShots || paid.state !== "live")
+        throw new Error("The live event didn't receive the selected tier and Unlimited shots");
 } else if (STEP === "paidDraft") {
     output.token = send("POST", "/v1/auth/demo").session;
     var draftStart = Date.now() + 86400000;
