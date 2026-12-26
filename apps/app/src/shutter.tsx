@@ -91,7 +91,7 @@ export interface CameraEvent {
 
 const TICK_MS = 15_000;
 const CLOSING_SOON_MS = 10 * 60_000;
-const SUMMARY_POLL_MS = 60_000;
+const SUMMARY_POLL_MS = 50_000;
 
 export function useEventClock(marks: readonly number[]): Date {
     const [now, setNow] = useState(serverNow);

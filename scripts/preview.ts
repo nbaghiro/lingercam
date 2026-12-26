@@ -39,5 +39,10 @@ createServer((req, res) => {
             ? "application/json"
             : (types[extname(file)] ?? "application/octet-stream"),
     );
+    if (req.url === "/offline.js?upgrade") {
+        const script = readFileSync(file, "utf8");
+        res.end(script.replace('version = "', 'version = "next-'));
+        return;
+    }
     res.end(readFileSync(file));
 }).listen(Number(new URL(process.env.E2E_APP_URL ?? "http://localhost:8173").port), "localhost");

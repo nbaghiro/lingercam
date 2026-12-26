@@ -15,7 +15,17 @@ if [[ "$1" == android ]]; then
   echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
   system="system-images;android-35;google_apis;x86_64"
   sdkmanager "emulator" "platform-tools" "$system"
-  echo no | avdmanager create avd --force --name linger --package "$system" --device pixel_6
+  export ANDROID_USER_HOME="$RUNNER_TEMP/android"
+  export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+  export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+  mkdir -p "$ANDROID_AVD_HOME"
+  avd="$ANDROID_AVD_HOME/linger.avd"
+  echo no | avdmanager create avd --force --name linger --package "$system" --device pixel_6 --path "$avd"
+  test -s "$avd/config.ini"
+  if [[ ! -s "$ANDROID_AVD_HOME/linger.ini" ]]; then
+    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd" > "$ANDROID_AVD_HOME/linger.ini"
+  fi
+  emulator -list-avds | grep -x linger
   export ANDROID_SERIAL=emulator-5554
   echo "E2E_ANDROID_DEVICE=$ANDROID_SERIAL" >> "$GITHUB_ENV"
   adb start-server

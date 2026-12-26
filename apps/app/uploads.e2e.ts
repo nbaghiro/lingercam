@@ -122,6 +122,62 @@ function problem(route: Route, status: number, code: string): Promise<void> {
 
 if (process.env.E2E_EXPORT) {
     test(
+        "offline camera reload survives a waiting service worker upgrade with unsent originals",
+        { tag: "@webkit" },
+        async ({ browser }) => {
+            const event = await liveEvent("Update night", 5);
+            const context = await browser.newContext({ permissions: ["camera"] });
+            const page = await context.newPage();
+            await openCamera(page, event.code, "Jules");
+            await expect
+                .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+                .toBe(APP + "/offline.js");
+            await page.evaluate(async () => {
+                await navigator.serviceWorker.register("/offline.js?upgrade", {
+                    type: "module",
+                    scope: "/",
+                });
+            });
+            await expect
+                .poll(() =>
+                    page.evaluate(
+                        async () =>
+                            (await navigator.serviceWorker.getRegistration())?.waiting?.scriptURL,
+                    ),
+                )
+                .toBe(APP + "/offline.js?upgrade");
+            await context.setOffline(true);
+            await shoot(page, 3);
+            await expect.poll(() => storedPhotos(page)).toBe(3);
+            await page.goto("about:blank");
+            await context.setOffline(false);
+            await page.goto("/apple-touch-icon.png");
+            await expect
+                .poll(() =>
+                    page.evaluate(
+                        async () =>
+                            (await navigator.serviceWorker.getRegistration())?.active?.scriptURL,
+                    ),
+                )
+                .toBe(APP + "/offline.js?upgrade");
+            await expect
+                .poll(() =>
+                    page.evaluate(async () =>
+                        (await caches.keys()).filter((k) => k.startsWith("lingercam-camera-")),
+                    ),
+                )
+                .toEqual([expect.stringMatching(/^lingercam-camera-next-/)]);
+            expect(await storedPhotos(page)).toBe(3);
+            await context.setOffline(true);
+            await page.goto("/e/" + event.code + "/camera");
+            await expect(page.getByLabel("2 shots left", { exact: true })).toBeVisible();
+            await context.setOffline(false);
+            await expect.poll(() => arrived(event), { timeout: 60_000 }).toBe(3);
+            await expect.poll(() => storedPhotos(page)).toBe(0);
+        },
+    );
+
+    test(
         "offline camera reload preserves five shots and uploads them once on reconnect",
         { tag: "@webkit" },
         async ({ browser }) => {

@@ -6,6 +6,7 @@ const app = process.env.E2E_APP_URL ?? "http://localhost:8173";
 
 export default defineConfig({
     testDir: "apps",
+    globalSetup: "./scripts/test-stack.ts",
     outputDir: process.env.E2E_NATIVE ? "test-results/native" : "test-results/browser",
     testMatch: "**/*.e2e.ts",
     timeout: 300_000,

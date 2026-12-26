@@ -29,38 +29,45 @@ appId: app.lingercam
 
 - openLink: linger://e/MAYA3X
 - extendedWaitUntil:
-    visible: "We'll tell you when the photos are ready."
+    visible: "Turn on|Open Settings"
     timeout: 20000
-- tapOn: "Turn on"
-- extendedWaitUntil:
-    notVisible: "We'll tell you when the photos are ready."
-    timeout: 10000
+- runFlow:
+    when:
+      visible: "Turn on"
+    commands:
+      - assertVisible: "We'll tell you when the photos are ready."
+      - tapOn: "Turn on"
+      - extendedWaitUntil: { visible: "Don.t [aA]llow", timeout: 10000 }
+      - tapOn: "Don.t [aA]llow"
+      - extendedWaitUntil: { notVisible: "Turn on", timeout: 10000 }
+- runFlow:
+    when:
+      visible: "Open Settings"
+    commands:
+      - assertVisible: "Notifications are off for LingerCam.*"
+      - tapOn: "Not now"
 - tapOn: "Back|Back to your events"
-
 - openLink: linger://e/JNHSWM
-- extendedWaitUntil:
-    visible: "Notifications are off for LingerCam.*"
-    timeout: 20000
+- extendedWaitUntil: { visible: "Turn on|Open Settings", timeout: 20000 }
+- runFlow:
+    when:
+      visible: "Turn on"
+    commands:
+      - tapOn: "Turn on"
+      - extendedWaitUntil: { visible: "Don.t [aA]llow", timeout: 10000 }
+      - tapOn: "Don.t [aA]llow"
+      - openLink: linger://e/SATWED
+- extendedWaitUntil: { visible: "Notifications are off for LingerCam.*", timeout: 20000 }
 - assertVisible: "Open Settings"
 - tapOn: "Not now"
 - assertNotVisible: "Notifications are off for LingerCam.*"
-
-- launchApp:
-    clearState: true
+- openLink: linger://settings
+- extendedWaitUntil: { visible: "Notifications, Off", timeout: 20000 }
 - runFlow:
     file: open.yaml
-    env:
-      NOTIFICATIONS: allow
-- runFlow:
-    when:
-      visible: "Continue with email|Events you joined"
-    commands:
-      - runFlow: signin.yaml
-- openLink: linger://e/JNHSWM
-- extendedWaitUntil:
-    visible: "We'll tell you when the photos are ready."
-    timeout: 20000
-- tapOn: "Turn on"
-- extendedWaitUntil:
-    notVisible: "We'll tell you when the photos are ready."
-    timeout: 10000
+    env: { NOTIFICATIONS: allow }
+- openLink: linger://settings
+- extendedWaitUntil: { visible: "Notifications, On", timeout: 20000 }
+- openLink: linger://e/MAYA3X
+- extendedWaitUntil: { visible: "Maya turns.thirty", timeout: 20000 }
+- assertNotVisible: "Turn on|Open Settings"

@@ -525,16 +525,22 @@ test.describe("the camera", () => {
         await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
     });
 
-    test("closing soon, then closed while open, with when the photos appear", async ({ page }) => {
-        const event = await makeEvent({ endsIn: 9 * MINUTE });
-        await joinInBrowser(page, event.code, "Lee");
-        await expect(page.getByText(/^Closes in (9|10) min$/)).toBeVisible();
-        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-        await expect(page.getByText(/^The camera has closed\. Photos appear .+\.$/)).toBeVisible({
-            timeout: 75_000,
-        });
-        await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
-    });
+    test(
+        "closing soon, then closed while open, with when the photos appear",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ endsIn: 9 * MINUTE });
+            await joinInBrowser(page, event.code, "Lee");
+            await expect(page.getByText(/^Closes in (9|10) min$/)).toBeVisible();
+            await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+            await expect(
+                page.getByText(/^The camera has closed\. Photos appear .+\.$/),
+            ).toBeVisible({
+                timeout: 60_000,
+            });
+            await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
+        },
+    );
 
     test("the camera stops once it has closed", async ({ page }) => {
         const event = await makeEvent({ endsIn: 15_000 });
@@ -576,19 +582,50 @@ test.describe("the camera", () => {
     test(
         "the line in place of the camera counts the reveal's last minute in seconds",
         { tag: "@webkit" },
-        async ({ page }) => {
+        async ({ browser }) => {
             const event = await makeEvent({
-                endsIn: 45_000,
+                endsIn: 30_000,
                 revealMode: "custom",
-                revealIn: 58_000,
+                revealIn: 40_000,
             });
-            await joinInBrowser(page, event.code, "Ivy");
+            const viewers = await Promise.all(
+                [
+                    { locale: "en-GB", timezoneId: "Europe/London" },
+                    { locale: "en-US", timezoneId: "America/Vancouver" },
+                ].map(async (options, index) => {
+                    const page = await browser.newPage({ ...options, permissions: ["camera"] });
+                    await joinInBrowser(page, event.code, index ? "Ivy" : "Lis");
+                    return page;
+                }),
+            );
             await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-            await page.goto(`/e/${event.code}`);
-            const line = page.getByText(/^Reveals in \d{1,2}s$/);
-            await expect(line).toBeVisible({ timeout: 20_000 });
-            const first = await line.textContent();
-            await expect.poll(() => line.textContent(), { timeout: 5000 }).not.toBe(first);
+            const counters = await Promise.all(
+                viewers.map(async (page) => {
+                    await page.goto(`/e/${event.code}`);
+                    const line = page.getByText(/^Reveals in \d{1,2}s$/);
+                    await expect(line).toBeVisible();
+                    return line;
+                }),
+            );
+            const seconds = async () =>
+                Promise.all(
+                    counters.map(async (line) =>
+                        parseInt((await line.innerText()).replace("Reveals in ", ""), 10),
+                    ),
+                );
+            const first = await seconds();
+            expect(Math.max(...first) - Math.min(...first)).toBeLessThanOrEqual(2);
+            await expect
+                .poll(async () => Math.max(...(await seconds())), { timeout: 5000 })
+                .toBeLessThan(Math.min(...first));
+            await Promise.all(
+                viewers.map(async (page) => {
+                    await expect(page.getByText("No photos were taken at this event.")).toBeVisible(
+                        { timeout: 55_000 },
+                    );
+                    await expect(page.getByText(/^Reveals in/)).toHaveCount(0);
+                }),
+            );
         },
     );
 
@@ -810,6 +847,10 @@ test.describe("the camera", () => {
             await joinInBrowser(page, event.code, "Bo");
             await expect(page.getByLabel("5 shots left")).toBeVisible();
             await call("DELETE", `/v1/events/${event.id}`, { token: event.token });
+            await expect(page.getByText("This event isn't available any more.")).toBeVisible({
+                timeout: 60_000,
+            });
+            await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
             await page.reload();
             await expect(page.getByText("This event isn't available any more.")).toBeVisible();
             await expect(page.getByRole("button", { name: "Back to your events" })).toBeVisible();
