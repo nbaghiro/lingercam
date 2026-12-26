@@ -45,6 +45,9 @@ if [[ "$1" == android ]]; then
   done
   adb shell getprop sys.boot_completed | grep 1 || { tail -100 "$RUNNER_TEMP/emulator.log";exit 1; }
   adb shell input keyevent 82
+  for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
+    adb shell settings put global "$animation" 0
+  done
   docker compose up -d --wait postgres storage mailpit
   docker compose run --rm storage-init
   adb install apps/app/android/app/build/outputs/apk/debug/app-debug.apk

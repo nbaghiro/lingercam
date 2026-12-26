@@ -10,7 +10,7 @@ import { db, events, guests, hosts, likes, reports, shots, startQueue, stopQueue
 import { hostGuest } from "./events.ts";
 import { isProduction, log } from "./http.ts";
 import { forgetLimits } from "./limits.ts";
-import { scheduleReveal } from "./reveal.ts";
+import { cancelReveal, scheduleReveal } from "./reveal.ts";
 import { developShot } from "./shots.ts";
 import { copy, keys, put, removePrefix } from "./storage.ts";
 
@@ -1044,12 +1044,31 @@ async function restoreMobileFixtures() {
     if (process.argv.includes("--seats-only")) return { restoredSeats: true };
     await startQueue();
     const host = await findOrCreateHost(DEMO_EMAIL, DEMO_NAME);
+    const codes = ["EMMADN", "TRVA7M", "MAYA3X", "SATWED", "BRNCH5", "SPPR6C"];
     for (const spec of plan(new Date())) {
-        if (!["EMMADN", "TRVA7M", "MAYA3X", "SATWED"].includes(spec.code)) continue;
-        const event = await seedEvent(host.id, spec, false);
-        if (spec.state === "live") await scheduleReveal(event);
+        const rebuild = codes.includes(spec.code);
+        if (!rebuild && spec.state !== "live" && spec.state !== "ended") continue;
+        const [prior] = await db.select().from(events).where(eq(events.code, spec.code));
+        if (prior && prior.hostId !== host.id) throw new Error("Unexpected demo event owner");
+        if (prior) await cancelReveal(prior.id);
+        const event = rebuild
+            ? await seedEvent(host.id, spec, false)
+            : (
+                  await db
+                      .update(events)
+                      .set({
+                          settings: spec.settings,
+                          state: spec.state,
+                          revealedAt: spec.revealedAt,
+                      })
+                      .where(and(eq(events.hostId, host.id), eq(events.code, spec.code)))
+                      .returning()
+              )[0];
+        if (!event)
+            throw new Error(`Seed the local demo before running native journeys for ${spec.code}`);
+        if (spec.state === "live" || spec.state === "ended") await scheduleReveal(event);
     }
-    return { hostId: host.id, codes: ["EMMADN", "TRVA7M", "MAYA3X", "SATWED"] };
+    return { hostId: host.id, codes };
 }
 
 if (import.meta.main && isProduction) {

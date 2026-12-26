@@ -160,7 +160,7 @@ async function withInvite<T>(
 }
 
 if (device) {
-    test.beforeAll(() => restoreFixtures(true));
+    test.beforeAll(() => restoreFixtures(false));
     test.beforeEach(async () => {
         const info = test.info();
         test.setTimeout(660_000);

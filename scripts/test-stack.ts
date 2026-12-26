@@ -20,19 +20,50 @@ async function boot(device: string) {
     const bundle = await fetch(url);
     assert(bundle.ok, "Native bundle failed to compile");
     await bundle.arrayBuffer();
+    mkdirSync("test-results", { recursive: true });
     try {
-        execFileSync("maestro", ["--device", device, "test", "apps/app/flows/open.yaml"], {
-            timeout: 240_000,
-            stdio: "inherit",
-        });
+        if (android) {
+            execFileSync("adb", ["-s", device, "shell", "pm", "clear", "app.lingercam"]);
+            if (process.env.GITHUB_ACTIONS) execFileSync("adb", ["-s", device, "logcat", "-c"]);
+        }
+        execFileSync(
+            "maestro",
+            [
+                "--device",
+                device,
+                "test",
+                "--format",
+                "junit",
+                "--output",
+                "test-results/launch.xml",
+                "--debug-output",
+                "test-results/boot",
+                "apps/app/flows/open.yaml",
+            ],
+            { timeout: 240_000, stdio: "inherit" },
+        );
     } catch (error) {
-        mkdirSync("test-results", { recursive: true });
         const path = "test-results/launch.png";
         if (android) {
             const shot = execFileSync("adb", ["-s", device, "exec-out", "screencap", "-p"], {
                 maxBuffer: 12_000_000,
             });
             writeFileSync(path, shot);
+            execFileSync(
+                "adb",
+                [
+                    "-s",
+                    device,
+                    "logcat",
+                    "-d",
+                    "-t",
+                    "80",
+                    "-s",
+                    "AndroidRuntime:E",
+                    "ReactNativeJS:E",
+                ],
+                { stdio: "inherit" },
+            );
         } else execFileSync("xcrun", ["simctl", "io", device, "screenshot", path]);
         throw error;
     }
