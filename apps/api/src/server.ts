@@ -104,11 +104,16 @@ export function createApp(): Hono {
         cors({
             origin: origins,
             allowHeaders: ["Authorization", "Content-Type", "X-Device"],
-            exposeHeaders: ["Date"],
+            exposeHeaders: ["Date", "X-Server-Time"],
             allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
             maxAge: 600,
         }),
     );
+
+    app.use("*", async (c, next) => {
+        await next();
+        c.header("X-Server-Time", String(Date.now()));
+    });
 
     app.use(
         "*",
@@ -121,7 +126,10 @@ export function createApp(): Hono {
 
     app.get("/health", async (c) => {
         const database = await reachable();
-        return c.json({ ok: database, database }, database ? 200 : 503);
+        return c.json(
+            { ok: database, database, revision: process.env.RENDER_GIT_COMMIT },
+            database ? 200 : 503,
+        );
     });
 
     app.get("/health/deep", async (c) => {

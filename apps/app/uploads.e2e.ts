@@ -595,27 +595,46 @@ test(
         const before = Date.now();
         await shoot(page, 2);
         await expect.poll(() => storedPhotos(page)).toBe(2);
-        const when = await page.evaluate(
-            (old) => {
-                const key = "linger\\uploads";
-                const queue = JSON.parse(localStorage.getItem(key) ?? "[]") as {
-                    takenAt: string;
-                }[];
-                const item = queue[0];
-                if (!item) throw new Error("Missing queued photo");
-                const times = queue.map((q) => Date.parse(q.takenAt));
-                item.takenAt = old;
-                localStorage.setItem(key, JSON.stringify(queue));
-                return times;
-            },
-            new Date(before - 300000).toISOString(),
-        );
-        expect(when).toHaveLength(2);
-        for (const time of when) expect(time).toBeGreaterThanOrEqual(before - 3000);
+        const captures = await page.evaluate(() => {
+            const queue = JSON.parse(localStorage.getItem("linger\\uploads") ?? "[]") as {
+                id: string;
+                takenAt: string;
+            }[];
+            return queue.map(({ id, takenAt }) => ({ id, time: Date.parse(takenAt) }));
+        });
+        expect(captures).toHaveLength(2);
+        const [stale, valid] = captures;
+        assert(stale && valid && stale.id !== valid.id);
+        for (const { time } of captures) {
+            expect(time).toBeGreaterThanOrEqual(before - 3000);
+            expect(time).toBeLessThanOrEqual(Date.now());
+        }
         await page.goto("about:blank");
         await call("POST", "/v1/events/" + event.id + "/end", { token: event.token });
         await context.unroute(held);
+        await page.addInitScript(
+            ({ id, old }) => {
+                const key = "linger\\uploads";
+                const queue = JSON.parse(localStorage.getItem(key) ?? "[]") as {
+                    id: string;
+                    takenAt: string;
+                }[];
+                const item = queue.find((q) => q.id === id);
+                if (!item) throw new Error("Missing queued photo");
+                item.takenAt = old;
+                localStorage.setItem(key, JSON.stringify(queue));
+            },
+            { id: stale.id, old: new Date(before - 300000).toISOString() },
+        );
+        const outcomes: Record<string, number> = {};
+        page.on("response", (response) => {
+            const request = response.request();
+            if (request.method() !== "POST" || request.url() !== held) return;
+            const { clientId } = request.postDataJSON() as { clientId: string };
+            outcomes[clientId] = response.status();
+        });
         await page.goto("/e/" + event.code);
+        await expect.poll(() => outcomes).toEqual({ [stale.id]: 409, [valid.id]: 201 });
         await expect(
             page.getByText("1 photo couldn't be added to the event. Download it to keep it."),
         ).toBeVisible();

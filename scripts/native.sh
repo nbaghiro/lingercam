@@ -33,7 +33,7 @@ if [[ "$1" == android ]]; then
   adb start-server
   df -h "$RUNNER_TEMP"
   emulator -accel-check
-  nohup "$ANDROID_HOME/emulator/emulator" -avd linger -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -no-metrics -gpu swiftshader -partition-size 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
+  nohup "$ANDROID_HOME/emulator/emulator" -avd linger -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -no-metrics -gpu swiftshader -cores 2 -memory 3584 -partition-size 6144 -camera-back emulated -camera-front emulated > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
   emulator_pid=$!
   for i in {1..150}; do
     if ! kill -0 "$emulator_pid"; then
@@ -44,6 +44,7 @@ if [[ "$1" == android ]]; then
     sleep 2
   done
   adb shell getprop sys.boot_completed | grep 1 || { tail -100 "$RUNNER_TEMP/emulator.log";exit 1; }
+  adb shell svc power stayon true
   adb shell input keyevent 82
   for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
     adb shell settings put global "$animation" 0

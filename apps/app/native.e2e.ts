@@ -128,7 +128,9 @@ function inviteCode(info: TestInfo) {
         cwd: info.outputPath("maestro"),
     });
     if (!path) return undefined;
-    const { data, width, height } = PNG.sync.read(readFileSync(info.outputPath("maestro", path)));
+    const png = readFileSync(info.outputPath("maestro", path));
+    if (png.subarray(-8, -4).toString("ascii") !== "IEND") return undefined;
+    const { data, width, height } = PNG.sync.read(png);
     const qr = jsQR(new Uint8ClampedArray(data), width, height, {
         inversionAttempts: "attemptBoth",
     });
@@ -167,6 +169,9 @@ if (device) {
         assert(["localhost", "127.0.0.1"].includes(new URL(API).hostname));
         await call("POST", "/v1/dev/limits/reset");
         if (android) {
+            await run("adb", ["-s", device, "wait-for-device"], { timeout: 30_000 });
+            for (const port of [8170, 8171, 8173, 8174, 8176])
+                await run("adb", ["-s", device, "reverse", `tcp:${port}`, `tcp:${port}`]);
             const clear = await run("adb", ["-s", device, "shell", "pm", "clear", "app.lingercam"]);
             assert.match(clear.stdout, /Success/);
         } else if (process.env.E2E_IOS_APP) {

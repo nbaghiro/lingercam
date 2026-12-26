@@ -79,10 +79,17 @@ describe("server", () => {
             });
             expect(res.headers.get("access-control-allow-origin")).toBe(origin);
         }
+        const before = Date.now();
         const simple = await app.request("/health", {
             headers: { origin: "http://localhost:8173" },
         });
-        expect(simple.headers.get("access-control-expose-headers")).toBe("Date");
+        expect(simple.headers.get("access-control-expose-headers")?.split(/, */)).toEqual([
+            "Date",
+            "X-Server-Time",
+        ]);
+        const serverTime = Number(simple.headers.get("x-server-time"));
+        expect(serverTime).toBeGreaterThanOrEqual(before);
+        expect(serverTime).toBeLessThanOrEqual(Date.now());
         const evil = await app.request("/v1/pricing", { headers: { origin: "https://evil.test" } });
         expect(evil.headers.get("access-control-allow-origin")).toBeNull();
     });

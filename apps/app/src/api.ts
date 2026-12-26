@@ -265,12 +265,11 @@ function storedOffset(): number {
 
 let clockOffset = storedOffset();
 
-function noteServerTime(response: Response, sentAt: number): void {
-    const header = response.headers.get("date");
-    const server = header ? Date.parse(header) : NaN;
+function noteServerTime(response: Response): void {
+    const exact = response.headers.get("x-server-time");
+    const server = exact ? Number(exact) : Date.parse(response.headers.get("date") ?? "");
     if (!Number.isFinite(server)) return;
-    const receivedAt = Date.now();
-    const offset = server + 500 - (sentAt + receivedAt) / 2;
+    const offset = server - Date.now();
     const moved = Math.abs(offset - clockOffset) > 1000;
     clockOffset = offset;
     if (!moved) return;
@@ -336,13 +335,12 @@ async function request<T extends z.ZodType>(
     }
     const qs = search.size > 0 ? `?${search.toString()}` : "";
 
-    const sentAt = Date.now();
     const response = await fetchWithin(
         `${API_URL}${path}${qs}`,
         { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) },
         API_TIMEOUT_MS,
     );
-    noteServerTime(response, sentAt);
+    noteServerTime(response);
 
     let text: string;
     try {

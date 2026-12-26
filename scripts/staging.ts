@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { chromium, expect } from "@playwright/test";
 import origins from "./staging.json" with { type: "json" };
@@ -20,6 +21,10 @@ for (const [key, origin] of [
 assert(blueprint.includes("key: S3_BUCKET\n        value: lingercam-staging\n"));
 assert(blueprint.includes("destination: " + origins.api + "/v1/e/:code/page"));
 if (process.argv[2] !== "--config") {
+    const revision =
+        process.env.STAGING_SHA ??
+        execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    assert.match(revision, /^[0-9a-f]{40}$/);
     const browser = await chromium.launch();
     try {
         const checks = await Promise.allSettled([
@@ -33,7 +38,7 @@ if (process.argv[2] !== "--config") {
                 expect(result).toMatchObject({
                     ok: true,
                     database: true,
-                    ...(path === "/health/deep" ? { storage: true } : {}),
+                    ...(path === "/health/deep" ? { storage: true } : { revision }),
                 });
             }),
             (async () => {
@@ -56,6 +61,7 @@ if (process.argv[2] !== "--config") {
                 assert(invite?.ok(), "Invite returned " + invite?.status());
                 const summary = await response;
                 assert(summary && summary.ok(), "Review event API request failed");
+                expect(summary.headers()["x-server-time"]).toMatch(/^\d{13}$/);
                 expect(await summary.json()).toMatchObject({
                     event: { code, title: "App Review party", state: "live" },
                 });

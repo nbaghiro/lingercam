@@ -193,8 +193,7 @@ switch (process.argv[2]) {
                     }),
                     /package:/,
                 );
-                for (const port of [8170, 8171, 8173, 8174, 8176])
-                    execFileSync("adb", ["-s", device, "reverse", `tcp:${port}`, `tcp:${port}`]);
+                execFileSync("adb", ["-s", device, "reverse", "tcp:8173", "tcp:8173"]);
             } else {
                 execFileSync("xcrun", ["simctl", "get_app_container", device, "app.lingercam"], {
                     stdio: "ignore",

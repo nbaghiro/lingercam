@@ -46,6 +46,9 @@ onFlowComplete:
     commands:
       - tapOn: "Your name"
       - inputText: "Robin"
+      - extendedWaitUntil:
+          visible: { text: "Continue", enabled: true }
+          timeout: 10000
       - tapOn: "Continue"
 - assertNotVisible: "Allow the.camera"
 - extendedWaitUntil:
@@ -127,7 +130,7 @@ onFlowComplete:
     env: { STEP: create }
 - openLink: linger://j/${output.code}
 - extendedWaitUntil:
-    visible: "You're invited to shoot Upload.check"
+    visible: "You.re invited to shoot Upload.check"
     timeout: 20000
 - waitForAnimationToEnd
 - tapOn: "Open camera|Join as .*"

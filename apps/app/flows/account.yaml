@@ -117,7 +117,10 @@ env:
 - tapOn: "Account check, Draft.*"
 - extendedWaitUntil: { visible: "How many.guests\\?", timeout: 20000 }
 - tapOn: "Up to 10 guests.*"
-- tapOn: "Start my film"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Start my film"
+    enabled: true
 - extendedWaitUntil: { visible: "Your film is.ready", timeout: 20000 }
 - assertVisible: ".*Scan to join.*"
 - takeScreenshot: native-host-invite

@@ -57,7 +57,7 @@ pnpm --filter app export:web && pnpm test:export  # production join build and re
 E2E_SPLIT=1 pnpm test:e2e     # browser checks with a separate API and worker
 E2E_ANDROID_DEVICE=emulator-5554 pnpm test:android
 E2E_IOS_DEVICE="$SIMULATOR_UDID" pnpm test:ios
-pnpm test:staging             # read-only health, site, review invite and CORS checks
+pnpm test:staging             # check API revision (HEAD or STAGING_SHA), health, site, review invite and CORS
 ```
 
 The pre-commit hook rejects partial staging and runs `pnpm check`. Run `pnpm install` to install the hook. Main requires an up-to-date pull request and a successful `check` job. Keep all source files in a checked project. Inline lint configuration, TypeScript suppression directives and focused or skipped tests fail the checks.
