@@ -4,7 +4,7 @@ The [14 staging tickets](https://linear.app/galleo/project/lingercam-launch-qa-7
 
 ## Test evidence
 
-Use the commands in [the README](../README.md) on the same revision. The browser job runs the exported build separately from the split API and worker suite. Native CI boots a development build on each platform. Each test has a result in the run artifact, including its name, duration, revision and outcome. Debug screenshots, traces and mail can contain temporary credentials. Keep them local. The native build uses development claims and sample camera inputs.
+Use the commands in [the README](../README.md) on the same revision. The browser job runs the exported build separately from the split API and worker suite. Native CI boots a development build on each platform. CI compares the [required journeys](journeys.md) with the cases it actually ran on each platform. The artifact lists each case by primary owner, name, duration, revision and outcome. Missing, unexpected, duplicated, skipped and retried cases fail the job. Debug screenshots, traces and mail can contain temporary credentials. Keep them local. The native build uses development claims and sample camera inputs.
 
 Before release, run `pnpm test:staging` and record the deployment revision, app build, OS, device and test time. It checks the API and dependencies, live review invite, CORS, site and join rewrite. A passing check still needs a disposable round trip through the worker, object store and delivery providers. Use [device testing](device-testing.md) and [deployment](deployment.md). Avoid destructive exercises on shared review accounts.
 
