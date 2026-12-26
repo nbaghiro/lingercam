@@ -140,11 +140,11 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "1 photo couldn't be added to the event, so it was saved to your Photos."
     timeout: 60000
-- assertVisible: "The host removed you from this event."
+- assertVisible: "The host removed you from this.event."
 - assertNotVisible: "Open camera|Join as .*"
 - tapOn: "Back to your events"
 - openLink: linger://j/${output.code}
-- extendedWaitUntil: { visible: "The host removed you from this event.", timeout: 10000 }
+- extendedWaitUntil: { visible: "The host removed you from this.event.", timeout: 10000 }
 - assertNotVisible: "Open camera|Join as .*"
 
 # Android: a photo waiting for signal sends as soon as the network is back. After a minute offline
@@ -172,6 +172,9 @@ onFlowComplete:
             - inputText: "Robin"
             - tapOn: "Continue"
       - extendedWaitUntil: { visible: "\\d+ shots? left", timeout: 20000 }
+      - runScript:
+          file: outage.js
+          env: { SECONDS: "180" }
       - setAirplaneMode: enabled
       - tapOn: "Take photo"
       - openLink: linger://e/${output.code}
@@ -181,6 +184,12 @@ onFlowComplete:
           timeout: 65000
           optional: true
       - assertVisible: "1 photo waiting to upload"
+      - runScript:
+          file: event.js
+          env: { STEP: arrived, COUNT: "0" }
+      - runScript:
+          file: outage.js
+          env: { SECONDS: "0" }
       - setAirplaneMode: disabled
       - extendedWaitUntil: { notVisible: "1 photo waiting to upload", timeout: 15000 }
       - runScript:

@@ -34,11 +34,15 @@ onFlowComplete:
 - runScript:
     file: outage.js
     env: { SECONDS: "120" }
-- repeat:
-    times: 5
-    commands:
-      - tapOn: "Take photo"
-      - waitForAnimationToEnd
+- tapOn: "Take photo"
+- extendedWaitUntil: { visible: "4 shots left", timeout: 15000 }
+- tapOn: "Take photo"
+- extendedWaitUntil: { visible: "3 shots left", timeout: 15000 }
+- tapOn: "Take photo"
+- extendedWaitUntil: { visible: "2 shots left", timeout: 15000 }
+- tapOn: "Take photo"
+- extendedWaitUntil: { visible: "1 shot left", timeout: 15000 }
+- tapOn: "Take photo"
 - extendedWaitUntil: { visible: "No shots left|That.s your roll", timeout: 20000 }
 - openLink: linger://e/${output.code}
 - extendedWaitUntil: { visible: "5 photos waiting to upload", timeout: 20000 }

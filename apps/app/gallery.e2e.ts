@@ -616,20 +616,33 @@ test(
         });
         await page.goto("/e/FSTV28");
         await expect(page.getByText("3,012")).toBeVisible();
+        await page
+            .getByLabel(/^Photo by /)
+            .first()
+            .hover();
+        await expect
+            .poll(
+                async () => {
+                    if (!asks) await page.mouse.wheel(0, 900);
+                    return asks;
+                },
+                { intervals: [250] },
+            )
+            .toBe(1);
+        const message = page.getByText("The next photos couldn't be loaded.");
+        await expect(message).toBeVisible();
         const retry = page.getByRole("button", { name: "Try again" }).last();
-        await page.mouse.move(200, 600);
-        await expect(async () => {
-            await page.mouse.wheel(0, 4000);
-            await expect(retry).toBeInViewport({ timeout: 300 });
-        }).toPass({ timeout: 20_000 });
-        const asked = asks;
-        await page.waitForTimeout(1500);
-        expect(asks).toBe(asked);
+        await retry.scrollIntoViewIfNeeded();
+        await expect(retry).toBeInViewport();
+        await page.mouse.wheel(0, 900);
+        await expect(message).toBeInViewport();
+        expect(asks).toBe(1);
         await page.unroute(next);
         const loaded = page.waitForResponse((r) => next(new URL(r.url())) && r.ok());
         await retry.click();
         await loaded;
-        await expect(retry).not.toBeInViewport();
+        await expect(message).toHaveCount(0);
+        await expect(retry).toHaveCount(0);
     },
 );
 
