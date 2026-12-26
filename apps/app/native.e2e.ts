@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { globSync, readFileSync, readdirSync } from "node:fs";
+import { promisify } from "node:util";
+import { expect, test, type TestInfo } from "@playwright/test";
+import { PNG } from "pngjs";
+import jsQR from "jsqr";
+import { parse } from "yaml";
+import { z } from "zod";
+import { API, call } from "./testing";
+
+const run = promisify(execFile);
+const dir = "apps/app/flows";
+const manifest = z
+    .object({
+        flows: z.array(z.string()),
+        executionOrder: z.object({ flowsOrder: z.array(z.string()) }),
+    })
+    .parse(parse(readFileSync(`${dir}/config.yaml`, "utf8")));
+const flows = manifest.executionOrder.flowsOrder;
+const helpers = new Set([
+    "open.yaml",
+    "signin.yaml",
+    "pick-photo.yaml",
+    "moderation-confirm.yaml",
+    "config.yaml",
+]);
+const files = readdirSync(dir).filter((f) => f.endsWith(".yaml") && !helpers.has(f));
+assert.deepEqual(
+    manifest.flows,
+    flows.map((name) => name + ".yaml"),
+);
+assert.deepEqual(
+    [...manifest.flows].sort(),
+    files.sort(),
+    "Register every native journey exactly once",
+);
+
+const device = process.env.E2E_NATIVE;
+const android = device?.startsWith("emulator-");
+const smoke = new Set(["delete-account", "camera", "gallery-error", "join-edges"]);
+const mutations = new Set(["moderation", "guest", "join-edges", "camera", "host"]);
+
+async function maestro(serial: string, flow: string, info: TestInfo, invite = false) {
+    const report = info.outputPath("flow.xml");
+    const args = [
+        "--device",
+        serial,
+        "test",
+        "--format",
+        "junit",
+        "--output",
+        report,
+        "--test-output-dir",
+        info.outputPath("maestro"),
+        "--debug-output",
+        info.outputPath("debug"),
+    ];
+    if (invite) args.push("-e", "BROWSER_GUESTS=2", "-e", "TEST_PICKER=" + (android ? "0" : "1"));
+    const result = await run("maestro", [...args, `${dir}/${flow}.yaml`], {
+        timeout: 480_000,
+        maxBuffer: 8_000_000,
+    });
+    assert.match(
+        readFileSync(report, "utf8"),
+        new RegExp(`<testcase [^>]*id="${flow}"[^>]*status="SUCCESS"`),
+        result.stdout.slice(-500),
+    );
+}
+
+function inviteCode(info: TestInfo) {
+    const [path] = globSync("**/native-host-invite.png", {
+        cwd: info.outputPath("maestro"),
+    });
+    if (!path) return undefined;
+    const { data, width, height } = PNG.sync.read(readFileSync(info.outputPath("maestro", path)));
+    const qr = jsQR(new Uint8ClampedArray(data), width, height, {
+        inversionAttempts: "attemptBoth",
+    });
+    return qr?.data.match(/\/(?:j\/)?([A-Z0-9]{6})(?:[/?#]|$)/)?.[1];
+}
+
+if (device) {
+    test.beforeEach(async () => {
+        const info = test.info();
+        test.setTimeout(660_000);
+        assert(["localhost", "127.0.0.1"].includes(new URL(API).hostname));
+        await call("POST", "/v1/dev/limits/reset");
+        if (android) {
+            const clear = await run("adb", ["-s", device, "shell", "pm", "clear", "app.lingercam"]);
+            assert.match(clear.stdout, /Success/);
+        } else if (process.env.E2E_IOS_APP) {
+            await run("xcrun", ["simctl", "uninstall", device, "app.lingercam"]);
+            await run("xcrun", ["simctl", "install", device, process.env.E2E_IOS_APP]);
+        }
+        info.annotations.push({ type: "platform", description: android ? "Android" : "iOS" });
+    });
+    for (const flow of flows) {
+        test(`native ${flow}`, { tag: smoke.has(flow) ? "@smoke" : "@full" }, async () => {
+            const info = test.info();
+            try {
+                await maestro(device, flow, info);
+            } finally {
+                if (mutations.has(flow))
+                    await run(
+                        process.execPath,
+                        ["--env-file=../../.env", "src/seed.ts", "--mobile"],
+                        { cwd: "apps/api", timeout: 120_000 },
+                    );
+            }
+        });
+    }
+
+    test(
+        "two browser guests join a native invite and lose access after account deletion",
+        { tag: "@smoke" },
+        async ({ browser, request }, info) => {
+            const host = maestro(device, "account", info, true);
+            const join = async () => {
+                await expect.poll(() => inviteCode(info), { timeout: 360_000 }).toBeTruthy();
+                const code = inviteCode(info);
+                assert(code);
+                const tabs = await Promise.all(
+                    ["Ava", "Ben"].map(async (name) => {
+                        const page = await browser.newPage();
+                        await page.goto(`/j/${code}`);
+                        await page
+                            .getByRole("button", { name: /^(Join now|Open camera)$/ })
+                            .click();
+                        await page.getByLabel("Your name").fill(name);
+                        const joined = page.waitForResponse(
+                            (res) =>
+                                res.request().method() === "POST" &&
+                                res.url() === `${API}/v1/e/${code}/join`,
+                        );
+                        await page.getByRole("button", { name: "Continue" }).click();
+                        expect((await joined).status()).toBe(200);
+                        return page;
+                    }),
+                );
+                return { code, tabs };
+            };
+            const [hostResult, guests] = await Promise.allSettled([host, join()]);
+            if (hostResult.status === "rejected") throw hostResult.reason;
+            if (guests.status === "rejected") throw guests.reason;
+            const { code, tabs } = guests.value;
+            expect((await request.get(`${API}/v1/e/${code}`)).status()).toBe(404);
+            for (const page of tabs) {
+                await page.goto(`/j/${code}`);
+                await expect(
+                    page.getByText(/deleted|no event with that code/i).first(),
+                ).toBeVisible();
+                await expect(page.getByRole("button", { name: "Take photo" })).toHaveCount(0);
+                await page.context().close();
+            }
+        },
+    );
+}

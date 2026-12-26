@@ -17,8 +17,11 @@ appId: app.lingercam
 
 # A new account, through the email code and the name sheet.
 - extendedWaitUntil:
-    visible: "Continue with email"
+    visible: "Continue with email|Events you joined"
     timeout: 20000
+- scrollUntilVisible:
+    element: "Continue with email"
+    direction: DOWN
 - tapOn: "Continue with email"
 - waitForAnimationToEnd
 - tapOn: "you@example.com"
@@ -84,7 +87,7 @@ appId: app.lingercam
 - assertVisible: "This deletes your account, your 1 event and every photo in it\\. .*Payments aren't refunded\\."
 - tapOn: "Delete everything"
 - extendedWaitUntil:
-    visible: "Continue with email"
+    visible: "Continue with email|Events you joined"
     timeout: 20000
 
 # The event's join link finds nothing.

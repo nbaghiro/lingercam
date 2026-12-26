@@ -55,53 +55,65 @@ async function connectionChanged(page: Page): Promise<void> {
 const sheetTitle = (page: Page, text: string | RegExp) => page.getByRole("heading", { name: text });
 
 test.describe("the join sheet", () => {
-    test("live and open: the host's name, the rules and one camera button", async ({ page }) => {
-        const event = await makeEvent({ title: "Maya's picnic" });
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, "You're invited to shoot Maya's picnic")).toBeVisible();
-        await expect(page.getByText("Alex invited you")).toBeVisible();
-        await expect(page.getByText("5 shots each.", { exact: false })).toBeVisible();
-        await expect(page.getByText("Photos come from this camera only.")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
-    });
+    test(
+        "live and open: the host's name, the rules and one camera button",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ title: "Maya's picnic" });
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, "You're invited to shoot Maya's picnic")).toBeVisible();
+            await expect(page.getByText("Alex invited you")).toBeVisible();
+            await expect(page.getByText("5 shots each.", { exact: false })).toBeVisible();
+            await expect(page.getByText("Photos come from this camera only.")).toBeVisible();
+            await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
+        },
+    );
 
-    test("the Terms and the Privacy Policy open the site's pages", async ({ page }) => {
-        const event = await makeEvent();
-        await page.goto(`/j/${event.code}`);
-        const pages = [
-            { link: "Terms", heading: "Terms of use" },
-            { link: "Privacy Policy", heading: "Privacy policy" },
-        ];
-        for (const { link, heading } of pages) {
-            const opened = page.context().waitForEvent("page");
-            await page.getByRole("link", { name: link, exact: true }).click();
-            const tab = await opened;
-            await tab.waitForLoadState();
-            await expect(tab.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-            await tab.close();
-        }
-    });
+    test(
+        "the Terms and the Privacy Policy open the site's pages",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent();
+            await page.goto(`/j/${event.code}`);
+            const pages = [
+                { link: "Terms", heading: "Terms of use" },
+                { link: "Privacy Policy", heading: "Privacy policy" },
+            ];
+            for (const { link, heading } of pages) {
+                const opened = page.context().waitForEvent("page");
+                await page.getByRole("link", { name: link, exact: true }).click();
+                const tab = await opened;
+                await tab.waitForLoadState();
+                await expect(tab.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+                await tab.close();
+            }
+        },
+    );
 
-    test("keyboard join keeps focus in order at a narrow width", async ({ page }) => {
-        const event = await makeEvent({ startsIn: 30 * MINUTE });
-        await page.setViewportSize({ width: 320, height: 568 });
-        await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.goto(`/j/${event.code}`);
-        const join = page.getByRole("button", { name: "Join now" });
-        await expect(join).toBeVisible();
-        await join.press("Enter");
-        const field = page.getByLabel("Your name");
-        await expect(field).toBeFocused();
-        await page.keyboard.type("Ana");
-        await page.keyboard.press("Tab");
-        const submit = page.getByRole("button", { name: "Continue" });
-        await expect(submit).toBeFocused();
-        await expect(submit).toBeInViewport({ ratio: 0.95 });
-        await page.keyboard.press("Enter");
-        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
-    });
+    test(
+        "keyboard join keeps focus in order at a narrow width",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ startsIn: 30 * MINUTE });
+            await page.setViewportSize({ width: 320, height: 568 });
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await page.goto(`/j/${event.code}`);
+            const join = page.getByRole("button", { name: "Join now" });
+            await expect(join).toBeVisible();
+            await join.press("Enter");
+            const field = page.getByLabel("Your name");
+            await expect(field).toBeFocused();
+            await page.keyboard.type("Ana");
+            await page.keyboard.press("Tab");
+            const submit = page.getByRole("button", { name: "Continue" });
+            await expect(submit).toBeFocused();
+            await expect(submit).toBeInViewport({ ratio: 0.95 });
+            await page.keyboard.press("Enter");
+            await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        },
+    );
 
-    test("loading shows the sheet's shape, not a spinner", async ({ page }) => {
+    test("loading shows the sheet's shape, not a spinner", { tag: "@webkit" }, async ({ page }) => {
         const event = await makeEvent();
         await page.route(`${API}/v1/e/${event.code}`, async (route) => {
             await new Promise((r) => setTimeout(r, 1500));
@@ -112,188 +124,236 @@ test.describe("the join sheet", () => {
         await expect(sheetTitle(page, /You're invited to shoot/)).toBeVisible();
     });
 
-    test("before the start: when the camera opens, and Join now", async ({ page }) => {
-        const event = await makeEvent({ startsIn: 3 * 60 * MINUTE, endsIn: 5 * 60 * MINUTE });
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, /You're invited to shoot/)).toBeVisible();
-        await expect(page.getByText(/^The camera opens .+\.$/)).toBeVisible();
-        await page.getByRole("button", { name: "Join now" }).click();
-        await page.getByLabel("Your name").fill("Robin");
-        await page.getByRole("button", { name: "Continue" }).click();
-        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
-    });
+    test(
+        "before the start: when the camera opens, and Join now",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ startsIn: 3 * 60 * MINUTE, endsIn: 5 * 60 * MINUTE });
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, /You're invited to shoot/)).toBeVisible();
+            await expect(page.getByText(/^The camera opens .+\.$/)).toBeVisible();
+            await page.getByRole("button", { name: "Join now" }).click();
+            await page.getByLabel("Your name").fill("Robin");
+            await page.getByRole("button", { name: "Continue" }).click();
+            await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+        },
+    );
 
-    test("a draft says so, retries, and moves on by itself once it goes live", async ({ page }) => {
-        const event = await makeEvent({ title: "Cabin weekend" }, false);
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, "Cabin weekend isn't open yet")).toBeVisible();
-        await expect(page.getByText("The host is still setting it up.")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-        await call("POST", `/v1/events/${event.id}/live`, { token: event.token });
-        await expect(sheetTitle(page, "You're invited to shoot Cabin weekend")).toBeVisible({
-            timeout: 25_000,
-        });
-    });
+    test(
+        "a draft says so, retries, and moves on by itself once it goes live",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ title: "Cabin weekend" }, false);
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, "Cabin weekend isn't open yet")).toBeVisible();
+            await expect(page.getByText("The host is still setting it up.")).toBeVisible();
+            await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+            await call("POST", `/v1/events/${event.id}/live`, { token: event.token });
+            await expect(sheetTitle(page, "You're invited to shoot Cabin weekend")).toBeVisible({
+                timeout: 15_000,
+            });
+        },
+    );
 
-    test("full: the title says so, and the sheet opens up when the host makes room", async ({
-        page,
-    }) => {
-        const event = await makeEvent({ title: "Game night" });
-        const devices: string[] = [];
-        for (let i = 0; i < 10; i++) devices.push(await joinByApi(event.code, `Guest ${i}`));
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, "Game night is full")).toBeVisible();
-        await expect(page.getByText("Ask the host to make room.")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-        await call("POST", "/v1/billing/dev-claim", {
-            token: event.token,
-            body: { eventId: event.id, productId: "linger.tier.30" },
-        });
-        await expect(sheetTitle(page, "You're invited to shoot Game night")).toBeVisible({
-            timeout: 25_000,
-        });
-    });
+    test(
+        "full: the title says so, and the sheet opens up when the host makes room",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ title: "Game night" });
+            const devices: string[] = [];
+            for (let i = 0; i < 10; i++) devices.push(await joinByApi(event.code, `Guest ${i}`));
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, "Game night is full")).toBeVisible();
+            await expect(page.getByText("Ask the host to make room.")).toBeVisible();
+            await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+            await call("POST", "/v1/billing/dev-claim", {
+                token: event.token,
+                body: { eventId: event.id, productId: "linger.tier.30" },
+            });
+            await expect(sheetTitle(page, "You're invited to shoot Game night")).toBeVisible({
+                timeout: 15_000,
+            });
+        },
+    );
 
-    test("closed event link: someone new can join for an hour after the camera closes", async ({
-        page,
-    }) => {
-        const event = await makeEvent({ title: "Karaoke night" });
-        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-        await page.goto(`/e/${event.code}`);
-        await expect(sheetTitle(page, "The camera has closed")).toBeVisible();
-        await expect(page.getByText(/^Photos appear .+\.$/)).toBeVisible();
-        await page.getByRole("button", { name: "Join now" }).click();
-        await page.getByLabel("Your name").fill("Robin");
-        await page.getByRole("button", { name: "Continue" }).click();
-        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
-        await expect(page.getByText(/Your roll:/)).toBeVisible();
-        await page.goto(`/j/${event.code}`);
-        await expect(page.getByRole("button", { name: "See the event" })).toBeVisible();
-    });
+    test(
+        "closed event link: someone new can join for an hour after the camera closes",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ title: "Karaoke night" });
+            await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+            await page.goto(`/e/${event.code}`);
+            await expect(sheetTitle(page, "The camera has closed")).toBeVisible();
+            await expect(page.getByText(/^Photos appear .+\.$/)).toBeVisible();
+            await page.getByRole("button", { name: "Join now" }).click();
+            await page.getByLabel("Your name").fill("Robin");
+            await page.getByRole("button", { name: "Continue" }).click();
+            await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+            await expect(page.getByText(/Your roll:/)).toBeVisible();
+            await page.goto(`/j/${event.code}`);
+            await expect(page.getByRole("button", { name: "See the event" })).toBeVisible();
+        },
+    );
 
-    test("closed event link: the host ends the event during name entry", async ({ page }) => {
-        const event = await makeEvent({ revealMode: "custom", revealIn: 120 * MINUTE });
-        await page.goto(`/j/${event.code}`);
-        await page.getByRole("button", { name: "Open camera" }).click();
-        await page.getByLabel("Your name").fill("Robin");
-        await page.evaluate(() => {
-            const media = navigator.mediaDevices;
-            if (!media) return;
-            const capture = media.getUserMedia.bind(media);
-            media.getUserMedia = (options) => {
-                sessionStorage.setItem("requestedCamera", "yes");
-                return capture(options);
-            };
-        });
-        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-        await page.getByRole("button", { name: "Continue" }).click();
-        await expect(page.getByText(/Your roll:/)).toBeVisible();
-        await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
-        expect(await page.evaluate(() => sessionStorage.getItem("requestedCamera"))).toBeNull();
-    });
+    test(
+        "closed event link: the host ends the event during name entry",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ revealMode: "custom", revealIn: 120 * MINUTE });
+            await page.goto(`/j/${event.code}`);
+            await page.getByRole("button", { name: "Open camera" }).click();
+            await page.getByLabel("Your name").fill("Robin");
+            await page.evaluate(() => {
+                const media = navigator.mediaDevices;
+                if (!media) return;
+                const capture = media.getUserMedia.bind(media);
+                media.getUserMedia = (options) => {
+                    sessionStorage.setItem("requestedCamera", "yes");
+                    return capture(options);
+                };
+            });
+            await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+            await page.getByRole("button", { name: "Continue" }).click();
+            await expect(page.getByText(/Your roll:/)).toBeVisible();
+            await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+            expect(await page.evaluate(() => sessionStorage.getItem("requestedCamera"))).toBeNull();
+        },
+    );
 
-    test("ended and full: the sheet says so, and opens up when the host makes room", async ({
-        page,
-    }) => {
-        const event = await makeEvent({ title: "Karaoke night" });
-        for (let i = 0; i < 10; i++) await joinByApi(event.code, `Guest ${i}`);
-        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, "Karaoke night is full")).toBeVisible();
-        await expect(page.getByText("Ask the host to make room.")).toBeVisible();
-        await call("POST", "/v1/billing/dev-claim", {
-            token: event.token,
-            body: { eventId: event.id, productId: "linger.tier.30" },
-        });
-        await expect(sheetTitle(page, "The camera has closed")).toBeVisible({ timeout: 25_000 });
-        await expect(page.getByRole("button", { name: "Join now" })).toBeVisible();
-    });
+    test(
+        "ended and full: the sheet says so, and opens up when the host makes room",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ title: "Karaoke night" });
+            for (let i = 0; i < 10; i++) await joinByApi(event.code, `Guest ${i}`);
+            await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, "Karaoke night is full")).toBeVisible();
+            await expect(page.getByText("Ask the host to make room.")).toBeVisible();
+            await call("POST", "/v1/billing/dev-claim", {
+                token: event.token,
+                body: { eventId: event.id, productId: "linger.tier.30" },
+            });
+            await expect(sheetTitle(page, "The camera has closed")).toBeVisible({
+                timeout: 15_000,
+            });
+            await expect(page.getByRole("button", { name: "Join now" })).toBeVisible();
+        },
+    );
 
-    test("ended over an hour ago: someone new is treated as after the reveal", async ({ page }) => {
-        await page.goto("/j/JNHSWM");
-        await expect(
-            sheetTitle(page, "These photos are for the people who were there"),
-        ).toBeVisible();
-        await expect(
-            page.getByRole("button", { name: "I joined on another device" }),
-        ).toBeVisible();
-    });
+    test(
+        "ended over an hour ago: someone new is treated as after the reveal",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            await page.goto("/j/JNHSWM");
+            await expect(
+                sheetTitle(page, "These photos are for the people who were there"),
+            ).toBeVisible();
+            await expect(
+                page.getByRole("button", { name: "I joined on another device" }),
+            ).toBeVisible();
+        },
+    );
 
-    test("revealed, not a member: no name step, and a way back by email", async ({ page }) => {
-        await page.goto("/j/EMMADN");
-        await expect(
-            sheetTitle(page, "These photos are for the people who were there"),
-        ).toBeVisible();
-        await expect(page.getByRole("button", { name: "See the photos" })).toHaveCount(0);
-        await page.getByRole("button", { name: "I joined on another device" }).click();
-        await expect(sheetTitle(page, "Find your photos")).toBeVisible();
-        await page.getByRole("button", { name: "Back" }).click();
-        await expect(
-            sheetTitle(page, "These photos are for the people who were there"),
-        ).toBeVisible();
-    });
+    test(
+        "revealed, not a member: no name step, and a way back by email",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            await page.goto("/j/EMMADN");
+            await expect(
+                sheetTitle(page, "These photos are for the people who were there"),
+            ).toBeVisible();
+            await expect(page.getByRole("button", { name: "See the photos" })).toHaveCount(0);
+            await page.getByRole("button", { name: "I joined on another device" }).click();
+            await expect(sheetTitle(page, "Find your photos")).toBeVisible();
+            await page.getByRole("button", { name: "Back" }).click();
+            await expect(
+                sheetTitle(page, "These photos are for the people who were there"),
+            ).toBeVisible();
+        },
+    );
 
-    test("an unknown code offers the code entry, prefilled", async ({ page }) => {
-        await page.goto("/j/XQXQXQ");
-        await expect(sheetTitle(page, "There's no event with that code")).toBeVisible();
-        const field = page.getByLabel("Join code").last();
-        await expect(field).toHaveValue("XQXQXQ");
-        await field.fill("");
-        await field.pressSequentially("maya3x");
-        await expect(page).toHaveURL(/\/j\/MAYA3X$/);
-        await expect(sheetTitle(page, /You're invited to shoot/)).toBeVisible();
-    });
+    test(
+        "an unknown code offers the code entry, prefilled",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            await page.goto("/j/XQXQXQ");
+            await expect(sheetTitle(page, "There's no event with that code")).toBeVisible();
+            const field = page.getByLabel("Join code").last();
+            await expect(field).toHaveValue("XQXQXQ");
+            await field.fill("");
+            await field.pressSequentially("maya3x");
+            await expect(page).toHaveURL(/\/j\/MAYA3X$/);
+            await expect(sheetTitle(page, /You're invited to shoot/)).toBeVisible();
+        },
+    );
 
-    test("pasting a whole link into the code entry joins that event", async ({ page }) => {
-        await page.goto("/j/XQXQXQ");
-        await expect(sheetTitle(page, "There's no event with that code")).toBeVisible();
-        const field = page.getByLabel("Join code").last();
-        await field.fill("https://join.lingercam.app/maya3x");
-        await expect(page).toHaveURL(/\/j\/MAYA3X$/);
-    });
+    test(
+        "pasting a whole link into the code entry joins that event",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            await page.goto("/j/XQXQXQ");
+            await expect(sheetTitle(page, "There's no event with that code")).toBeVisible();
+            const field = page.getByLabel("Join code").last();
+            await field.fill("https://join.lingercam.app/maya3x");
+            await expect(page).toHaveURL(/\/j\/MAYA3X$/);
+        },
+    );
 
-    test("offline with nothing cached: a line and Try again", async ({ page }) => {
-        const event = await makeEvent();
-        await page.route(`${API}/v1/e/${event.code}`, (route) => route.abort());
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, "This event couldn't be loaded")).toBeVisible();
-        await page.unroute(`${API}/v1/e/${event.code}`);
-        await page.getByRole("button", { name: "Try again" }).click();
-        await expect(sheetTitle(page, /You're invited to shoot/)).toBeVisible();
-    });
+    test(
+        "offline with nothing cached: a line and Try again",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent();
+            await page.route(`${API}/v1/e/${event.code}`, (route) => route.abort());
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, "This event couldn't be loaded")).toBeVisible();
+            await page.unroute(`${API}/v1/e/${event.code}`);
+            await page.getByRole("button", { name: "Try again" }).click();
+            await expect(sheetTitle(page, /You're invited to shoot/)).toBeVisible();
+        },
+    );
 
-    test("a returning guest joins under their name, and can change it", async ({ page }) => {
-        const first = await makeEvent();
-        const second = await makeEvent({ title: "Second night" });
-        await joinInBrowser(page, first.code, "Sam");
-        await page.goto(`/j/${second.code}`);
-        await expect(page.getByRole("button", { name: "Join as Sam" })).toBeVisible();
-        await page.getByRole("button", { name: "Not Sam?" }).click();
-        await expect(sheetTitle(page, "What should we call you?")).toBeVisible();
-        await page.getByRole("button", { name: "Back" }).click();
-        await expect(sheetTitle(page, "You're invited to shoot Second night")).toBeVisible();
-        await page.getByRole("button", { name: "Join as Sam" }).click();
-        await expect(page).toHaveURL(new RegExp(`/e/${second.code}/camera$`));
-    });
+    test(
+        "a returning guest joins under their name, and can change it",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const first = await makeEvent();
+            const second = await makeEvent({ title: "Second night" });
+            await joinInBrowser(page, first.code, "Sam");
+            await page.goto(`/j/${second.code}`);
+            await expect(page.getByRole("button", { name: "Join as Sam" })).toBeVisible();
+            await page.getByRole("button", { name: "Not Sam?" }).click();
+            await expect(sheetTitle(page, "What should we call you?")).toBeVisible();
+            await page.getByRole("button", { name: "Back" }).click();
+            await expect(sheetTitle(page, "You're invited to shoot Second night")).toBeVisible();
+            await page.getByRole("button", { name: "Join as Sam" }).click();
+            await expect(page).toHaveURL(new RegExp(`/e/${second.code}/camera$`));
+        },
+    );
 
-    test("a sheet left open moves from live to ended to revealed as the clock passes", async ({
-        page,
-    }) => {
-        const event = await makeEvent({
-            title: "Short one",
-            endsIn: 12_000,
-            revealMode: "custom",
-            revealIn: 24_000,
-        });
-        await joinByApi(event.code, "Someone");
-        await joinInBrowser(page, event.code, "Kai");
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, "You're invited to shoot Short one")).toBeVisible();
-        await expect(sheetTitle(page, "The camera has closed")).toBeVisible({ timeout: 20_000 });
-        await expect(sheetTitle(page, "The photos are ready")).toBeVisible({ timeout: 25_000 });
-        await expect(page.getByText(/moments? from \d+ (person|people)\.$/)).toBeVisible();
-        await expect(page.getByRole("button", { name: "See the photos" })).toBeVisible();
-    });
+    test(
+        "a sheet left open moves from live to ended to revealed as the clock passes",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({
+                title: "Short one",
+                endsIn: 12_000,
+                revealMode: "custom",
+                revealIn: 24_000,
+            });
+            await joinByApi(event.code, "Someone");
+            await joinInBrowser(page, event.code, "Kai");
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, "You're invited to shoot Short one")).toBeVisible();
+            await expect(sheetTitle(page, "The camera has closed")).toBeVisible({
+                timeout: 20_000,
+            });
+            await expect(sheetTitle(page, "The photos are ready")).toBeVisible({ timeout: 25_000 });
+            await expect(page.getByText(/moments? from \d+ (person|people)\.$/)).toBeVisible();
+            await expect(page.getByRole("button", { name: "See the photos" })).toBeVisible();
+        },
+    );
 
     test("the camera reuses what the join sheet loaded", async ({ page }) => {
         const event = await makeEvent();
@@ -366,7 +426,7 @@ test.describe("the join sheet", () => {
         expect(await response.json()).toMatchObject({ code: "bad-link" });
     });
 
-    test("an email link moves a guest to this browser", async ({ browser }) => {
+    test("an email link moves a guest to this browser", { tag: "@webkit" }, async ({ browser }) => {
         const event = await makeEvent({
             title: "Moved",
             endsIn: 6_000,
@@ -441,60 +501,76 @@ test.describe("the camera", () => {
         await expect(page.getByRole("button", { name: "See the photos" })).toBeVisible();
     });
 
-    test("the event screen counts the last minute down in seconds", async ({ page }) => {
-        const event = await makeEvent({ endsIn: 50_000 });
-        await joinInBrowser(page, event.code, "Ivy");
-        await page.goto(`/e/${event.code}`);
-        const seconds = page.getByText(/^\d{1,2}s$/);
-        await expect(seconds).toBeVisible();
-        const first = await seconds.textContent();
-        await expect.poll(() => seconds.textContent(), { timeout: 5000 }).not.toBe(first);
-    });
+    test(
+        "the event screen counts the last minute down in seconds",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ endsIn: 50_000 });
+            await joinInBrowser(page, event.code, "Ivy");
+            await page.goto(`/e/${event.code}`);
+            const seconds = page.getByText(/^\d{1,2}s$/);
+            await expect(seconds).toBeVisible();
+            const first = await seconds.textContent();
+            await expect.poll(() => seconds.textContent(), { timeout: 5000 }).not.toBe(first);
+        },
+    );
 
-    test("the line in place of the camera counts the reveal's last minute in seconds", async ({
-        page,
-    }) => {
-        const event = await makeEvent({ endsIn: 45_000, revealMode: "custom", revealIn: 58_000 });
-        await joinInBrowser(page, event.code, "Ivy");
-        await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
-        await page.goto(`/e/${event.code}`);
-        const line = page.getByText(/^Reveals in \d{1,2}s$/);
-        await expect(line).toBeVisible({ timeout: 20_000 });
-        const first = await line.textContent();
-        await expect.poll(() => line.textContent(), { timeout: 5000 }).not.toBe(first);
-    });
+    test(
+        "the line in place of the camera counts the reveal's last minute in seconds",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({
+                endsIn: 45_000,
+                revealMode: "custom",
+                revealIn: 58_000,
+            });
+            await joinInBrowser(page, event.code, "Ivy");
+            await call("POST", `/v1/events/${event.id}/end`, { token: event.token });
+            await page.goto(`/e/${event.code}`);
+            const line = page.getByText(/^Reveals in \d{1,2}s$/);
+            await expect(line).toBeVisible({ timeout: 20_000 });
+            const first = await line.textContent();
+            await expect.poll(() => line.textContent(), { timeout: 5000 }).not.toBe(first);
+        },
+    );
 
-    test("the developing grid renders forty tiles and counts the remaining photos", async ({
-        page,
-    }) => {
-        const event = await makeEvent({ shots: 24 });
-        const jpeg = await readFile("brand/photos/b-cake.jpg");
-        await Promise.all([
-            shoot(event.code, device(), "Ana", 21, jpeg),
-            shoot(event.code, device(), "Ben", 20, jpeg),
-        ]);
-        await joinInBrowser(page, event.code, "Ivy");
-        await page.setViewportSize({ width: 430, height: 6500 });
-        await page.goto(`/e/${event.code}`);
-        await expect(page.getByLabel("41 photos developing")).toBeAttached();
-        await expect(page.getByText("Developing", { exact: true })).toHaveCount(40);
-        await expect(page.getByText("1 more developing", { exact: true })).toBeVisible();
-    });
+    test(
+        "the developing grid renders forty tiles and counts the remaining photos",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ shots: 24 });
+            const jpeg = await readFile("brand/photos/b-cake.jpg");
+            await Promise.all([
+                shoot(event.code, device(), "Ana", 21, jpeg),
+                shoot(event.code, device(), "Ben", 20, jpeg),
+            ]);
+            await joinInBrowser(page, event.code, "Ivy");
+            await page.setViewportSize({ width: 430, height: 6500 });
+            await page.goto(`/e/${event.code}`);
+            await expect(page.getByLabel("41 photos developing")).toBeAttached();
+            await expect(page.getByText("Developing", { exact: true })).toHaveCount(40);
+            await expect(page.getByText("1 more developing", { exact: true })).toBeVisible();
+        },
+    );
 
-    test("a right-away event with no photos yet asks for the first one", async ({ page }) => {
-        const event = await makeEvent({ revealMode: "right-away" });
-        await joinInBrowser(page, event.code, "Ivy");
-        await page.goto(`/e/${event.code}`);
-        await expect(
-            page.getByText("No photos yet. Open the camera to take the first one."),
-        ).toBeVisible();
-        await expect(page.getByText("No photos were taken at this event.")).toHaveCount(0);
-    });
+    test(
+        "a right-away event with no photos yet asks for the first one",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent({ revealMode: "right-away" });
+            await joinInBrowser(page, event.code, "Ivy");
+            await page.goto(`/e/${event.code}`);
+            await expect(
+                page.getByText("No photos yet. Open the camera to take the first one."),
+            ).toBeVisible();
+            await expect(page.getByText("No photos were taken at this event.")).toHaveCount(0);
+        },
+    );
 
     test.describe("in a 24-hour clock", () => {
         test.use({ locale: "en-GB", timezoneId: "Asia/Tokyo" });
 
-        test("reveal times keep the hour's leading zero", async ({ page }) => {
+        test("reveal times keep the hour's leading zero", { tag: "@webkit" }, async ({ page }) => {
             const now = new Date();
             // 03:05 in Tokyo (UTC+9) two days out, far enough to be read as a clock time.
             const at = Date.UTC(
@@ -668,17 +744,21 @@ test.describe("the camera", () => {
         await expect.poll(live).toBe(true);
     });
 
-    test("a deleted event says so in the camera and on the join sheet", async ({ page }) => {
-        const event = await makeEvent();
-        await joinInBrowser(page, event.code, "Bo");
-        await expect(page.getByLabel("5 shots left")).toBeVisible();
-        await call("DELETE", `/v1/events/${event.id}`, { token: event.token });
-        await page.reload();
-        await expect(page.getByText("This event isn't available any more.")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Back to your events" })).toBeVisible();
-        await page.goto(`/j/${event.code}`);
-        await expect(sheetTitle(page, "This event isn't available any more.")).toBeVisible();
-    });
+    test(
+        "a deleted event says so in the camera and on the join sheet",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const event = await makeEvent();
+            await joinInBrowser(page, event.code, "Bo");
+            await expect(page.getByLabel("5 shots left")).toBeVisible();
+            await call("DELETE", `/v1/events/${event.id}`, { token: event.token });
+            await page.reload();
+            await expect(page.getByText("This event isn't available any more.")).toBeVisible();
+            await expect(page.getByRole("button", { name: "Back to your events" })).toBeVisible();
+            await page.goto(`/j/${event.code}`);
+            await expect(sheetTitle(page, "This event isn't available any more.")).toBeVisible();
+        },
+    );
 
     test("the event under the camera reads focus only after it renders", async ({ page }) => {
         const warnings: string[] = [];
@@ -757,140 +837,161 @@ test.describe("in-app browsers", () => {
     const inAppLine = (app: string) =>
         `The camera can't open in this app's browser. Copy the link, then paste it into ${app} to take photos.`;
 
-    test("Instagram's browser tells the guest to open the link in Safari or Chrome", async ({
-        browser,
-    }) => {
-        const event = await makeEvent();
-        const link = new RegExp(`/(j/)?${event.code}$`);
-        for (const [userAgent, app] of [
-            [INSTAGRAM_IPHONE, "Safari"],
-            [INSTAGRAM_ANDROID, "Chrome"],
-        ] as const) {
-            const context = await browser.newContext({ userAgent });
-            const member = await joinByApi(event.code, `Guest in ${app}`);
-            // An app's web view refuses the camera, as Instagram's does.
-            await context.addInitScript(() => {
-                const seen = { cameras: 0, copied: [] as string[] };
-                (window as unknown as { seen: typeof seen }).seen = seen;
-                MediaDevices.prototype.getUserMedia = () => {
-                    seen.cameras += 1;
-                    return Promise.reject(new DOMException("No camera here.", "NotAllowedError"));
-                };
-                Object.defineProperty(navigator, "clipboard", {
-                    value: {
-                        writeText: (text: string) => {
-                            seen.copied.push(text);
-                            return Promise.resolve();
+    test(
+        "Instagram's browser tells the guest to open the link in Safari or Chrome",
+        { tag: "@webkit" },
+        async ({ browser }) => {
+            const event = await makeEvent();
+            const link = new RegExp(`/(j/)?${event.code}$`);
+            for (const [userAgent, app] of [
+                [INSTAGRAM_IPHONE, "Safari"],
+                [INSTAGRAM_ANDROID, "Chrome"],
+            ] as const) {
+                const context = await browser.newContext({ userAgent });
+                const member = await joinByApi(event.code, `Guest in ${app}`);
+                // An app's web view refuses the camera, as Instagram's does.
+                await context.addInitScript(() => {
+                    const seen = { cameras: 0, copied: [] as string[] };
+                    (window as unknown as { seen: typeof seen }).seen = seen;
+                    MediaDevices.prototype.getUserMedia = () => {
+                        seen.cameras += 1;
+                        return Promise.reject(
+                            new DOMException("No camera here.", "NotAllowedError"),
+                        );
+                    };
+                    Object.defineProperty(navigator, "clipboard", {
+                        value: {
+                            writeText: (text: string) => {
+                                seen.copied.push(text);
+                                return Promise.resolve();
+                            },
                         },
-                    },
+                    });
                 });
+                const page = await context.newPage();
+                const seen = () =>
+                    page.evaluate(
+                        () =>
+                            (window as unknown as { seen: { cameras: number; copied: string[] } })
+                                .seen,
+                    );
+
+                await page.goto(`/j/${event.code}`);
+                await expect(sheetTitle(page, `Open this page in ${app}`)).toBeVisible();
+                await expect(page.getByText(inAppLine(app))).toBeVisible();
+                await expect(page.getByText(link)).toBeVisible();
+                await expect(page.getByRole("button", { name: "Open camera" })).toHaveCount(0);
+                await page.getByRole("button", { name: "Copy link" }).click();
+                await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+                expect(await seen()).toEqual({ cameras: 0, copied: [expect.stringMatching(link)] });
+
+                await page.evaluate((id) => localStorage.setItem("linger\\device", id), member);
+                await page.goto(`/e/${event.code}/camera`);
+                await expect(page.getByText(inAppLine(app))).toBeVisible();
+                await expect(page.getByText(link)).toBeVisible();
+                await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
+                expect((await seen()).cameras).toBeGreaterThan(0);
+                await context.close();
+            }
+        },
+    );
+
+    test(
+        "a guest whose app browser does open the camera keeps shooting",
+        { tag: "@webkit" },
+        async ({ browser }) => {
+            const event = await makeEvent();
+            const context = await browser.newContext({
+                userAgent: INSTAGRAM_ANDROID,
+                permissions: ["camera"],
+            });
+            const member = await joinByApi(event.code, "Guest with a camera");
+            await context.addInitScript((id) => localStorage.setItem("linger\\device", id), member);
+            const page = await context.newPage();
+            await page.goto(`/e/${event.code}/camera`);
+            await expect
+                .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth))
+                .toBeGreaterThan(0);
+            await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+            await expect(page.getByText(inAppLine("Chrome"))).toHaveCount(0);
+            await context.close();
+        },
+    );
+
+    test(
+        "a site added to the iPhone Home Screen isn't taken for an app's browser",
+        { tag: "@webkit" },
+        async ({ browser }) => {
+            const event = await makeEvent();
+            const context = await browser.newContext({ userAgent: HOME_SCREEN_IPHONE });
+            await context.addInitScript(() =>
+                Object.defineProperty(navigator, "standalone", { value: true }),
+            );
+            const page = await context.newPage();
+            await page.goto(`/j/${event.code}`);
+            await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
+            await expect(page.getByText(inAppLine("Safari"))).toHaveCount(0);
+            await context.close();
+        },
+    );
+
+    test(
+        "a copy the app's browser refuses says so and leaves the link to copy",
+        { tag: "@webkit" },
+        async ({ browser }) => {
+            const event = await makeEvent();
+            const context = await browser.newContext({ userAgent: INSTAGRAM_ANDROID });
+            await context.addInitScript(() => {
+                Object.defineProperty(navigator, "clipboard", {
+                    value: { writeText: () => Promise.reject(new Error("Refused.")) },
+                });
+                document.execCommand = () => false;
             });
             const page = await context.newPage();
-            const seen = () =>
-                page.evaluate(
-                    () =>
-                        (window as unknown as { seen: { cameras: number; copied: string[] } }).seen,
-                );
-
             await page.goto(`/j/${event.code}`);
-            await expect(sheetTitle(page, `Open this page in ${app}`)).toBeVisible();
-            await expect(page.getByText(inAppLine(app))).toBeVisible();
-            await expect(page.getByText(link)).toBeVisible();
-            await expect(page.getByRole("button", { name: "Open camera" })).toHaveCount(0);
             await page.getByRole("button", { name: "Copy link" }).click();
-            await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
-            expect(await seen()).toEqual({ cameras: 0, copied: [expect.stringMatching(link)] });
-
-            await page.evaluate((id) => localStorage.setItem("linger\\device", id), member);
-            await page.goto(`/e/${event.code}/camera`);
-            await expect(page.getByText(inAppLine(app))).toBeVisible();
-            await expect(page.getByText(link)).toBeVisible();
-            await expect(page.getByRole("button", { name: "Take photo" })).toBeDisabled();
-            expect((await seen()).cameras).toBeGreaterThan(0);
+            await expect(
+                page.getByText("The link didn't copy. Press and hold it to copy it instead."),
+            ).toBeVisible();
+            await expect(page.getByRole("button", { name: "Link copied" })).toHaveCount(0);
+            await expect(page.getByText(new RegExp(`/(j/)?${event.code}$`))).toBeVisible();
             await context.close();
-        }
-    });
-
-    test("a guest whose app browser does open the camera keeps shooting", async ({ browser }) => {
-        const event = await makeEvent();
-        const context = await browser.newContext({
-            userAgent: INSTAGRAM_ANDROID,
-            permissions: ["camera"],
-        });
-        const member = await joinByApi(event.code, "Guest with a camera");
-        await context.addInitScript((id) => localStorage.setItem("linger\\device", id), member);
-        const page = await context.newPage();
-        await page.goto(`/e/${event.code}/camera`);
-        await expect
-            .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth))
-            .toBeGreaterThan(0);
-        await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
-        await expect(page.getByText(inAppLine("Chrome"))).toHaveCount(0);
-        await context.close();
-    });
-
-    test("a site added to the iPhone Home Screen isn't taken for an app's browser", async ({
-        browser,
-    }) => {
-        const event = await makeEvent();
-        const context = await browser.newContext({ userAgent: HOME_SCREEN_IPHONE });
-        await context.addInitScript(() =>
-            Object.defineProperty(navigator, "standalone", { value: true }),
-        );
-        const page = await context.newPage();
-        await page.goto(`/j/${event.code}`);
-        await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
-        await expect(page.getByText(inAppLine("Safari"))).toHaveCount(0);
-        await context.close();
-    });
-
-    test("a copy the app's browser refuses says so and leaves the link to copy", async ({
-        browser,
-    }) => {
-        const event = await makeEvent();
-        const context = await browser.newContext({ userAgent: INSTAGRAM_ANDROID });
-        await context.addInitScript(() => {
-            Object.defineProperty(navigator, "clipboard", {
-                value: { writeText: () => Promise.reject(new Error("Refused.")) },
-            });
-            document.execCommand = () => false;
-        });
-        const page = await context.newPage();
-        await page.goto(`/j/${event.code}`);
-        await page.getByRole("button", { name: "Copy link" }).click();
-        await expect(
-            page.getByText("The link didn't copy. Press and hold it to copy it instead."),
-        ).toBeVisible();
-        await expect(page.getByRole("button", { name: "Link copied" })).toHaveCount(0);
-        await expect(page.getByText(new RegExp(`/(j/)?${event.code}$`))).toBeVisible();
-        await context.close();
-    });
+        },
+    );
 });
 
 test.describe("the guest home", () => {
-    test("events this browser joined are listed, and a deleted one drops out", async ({ page }) => {
-        const kept = await makeEvent({ title: "Kept party" });
-        const dropped = await makeEvent({ title: "Dropped party" });
-        await joinInBrowser(page, kept.code, "Cy");
-        await joinInBrowser(page, dropped.code, "Cy");
-        await page.goto("/");
-        await expect(
-            page.getByRole("button", { name: /^Kept party\. Camera open$/ }),
-        ).toBeVisible();
-        await expect(page.getByRole("button", { name: /^Dropped party\./ })).toBeVisible();
-        await call("DELETE", `/v1/events/${dropped.id}`, { token: dropped.token });
-        await page.reload();
-        await expect(page.getByRole("button", { name: /^Kept party\./ })).toBeVisible();
-        await expect(page.getByRole("button", { name: /^Dropped party\./ })).toHaveCount(0);
-        await page.getByRole("button", { name: /^Kept party\./ }).click();
-        await expect(page).toHaveURL(new RegExp(`/e/${kept.code}`));
-    });
+    test(
+        "events this browser joined are listed, and a deleted one drops out",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            const kept = await makeEvent({ title: "Kept party" });
+            const dropped = await makeEvent({ title: "Dropped party" });
+            await joinInBrowser(page, kept.code, "Cy");
+            await joinInBrowser(page, dropped.code, "Cy");
+            await page.goto("/");
+            await expect(
+                page.getByRole("button", { name: /^Kept party\. Camera open$/ }),
+            ).toBeVisible();
+            await expect(page.getByRole("button", { name: /^Dropped party\./ })).toBeVisible();
+            await call("DELETE", `/v1/events/${dropped.id}`, { token: dropped.token });
+            await page.reload();
+            await expect(page.getByRole("button", { name: /^Kept party\./ })).toBeVisible();
+            await expect(page.getByRole("button", { name: /^Dropped party\./ })).toHaveCount(0);
+            await page.getByRole("button", { name: /^Kept party\./ }).click();
+            await expect(page).toHaveURL(new RegExp(`/e/${kept.code}`));
+        },
+    );
 
-    test("Have a code? takes a typed code to its join sheet", async ({ page }) => {
-        await page.goto("/");
-        await page.getByLabel("Join code").fill("MAYA3X");
-        await expect(page).toHaveURL(/\/j\/MAYA3X$/);
-    });
+    test(
+        "Have a code? takes a typed code to its join sheet",
+        { tag: "@webkit" },
+        async ({ page }) => {
+            await page.goto("/");
+            await page.getByLabel("Join code").fill("MAYA3X");
+            await expect(page).toHaveURL(/\/j\/MAYA3X$/);
+        },
+    );
 });
 
 function cameraLive(page: Page): Promise<boolean> {

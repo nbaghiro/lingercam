@@ -73,7 +73,7 @@ import {
 import { setShotsLeft } from "@/uploads";
 
 const NAME_KEY = "guestName";
-const WAITING_POLL_MS = 15_000;
+const WAITING_POLL_MS = 12_000;
 
 type Step = "invite" | "name" | "camera" | "restore";
 

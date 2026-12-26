@@ -175,31 +175,46 @@ async function verify() {
 }
 
 switch (process.argv[2]) {
+    case "android":
     case "ios": {
-        const device = process.env.E2E_IOS_DEVICE;
+        const android = process.argv[2] === "android";
+        const device = android ? process.env.E2E_ANDROID_DEVICE : process.env.E2E_IOS_DEVICE;
         assert(
-            device && /^[0-9A-F-]{36}$/i.test(device),
-            "Set E2E_IOS_DEVICE to the test simulator UDID",
+            device && (android ? /^emulator-\d+$/ : /^[0-9A-F-]{36}$/i).test(device),
+            "Set E2E_ANDROID_DEVICE to the emulator serial or E2E_IOS_DEVICE to the simulator UDID",
         );
         const lock = resolve(tmpdir(), `linger-${device.toUpperCase()}`);
         mkdirSync(lock);
         try {
-            execFileSync("xcrun", ["simctl", "get_app_container", device, "app.lingercam"], {
-                stdio: "inherit",
-            });
+            if (android) {
+                assert.match(
+                    execFileSync("adb", ["-s", device, "shell", "pm", "path", "app.lingercam"], {
+                        encoding: "utf8",
+                    }),
+                    /package:/,
+                );
+                for (const port of [8170, 8171, 8173, 8174, 8176])
+                    execFileSync("adb", ["-s", device, "reverse", `tcp:${port}`, `tcp:${port}`]);
+            } else {
+                execFileSync("xcrun", ["simctl", "get_app_container", device, "app.lingercam"], {
+                    stdio: "ignore",
+                });
+            }
             execFileSync(
                 "pnpm",
                 [
                     "exec",
                     "playwright",
                     "test",
-                    "web.e2e.ts",
+                    "native.e2e.ts",
                     "--project=chromium",
                     "--forbid-only",
-                    "-g",
-                    "native release flows|iOS invite",
+                    ...process.argv.slice(3),
                 ],
-                { env: { ...process.env, E2E_MAESTRO: "1" }, stdio: "inherit" },
+                {
+                    env: { ...process.env, E2E_NATIVE: device },
+                    stdio: "inherit",
+                },
             );
         } finally {
             rmdirSync(lock);

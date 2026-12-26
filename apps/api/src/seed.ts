@@ -1016,14 +1016,37 @@ export async function leaveSeedGuests(device: string): Promise<void> {
     await moveSeedGuests(device, true);
 }
 
+async function restoreMobileFixtures() {
+    if (
+        !process.env.DEV_ROUTES ||
+        !/^postgres(?:ql)?:\/\/[^/]*@(localhost|127\.0\.0\.1):8172\/linger$/.test(
+            process.env.DATABASE_URL ?? "",
+        ) ||
+        !/^http:\/\/(localhost|127\.0\.0\.1):8174$/.test(
+            process.env.S3_ENDPOINT ?? "http://localhost:8174",
+        )
+    )
+        throw new Error("Expected local mobile fixtures");
+    await startQueue();
+    const host = await findOrCreateHost(DEMO_EMAIL, DEMO_NAME);
+    for (const spec of plan(new Date())) {
+        if (!["EMMADN", "TRVA7M", "MAYA3X", "SATWED"].includes(spec.code)) continue;
+        const event = await seedEvent(host.id, spec, false);
+        if (spec.state === "live") await scheduleReveal(event);
+    }
+    return { hostId: host.id, codes: ["EMMADN", "TRVA7M", "MAYA3X", "SATWED"] };
+}
+
 if (import.meta.main && isProduction) {
     log("error", "the demo seed doesn't run in production");
     process.exit(1);
 }
 
 if (import.meta.main) {
-    forgetLimits()
-        .then(() => seed(new Date(), { crowds: !process.argv.includes("--quick") }))
+    (process.argv.includes("--mobile")
+        ? restoreMobileFixtures()
+        : forgetLimits().then(() => seed(new Date(), { crowds: !process.argv.includes("--quick") }))
+    )
         .then(async (result) => {
             log("info", "seed done", result);
             await stopQueue();

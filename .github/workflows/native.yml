@@ -1,48 +1,85 @@
-name: Native builds
+name: Native journeys
 on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "21 6 * * *"
   workflow_dispatch:
     inputs:
-      ios_runner:
-        description: Mac runner for the iOS simulator build
+      suite:
+        description: Device journeys
         type: choice
-        default: macos-26-intel
-        options:
-          - macos-26-intel
-          - macos-26
+        options: [full, smoke]
+        default: full
+
 permissions:
   contents: read
+
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
+  device:
+    name: ${{ matrix.platform }} journeys
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: ios
-            runner: ${{ inputs.ios_runner == 'macos-26' && 'macos-26' || 'macos-26-intel' }}
+            runner: macos-26
           - platform: android
             runner: ubuntu-latest
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.platform == 'ios' && 120 || 60 }}
+    timeout-minutes: 210
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+      MAESTRO_CLI_NO_UPDATE_CHECK: "1"
+      SUITE: ${{ inputs.suite || (github.event_name == 'pull_request' && 'smoke' || 'full') }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
       - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
       - run: pnpm --filter app exec expo prebuild --platform ${{ matrix.platform }} --no-install
-      - if: matrix.platform == 'ios'
-        working-directory: apps/app/ios
-        run: pod install
-      - name: Compile the iOS simulator app
-        if: matrix.platform == 'ios'
-        working-directory: apps/app/ios
-        run: >-
-          xcodebuild -jobs 2 -workspace LingerCam.xcworkspace -scheme LingerCam
-          -configuration Debug -destination 'generic/platform=iOS Simulator'
-          ARCHS=arm64 CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
-          COMPILER_INDEX_STORE_ENABLE=NO -quiet build
-      - if: matrix.platform == 'android'
-        working-directory: apps/app/android
-        run: ./gradlew assembleDebug --no-daemon --max-workers=2
+      - name: Compile and install the app
+        run: bash scripts/native.sh ${{ matrix.platform }}
+      - name: Prepare disposable test services
+        run: |
+          pnpm --filter api db:migrate
+          pnpm --filter api seed:local
+          pnpm exec playwright install --with-deps chromium
+      - name: Exercise the installed build
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$BASE" ]] && ! git diff --quiet "$BASE"...HEAD -- apps/app apps/api packages/core scripts .github playwright.config.ts package.json pnpm-lock.yaml; then
+            SUITE=full
+          fi
+          export E2E_GATE="$SUITE"
+          if [[ "$SUITE" == smoke ]]; then
+            pnpm test:${{ matrix.platform }} --grep @smoke
+          else
+            pnpm test:${{ matrix.platform }}
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            test-results/**/flow.xml
+            test-results/*.json
+          retention-days: 7
+          if-no-files-found: error

@@ -6,6 +6,7 @@ const app = process.env.E2E_APP_URL ?? "http://localhost:8173";
 
 export default defineConfig({
     testDir: "apps",
+    outputDir: process.env.E2E_NATIVE ? "test-results/native" : "test-results/browser",
     testMatch: "**/*.e2e.ts",
     timeout: 300_000,
     expect: { timeout: 20_000 },
@@ -13,7 +14,7 @@ export default defineConfig({
     fullyParallel: false,
     workers: 1,
     retries: 0,
-    reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+    reporter: process.env.CI ? [["list"], ["./scripts/results.ts"]] : "list",
     use: {
         viewport: { width: 430, height: 932 },
         baseURL: app,
@@ -35,9 +36,8 @@ export default defineConfig({
         },
         {
             name: "webkit",
-            testMatch: /\/(site|home|guest|uploads)\.e2e\.ts$/,
-            grep: /site\.e2e|home\.e2e|closed event link|keyboard join|live and open:|an unknown code|offline with nothing cached: a line|an email link moves|Instagram's browser|IndexedDB refuses Blobs|from its first visit|whatever its last retry|reservation reply was lost|does open the camera|Home Screen|browser refuses|event screen fetched|server read before a reservation/,
-            use: { browserName: "webkit" },
+            grep: /@webkit\b|site\.e2e|home\.e2e/,
+            use: { browserName: "webkit", permissions: ["camera"] },
         },
     ],
     webServer: [

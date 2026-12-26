@@ -69,6 +69,9 @@ onFlowComplete:
 - runScript:
     file: outage.js
     env: { SECONDS: "60" }
+- scrollUntilVisible:
+    element: "Continue with email"
+    direction: DOWN
 - tapOn: "Continue with email"
 - waitForAnimationToEnd
 - tapOn: "you@example.com"
@@ -78,6 +81,9 @@ onFlowComplete:
     visible: "LingerCam couldn't reach the server.*"
     timeout: 30000
 - tapOn: { point: "50%,8%" }
+- scrollUntilVisible:
+    element: "Continue with email"
+    direction: DOWN
 - tapOn: "Continue with email"
 - assertVisible: "offline@example.com"
 - tapOn: { point: "50%,8%" }

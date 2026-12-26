@@ -24,6 +24,9 @@ appId: app.lingercam
     duration: 800
 - extendedWaitUntil: { visible: "You've been signed out.*", timeout: 20000 }
 - evalScript: ${output.email = 'limits+' + Date.now() + '@example.com'}
+- scrollUntilVisible:
+    element: "Continue with email"
+    direction: DOWN
 - tapOn: "Continue with email"
 # The sheet slides up as the keyboard opens; a tap taken mid-slide lands on a key.
 - waitForAnimationToEnd
@@ -40,7 +43,10 @@ appId: app.lingercam
     from:
       id: sheet-handle
     direction: DOWN
-- extendedWaitUntil: { visible: "Continue with email", timeout: 10000 }
+- extendedWaitUntil: { visible: "Continue with email|Events you joined", timeout: 10000 }
+- scrollUntilVisible:
+    element: "Continue with email"
+    direction: DOWN
 - tapOn: "Continue with email"
 - waitForAnimationToEnd
 - assertVisible: "limits.*@example.com"
@@ -81,4 +87,4 @@ appId: app.lingercam
     visible: "Please wait a few minutes before asking for another code."
     timeout: 10000
 - tapOn: { point: "50%,8%" }
-- extendedWaitUntil: { visible: "Continue with email", timeout: 10000 }
+- extendedWaitUntil: { visible: "Continue with email|Events you joined", timeout: 10000 }

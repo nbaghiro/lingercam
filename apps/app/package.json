@@ -75,8 +75,12 @@
     },
     "devDependencies": {
         "@expo/router-server": "58.0.20",
+        "@types/pngjs": "^6.0.5",
         "@types/react": "catalog:",
+        "jsqr": "^1.4.0",
+        "pngjs": "^7.0.0",
         "typescript": "catalog:",
-        "vitest": "catalog:"
+        "vitest": "catalog:",
+        "yaml": "^2.9.1"
     }
 }

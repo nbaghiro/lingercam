@@ -11,7 +11,7 @@ onFlowComplete:
 - runFlow: open.yaml
 - runFlow:
     when:
-      visible: "Continue with email"
+      visible: "Continue with email|Events you joined"
     commands:
       - runFlow: signin.yaml
 - extendedWaitUntil:

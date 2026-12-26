@@ -161,95 +161,105 @@ test("the reveal lands on the moment within seconds, with the server's three car
     for (const g of [ana, ben, cara]) expect(g.errors).toEqual([]);
 });
 
-test("photos still developing at the reveal join the moment, over a grid back at the top", async ({
-    browser,
-}) => {
-    const jpeg = readFileSync("brand/photos/b-cake.jpg");
-    const { code, token } = await makeEvent({
-        title: "Last orders",
-        revealMode: "at-end",
-        endsIn: 25_000,
-        shots: 10,
-    });
-    const ana = await guest(browser, code, "Ana");
-    await send(code, ana.device, "Ana", 4, jpeg);
-    await send(code, crypto.randomUUID(), "Ben", 4, jpeg);
-    await until(gallery(code, token), (g) => g.total === 8);
-
-    // Stands in for a busy worker: nothing is developed at the reveal, then two, then all eight.
-    let developed = 0;
-    await ana.context.route("**/v1/e/*/gallery*", async (route) => {
-        const response = await route.fetch();
-        const page = (await response.json()) as { kind: string; total: number; items?: unknown[] };
-        if (page.kind !== "photos" || !page.items) return route.fulfill({ response });
-        const items = page.items.slice(0, developed);
-        const mine = Math.min(developed, 4);
-        const photographers = developed > 4 ? 2 : Math.min(developed, 1);
-        return route.fulfill({
-            response,
-            json: {
-                ...page,
-                items,
-                total: developed,
-                pending: page.total - developed,
-                mine,
-                photographers,
-            },
+test(
+    "photos still developing at the reveal join the moment, over a grid back at the top",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const jpeg = readFileSync("brand/photos/b-cake.jpg");
+        const { code, token } = await makeEvent({
+            title: "Last orders",
+            revealMode: "at-end",
+            endsIn: 25_000,
+            shots: 10,
         });
-    });
-    await ana.page.goto(`/e/${code}`);
-    await expect(ana.page.getByLabel("8 photos developing")).toBeAttached();
-    const title = ana.page.getByRole("heading", { name: "Last orders" });
-    const atTop = await title.boundingBox();
-    await ana.page.mouse.move(200, 500);
-    await ana.page.mouse.wheel(0, 400);
-    await expect.poll(async () => (await title.boundingBox())?.y).not.toBe(atTop?.y);
+        const ana = await guest(browser, code, "Ana");
+        await send(code, ana.device, "Ana", 4, jpeg);
+        await send(code, crypto.randomUUID(), "Ben", 4, jpeg);
+        await until(gallery(code, token), (g) => g.total === 8);
 
-    await expect(ana.page.getByText("8 photos developing")).toBeVisible({ timeout: 45_000 });
-    await expect(ana.page.getByText("No photos were taken at this event.")).toHaveCount(0);
-    const newcomer = await ana.context.newPage();
-    await newcomer.goto(`/e/${code}`);
-    await expect(newcomer.getByText("8 photos developing")).toBeVisible();
-    developed = 2;
-    await expect(ana.page.getByText("2 moments, 1 photographer.")).toBeVisible();
-    expect((await title.boundingBox())?.y).toBe(atTop?.y);
-    developed = 8;
-    await expect(ana.page.getByText("8 moments, 2 photographers.")).toBeVisible();
-    await expect(ana.page.getByText("4 of these are yours.")).toBeVisible();
-    await expect(newcomer.getByText("8 moments, 2 photographers.")).toBeVisible();
-    await newcomer.close();
-    expect(ana.errors).toEqual([]);
-});
+        // Stands in for a busy worker: nothing is developed at the reveal, then two, then all eight.
+        let developed = 0;
+        await ana.context.route("**/v1/e/*/gallery*", async (route) => {
+            const response = await route.fetch();
+            const page = (await response.json()) as {
+                kind: string;
+                total: number;
+                items?: unknown[];
+            };
+            if (page.kind !== "photos" || !page.items) return route.fulfill({ response });
+            const items = page.items.slice(0, developed);
+            const mine = Math.min(developed, 4);
+            const photographers = developed > 4 ? 2 : Math.min(developed, 1);
+            return route.fulfill({
+                response,
+                json: {
+                    ...page,
+                    items,
+                    total: developed,
+                    pending: page.total - developed,
+                    mine,
+                    photographers,
+                },
+            });
+        });
+        await ana.page.goto(`/e/${code}`);
+        await expect(ana.page.getByLabel("8 photos developing")).toBeAttached();
+        const title = ana.page.getByRole("heading", { name: "Last orders" });
+        const atTop = await title.boundingBox();
+        await ana.page.mouse.move(200, 500);
+        await ana.page.mouse.wheel(0, 400);
+        await expect.poll(async () => (await title.boundingBox())?.y).not.toBe(atTop?.y);
 
-test("photos already on screen are never described as still to load", async ({ browser }) => {
-    const jpeg = readFileSync("brand/photos/b-cake.jpg");
-    const { code, token } = await makeEvent({ title: "Bad signal", revealMode: "right-away" });
-    const dev = await guest(browser, code, "Dev");
-    await send(code, dev.device, "Dev", 1, jpeg);
-    await until(gallery(code, token), (g) => g.kind === "photos" && g.total === 1);
-    await dev.page.goto(`/e/${code}`);
-    await expect(dev.page.getByLabel("Photo by Dev")).toBeVisible();
+        await expect(ana.page.getByText("8 photos developing")).toBeVisible({ timeout: 45_000 });
+        await expect(ana.page.getByText("No photos were taken at this event.")).toHaveCount(0);
+        const newcomer = await ana.context.newPage();
+        await newcomer.goto(`/e/${code}`);
+        await expect(newcomer.getByText("8 photos developing")).toBeVisible();
+        developed = 2;
+        await expect(ana.page.getByText("2 moments, 1 photographer.")).toBeVisible();
+        expect((await title.boundingBox())?.y).toBe(atTop?.y);
+        developed = 8;
+        await expect(ana.page.getByText("8 moments, 2 photographers.")).toBeVisible();
+        await expect(ana.page.getByText("4 of these are yours.")).toBeVisible();
+        await expect(newcomer.getByText("8 moments, 2 photographers.")).toBeVisible();
+        await newcomer.close();
+        expect(ana.errors).toEqual([]);
+    },
+);
 
-    await dev.page.route("**/v1/**", (route) => route.abort());
-    await expect(
-        dev.page.getByText(
-            "LingerCam can't be reached right now. New photos will show once it's back.",
-        ),
-    ).toBeVisible({ timeout: 45_000 });
-    await dev.context.setOffline(true);
-    await expect(
-        dev.page.getByText("You're offline. New photos will show when you're back online."),
-    ).toBeVisible();
-    await dev.page.getByRole("button", { name: "Try again" }).click();
-    await expect(
-        dev.page.getByText("You're offline. New photos will show when you're back online."),
-    ).toBeVisible();
-    await expect(dev.page.getByText(/The photos are ready/)).toHaveCount(0);
-    await dev.page.unroute("**/v1/**");
-    await dev.context.setOffline(false);
-    await expect(dev.page.getByRole("button", { name: "Try again" })).toHaveCount(0);
-    await expect(dev.page.getByLabel("Photo by Dev")).toBeVisible();
-});
+test(
+    "photos already on screen are never described as still to load",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const jpeg = readFileSync("brand/photos/b-cake.jpg");
+        const { code, token } = await makeEvent({ title: "Bad signal", revealMode: "right-away" });
+        const dev = await guest(browser, code, "Dev");
+        await send(code, dev.device, "Dev", 1, jpeg);
+        await until(gallery(code, token), (g) => g.kind === "photos" && g.total === 1);
+        await dev.page.goto(`/e/${code}`);
+        await expect(dev.page.getByLabel("Photo by Dev")).toBeVisible();
+
+        await dev.page.route("**/v1/**", (route) => route.abort());
+        await expect(
+            dev.page.getByText(
+                "LingerCam can't be reached right now. New photos will show once it's back.",
+            ),
+        ).toBeVisible({ timeout: 45_000 });
+        await dev.context.setOffline(true);
+        await expect(
+            dev.page.getByText("You're offline. New photos will show when you're back online."),
+        ).toBeVisible();
+        await dev.page.getByRole("button", { name: "Try again" }).click();
+        await expect(
+            dev.page.getByText("You're offline. New photos will show when you're back online."),
+        ).toBeVisible();
+        await expect(dev.page.getByText(/The photos are ready/)).toHaveCount(0);
+        await dev.page.unroute("**/v1/**");
+        await dev.context.setOffline(false);
+        await expect(dev.page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+        await expect(dev.page.getByLabel("Photo by Dev")).toBeVisible();
+    },
+);
 
 test("a right-away event reads Live while shooting and closes with the night's line", async ({
     browser,

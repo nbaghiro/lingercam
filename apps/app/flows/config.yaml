@@ -21,7 +21,7 @@ flows:
   - moderation.yaml
   - manage.yaml
 executionOrder:
-  continueOnFailure: false
+  continueOnFailure: true
   flowsOrder:
     - account
     - delete-account

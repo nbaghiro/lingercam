@@ -1,7 +1,7 @@
 appId: app.lingercam
 ---
 # The host removes one guest from a photo's menu and another by holding their name in People, then
-# a guest hides someone's photos on their phone. It changes the seed, so reseed before a rerun.
+# a guest hides someone's photos on their phone.
 - runFlow: open.yaml
 - openLink: linger://dev/power
 - runFlow:
