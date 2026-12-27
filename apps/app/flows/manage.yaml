@@ -89,7 +89,7 @@ onFlowComplete:
     when:
       platform: Android
     file: verify-invite.yaml
-    env: { RESET: "1" }
+    env: { EVENT_NAME: "Game.check" }
 - tapOn: "Reveal.*"
 - waitForAnimationToEnd
 - assertVisible: "Right away, Can't move the reveal earlier once guests are shooting."
@@ -123,18 +123,6 @@ onFlowComplete:
 - tapOn: "Show code"
 - assertVisible: ".*Code ${output.spaced}.*"
 - tapOn: "Back"
-- tapOn:
-    text: "Copy link"
-    waitToSettleTimeoutMs: 300
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - assertVisible: "Link copied"
-- runFlow:
-    when:
-      platform: Android
-    file: verify-invite.yaml
 
 - tapOn: "End now"
 - assertVisible: "End the event now.*"
@@ -162,6 +150,30 @@ onFlowComplete:
     timeout: 15000
 - evalScript: ${output.id = null}
 - assertNotVisible: "Game.check.*"
+
+- runScript:
+    file: event.js
+    env: { STEP: create }
+- openLink: linger://e/${output.code}
+- extendedWaitUntil: { visible: "Upload.check", timeout: 20000 }
+- tapOn: "Manage"
+- tapOn:
+    text: "Copy link"
+    waitToSettleTimeoutMs: 300
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Link copied"
+- runFlow:
+    when:
+      platform: Android
+    file: verify-invite.yaml
+    env: { EVENT_NAME: "Upload.check" }
+- tapOn: { point: "50%,8%" }
+- extendedWaitUntil: { notVisible: "Name, Upload.check", timeout: 10000 }
+- tapOn: "Back|Back to your events"
+- extendedWaitUntil: { visible: "Your.events", timeout: 15000 }
 
 - openLink: linger://e/EMMADN
 - extendedWaitUntil:
