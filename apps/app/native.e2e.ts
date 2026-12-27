@@ -22,6 +22,7 @@ const helpers = new Set([
     "open.yaml",
     "signin.yaml",
     "pick-photo.yaml",
+    "verify-invite.yaml",
     "moderation-confirm.yaml",
     "config.yaml",
 ]);

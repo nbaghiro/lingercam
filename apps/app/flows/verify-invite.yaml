@@ -1,0 +1,37 @@
+appId: app.lingercam
+env:
+  RESET: ${RESET || "0"}
+---
+- scrollUntilVisible:
+    element: "Name, Game.check"
+    direction: UP
+- tapOn: "Name, Game.check"
+- extendedWaitUntil: { visible: "Save", timeout: 10000 }
+- waitForAnimationToEnd
+- eraseText: 60
+- longPressOn:
+    text: "Name"
+    below: "Name"
+- tapOn: "Paste"
+- assertVisible: "http://localhost:8173/j/${output.code}"
+- runFlow:
+    when:
+      true: ${RESET === "1"}
+    commands:
+      - eraseText: 60
+      - inputText: "Reset"
+      - longPressOn: "Reset"
+      - runFlow:
+          when:
+            visible: "Select all"
+          commands:
+            - tapOn: "Select all"
+      - tapOn: "Cut"
+- pressKey: Back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Save"
+    commands:
+      - tapOn: "Back"
+- assertVisible: "Name, Game.check"

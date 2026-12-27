@@ -81,10 +81,14 @@ appId: app.lingercam
     visible: "Emma & Daniel's Wedding.day"
     timeout: 10000
 
-- scrollUntilVisible:
-    element: "Watch the recap"
-    direction: UP
-- tapOn: "Watch the recap"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Watch the recap"
+    enabled: true
+    waitToSettleTimeoutMs: 300
+- extendedWaitUntil:
+    notVisible: "Watch the recap"
+    timeout: 10000
 - extendedWaitUntil:
     visible: "Save photo"
     timeout: 10000
@@ -117,7 +121,7 @@ appId: app.lingercam
           appId: com.apple.mobileslideshow
       # The first time, Photos covers itself with "What's New" a moment after it looks ready.
       - extendedWaitUntil:
-          visible: "What.s New in Photos|Collections"
+          visible: "What.s New in Photos|Collections|Photos|Library|Albums"
           timeout: 20000
       - extendedWaitUntil:
           visible: "What.s New in Photos"
@@ -128,7 +132,11 @@ appId: app.lingercam
             visible: "What.s New in Photos"
           commands:
             - tapOn: "Continue"
-      - tapOn: "Collections"
+      - runFlow:
+          when:
+            visible: "Collections"
+          commands:
+            - tapOn: "Collections"
       - scrollUntilVisible:
           element: "Emma & Daniel's Wedding day"
           direction: DOWN
