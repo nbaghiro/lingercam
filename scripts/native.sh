@@ -1,6 +1,16 @@
 set -euo pipefail
 [[ "$CI" == true && "$GITHUB_ACTIONS" == true ]]
 cd "$GITHUB_WORKSPACE"
+if [[ "$1" == build-ios ]]; then
+  xcodebuild -version
+  [[ "$(uname -m)" == arm64 ]]
+  (cd apps/app/ios && pod install && xcodebuild -jobs 3 -workspace LingerCam.xcworkspace -scheme LingerCam \
+    -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" \
+    ARCHS=arm64 CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO -quiet build)
+  tar -cf "$RUNNER_TEMP/simulator-app.tar" -C "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" LingerCam.app
+  exit 0
+fi
+
 curl -fLsS --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.12.1/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
 echo "54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
 unzip -qo "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
@@ -54,10 +64,7 @@ if [[ "$1" == android ]]; then
     adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/DCIM/$name.jpg"
   done
 elif [[ "$1" == ios ]]; then
-  [[ "$(uname -m)" == arm64 ]]
-  (cd apps/app/ios && pod install && xcodebuild -jobs 3 -workspace LingerCam.xcworkspace -scheme LingerCam \
-    -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" \
-    ARCHS=arm64 CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO -quiet build)
+  tar -xf "$RUNNER_TEMP/simulator-app.tar" -C "$RUNNER_TEMP"
   runtime=$(xcrun simctl list runtimes -j | jq -er --arg major "$IOS_RUNTIME" '
     [.runtimes[] | select(.isAvailable and (.name | startswith("iOS " + $major + ".")))]
     | max_by(.version | split(".") | map(tonumber)) | .identifier')
@@ -67,7 +74,7 @@ elif [[ "$1" == ios ]]; then
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b
   xcrun simctl addmedia "$udid" brand/photos/b-cake.jpg brand/photos/b-cup.jpg
-  app="$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/LingerCam.app"
+  app="$RUNNER_TEMP/LingerCam.app"
   xcrun simctl install "$udid" "$app"
   echo "MAESTRO_OPTS=-Xmx512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2" >> "$GITHUB_ENV"
   echo "MAESTRO_DRIVER_STARTUP_TIMEOUT=240000" >> "$GITHUB_ENV"

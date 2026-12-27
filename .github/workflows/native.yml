@@ -30,23 +30,46 @@ concurrency:
   group: native-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.sha || 'current' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  EXPO_NO_TELEMETRY: "1"
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_CLI_NO_UPDATE_CHECK: "1"
+  IOS_RUNTIME: ${{ inputs.ios_runtime || '18' }}
+  S3_REGION: us-east-1
+  SUITE: ${{ inputs.suite || (github.event_name == 'pull_request' && 'smoke' || 'full') }}
+
 jobs:
-  device:
-    name: ${{ matrix.platform }} journeys
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: ${{ fromJSON(inputs.platform == 'ios' && '["ios"]' || inputs.platform == 'android' && '["android"]' || '["ios","android"]') }}
-    runs-on: ${{ matrix.platform == 'android' && 'ubuntu-latest' || inputs.ios_runtime == '26' && 'macos-26' || 'macos-15' }}
+  build-ios:
+    if: inputs.platform != 'android'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: pnpm --filter app exec expo prebuild --platform ios --no-install
+      - run: bash scripts/native.sh build-ios
+      - uses: actions/upload-artifact@v7
+        with:
+          name: simulator-app
+          path: ${{ runner.temp }}/simulator-app.tar
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  ios:
+    name: ios journeys
+    needs: build-ios
+    runs-on: ${{ inputs.ios_runtime == '26' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 210
     env:
-      EXPO_NO_TELEMETRY: "1"
-      MAESTRO_CLI_NO_ANALYTICS: "1"
-      MAESTRO_CLI_NO_UPDATE_CHECK: "1"
-      IOS_RUNTIME: ${{ inputs.ios_runtime || '18' }}
-      S3_REGION: us-east-1
-      SUITE: ${{ inputs.suite || (github.event_name == 'pull_request' && 'smoke' || 'full') }}
-    steps:
+      PLATFORM: ios
+    steps: &journeys
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -60,13 +83,19 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Select the simulator toolchain
-        if: matrix.platform == 'ios' && env.IOS_RUNTIME == '18'
+        if: env.PLATFORM == 'ios' && env.IOS_RUNTIME == '18'
         run: echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: cp .env.example .env
-      - run: pnpm --filter app exec expo prebuild --platform ${{ matrix.platform }} --no-install
-      - name: Compile and install the app
-        run: bash scripts/native.sh ${{ matrix.platform }}
+      - if: env.PLATFORM == 'ios'
+        uses: actions/download-artifact@v8
+        with:
+          name: simulator-app
+          path: ${{ runner.temp }}
+      - if: env.PLATFORM == 'android'
+        run: pnpm --filter app exec expo prebuild --platform android --no-install
+      - name: Install the app and start local dependencies
+        run: bash scripts/native.sh "$PLATFORM"
       - name: Prepare disposable test services
         run: |
           pnpm --filter api db:migrate
@@ -84,14 +113,14 @@ jobs:
           fi
           export E2E_GATE="$SUITE"
           if [[ "$SUITE" == smoke ]]; then
-            pnpm test:${{ matrix.platform }} --grep @smoke
+            pnpm test:${{ env.PLATFORM }} --grep @smoke
           else
-            pnpm test:${{ matrix.platform }}
+            pnpm test:${{ env.PLATFORM }}
           fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: native-${{ matrix.platform }}-${{ github.run_attempt }}
+          name: native-${{ env.PLATFORM }}-${{ github.run_attempt }}
           path: |
             test-results/**/flow.xml
             test-results/*.json
@@ -100,3 +129,12 @@ jobs:
             test-results/boot/**/maestro.log
           retention-days: 7
           if-no-files-found: error
+
+  android:
+    name: android journeys
+    if: inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    env:
+      PLATFORM: android
+    steps: *journeys

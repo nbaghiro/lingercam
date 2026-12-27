@@ -1106,7 +1106,7 @@ unchecked.
 
 ## Change log
 
-- 2026-12-27. Hosted iOS 26 smoke testing stalled during XCTest startup. CI now creates a dedicated simulator on iOS 18 by default. Keep [device checks](qa.md) open pending evidence.
+- 2026-12-27. Hosted iOS 26 smoke testing stalled during XCTest startup. CI now creates a dedicated simulator on iOS 18 by default. Compile separately on macOS 26 because Xcode 26.3 rejects the Expo JSI module during Swift concurrency checking. Keep [device checks](qa.md) open pending evidence.
 - 2026-12-26. The [staging QA matrix](qa.md) maps the 14 tickets to test suites and release checks. The Render staging health, site and invite URLs returned 404. Keep signed-device and operator items open.
 
 - 2026-12-25: the reveal moment merged with main. Its items, first written as F81 to F83, are now
