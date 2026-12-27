@@ -12,6 +12,11 @@ on:
         type: choice
         options: [both, android, ios]
         default: both
+      ios_runtime:
+        description: iOS simulator major version
+        type: choice
+        options: ["18", "26"]
+        default: "18"
       suite:
         description: Device journeys
         type: choice
@@ -32,12 +37,13 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platform == 'ios' && '["ios"]' || inputs.platform == 'android' && '["android"]' || '["ios","android"]') }}
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'android' && 'ubuntu-latest' || inputs.ios_runtime == '26' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 210
     env:
       EXPO_NO_TELEMETRY: "1"
       MAESTRO_CLI_NO_ANALYTICS: "1"
       MAESTRO_CLI_NO_UPDATE_CHECK: "1"
+      IOS_RUNTIME: ${{ inputs.ios_runtime || '18' }}
       S3_REGION: us-east-1
       SUITE: ${{ inputs.suite || (github.event_name == 'pull_request' && 'smoke' || 'full') }}
     steps:
@@ -53,6 +59,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Select the simulator toolchain
+        if: matrix.platform == 'ios' && env.IOS_RUNTIME == '18'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: cp .env.example .env
       - run: pnpm --filter app exec expo prebuild --platform ${{ matrix.platform }} --no-install

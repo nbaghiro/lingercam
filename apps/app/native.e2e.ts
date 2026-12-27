@@ -110,7 +110,6 @@ async function maestro(serial: string, flow: string, info: TestInfo, invite = fa
         "--debug-output",
         info.outputPath("debug"),
     ];
-    if (!android && process.env.E2E_BOOTSTRAP) args.push("--no-reinstall-driver");
     if (invite) args.push("-e", "BROWSER_GUESTS=" + (flow === "manage" ? "1" : "2"));
     if (invite && flow === "account" && !android) args.push("-e", "TEST_PICKER=1");
     const result = await run("maestro", [...args, `${dir}/${flow}.yaml`], {

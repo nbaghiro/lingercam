@@ -810,3 +810,4 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-25. Only me guests receive reveal notices without event totals. CI uses the full
   local seed to verify paging and return to the same place in the 3,012-photo gallery.
 - 2026-12-26. Staging QA covers concurrent joins, open viewers losing access, account changes during uploads, real storage outages, service-worker upgrades and restart across reveal. CI runs the installed app on both simulator platforms. See [QA evidence](qa.md) for the ticket mapping and remaining release checks.
+- 2026-12-27. Use a fresh iPhone 16e on iOS 18 for routine CI after hosted XCTest startup failures on iOS 26. Keep the newer runtime selectable for compatibility runs.

@@ -58,7 +58,12 @@ elif [[ "$1" == ios ]]; then
   (cd apps/app/ios && pod install && xcodebuild -jobs 3 -workspace LingerCam.xcworkspace -scheme LingerCam \
     -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" \
     ARCHS=arm64 CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO -quiet build)
-  udid=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last.udid')
+  runtime=$(xcrun simctl list runtimes -j | jq -er --arg major "$IOS_RUNTIME" '
+    [.runtimes[] | select(.isAvailable and (.name | startswith("iOS " + $major + ".")))]
+    | max_by(.version | split(".") | map(tonumber)) | .identifier')
+  udid=$(xcrun simctl create LingerCam com.apple.CoreSimulator.SimDeviceType.iPhone-16e "$runtime")
+  xcodebuild -version
+  echo "Using $runtime"
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b
   xcrun simctl addmedia "$udid" brand/photos/b-cake.jpg brand/photos/b-cup.jpg
