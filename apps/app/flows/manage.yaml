@@ -119,7 +119,9 @@ onFlowComplete:
 - tapOn: "Show code"
 - assertVisible: ".*Code ${output.spaced}.*"
 - tapOn: "Back"
-- tapOn: "Copy link"
+- tapOn:
+    text: "Copy link"
+    waitToSettleTimeoutMs: 300
 - runFlow:
     when:
       platform: iOS
