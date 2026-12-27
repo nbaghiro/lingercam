@@ -1,0 +1,16 @@
+appId: app.lingercam
+env:
+  EMBEDDED_IOS: ${EMBEDDED_IOS || "0"}
+  METRO_PORT: ${METRO_PORT || "8173"}
+---
+- runFlow:
+    when:
+      true: ${EMBEDDED_IOS === "1"}
+    commands:
+      - extendedWaitUntil: { visible: "Load embedded bundle", timeout: 30000 }
+      - tapOn: "Load embedded bundle"
+- runFlow:
+    when:
+      true: ${EMBEDDED_IOS !== "1"}
+    commands:
+      - openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1

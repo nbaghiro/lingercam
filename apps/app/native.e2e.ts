@@ -20,6 +20,7 @@ const manifest = z
 const flows = manifest.executionOrder.flowsOrder;
 const helpers = new Set([
     "open.yaml",
+    "load-bundle.yaml",
     "signin.yaml",
     "pick-photo.yaml",
     "verify-invite.yaml",
@@ -111,6 +112,7 @@ async function maestro(serial: string, flow: string, info: TestInfo, invite = fa
         "--debug-output",
         info.outputPath("debug"),
     ];
+    if (!android && process.env.E2E_IOS_EMBEDDED === "1") args.push("-e", "EMBEDDED_IOS=1");
     if (invite) args.push("-e", "BROWSER_GUESTS=" + (flow === "manage" ? "1" : "2"));
     if (invite && flow === "account" && !android) args.push("-e", "TEST_PICKER=1");
     const result = await run("maestro", [...args, `${dir}/${flow}.yaml`], {

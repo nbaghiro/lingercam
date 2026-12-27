@@ -1,6 +1,4 @@
 appId: app.lingercam
-env:
-  METRO_PORT: ${METRO_PORT || "8173"}
 onFlowComplete:
   - runScript:
       file: outage.js
@@ -40,7 +38,7 @@ onFlowComplete:
     env: { SECONDS: "300" }
 - launchApp:
     stopApp: true
-- openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
+- runFlow: load-bundle.yaml
 - runFlow:
     when:
       visible: "Open in .LingerCam.\\?"

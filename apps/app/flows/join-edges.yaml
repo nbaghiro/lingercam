@@ -2,8 +2,6 @@
 # camera denied at the system prompt. Clears the install, so the camera permission is unasked,
 # and signs out with this run's id from the missing page.
 appId: app.lingercam
-env:
-  METRO_PORT: ${METRO_PORT || "8173"}
 onFlowComplete:
   - runScript:
       file: outage.js
@@ -18,8 +16,12 @@ onFlowComplete:
     permissions:
       all: allow
       camera: unset
-- stopApp
-- openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - stopApp
+- runFlow: load-bundle.yaml
 - extendedWaitUntil:
     visible: "Open|This is the developer menu.*|Toggle performance monitor|Continue with email"
     timeout: 120000

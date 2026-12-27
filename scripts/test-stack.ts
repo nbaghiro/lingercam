@@ -6,20 +6,25 @@ import { once } from "node:events";
 
 async function boot(device: string) {
     const android = device.startsWith("emulator-");
-    const platform = android ? "android" : "ios";
-    const manifest = await fetch("http://localhost:8173", {
-        headers: { "expo-platform": platform, accept: "application/expo+json" },
-    });
-    assert(manifest.ok, "Metro manifest unavailable");
-    const data: unknown = await manifest.json();
-    assert(data && typeof data === "object" && "launchAsset" in data);
-    const asset = data.launchAsset;
-    assert(asset && typeof asset === "object" && "url" in asset && typeof asset.url === "string");
-    const url = new URL(asset.url);
-    assert(["localhost", "127.0.0.1"].includes(url.hostname), "Expected loopback Metro bundle");
-    const bundle = await fetch(url);
-    assert(bundle.ok, "Native bundle failed to compile");
-    await bundle.arrayBuffer();
+    const embedded = !android && process.env.E2E_IOS_EMBEDDED === "1";
+    if (!embedded) {
+        const platform = android ? "android" : "ios";
+        const manifest = await fetch("http://localhost:8173", {
+            headers: { "expo-platform": platform, accept: "application/expo+json" },
+        });
+        assert(manifest.ok, "Metro manifest unavailable");
+        const data: unknown = await manifest.json();
+        assert(data && typeof data === "object" && "launchAsset" in data);
+        const asset = data.launchAsset;
+        assert(
+            asset && typeof asset === "object" && "url" in asset && typeof asset.url === "string",
+        );
+        const url = new URL(asset.url);
+        assert(["localhost", "127.0.0.1"].includes(url.hostname), "Expected loopback Metro bundle");
+        const bundle = await fetch(url);
+        assert(bundle.ok, "Native bundle failed to compile");
+        await bundle.arrayBuffer();
+    }
     mkdirSync("test-results", { recursive: true });
     try {
         if (android) {
@@ -39,6 +44,7 @@ async function boot(device: string) {
                 "--flatten-debug-output",
                 "--debug-output",
                 "test-results/boot",
+                ...(embedded ? ["-e", "EMBEDDED_IOS=1"] : []),
                 "apps/app/flows/open.yaml",
             ],
             { timeout: android ? 240_000 : 420_000, stdio: "inherit" },

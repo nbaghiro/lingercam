@@ -75,7 +75,13 @@ elif [[ "$1" == ios ]]; then
   xcrun simctl bootstatus "$udid" -b
   xcrun simctl addmedia "$udid" brand/photos/b-cake.jpg brand/photos/b-cup.jpg
   app="$RUNNER_TEMP/LingerCam.app"
+  (cd apps/app && EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL=http://localhost:8171 pnpm exec expo export:embed \
+    --entry-file "$(node -p "require.resolve('expo-router/entry')")" --platform ios --dev true \
+    --bundle-output "$app/main.jsbundle" --assets-dest "$app" --max-workers 2)
+  plutil -replace EXDevClientEmbeddedBundle -bool YES "$app/Info.plist"
+  codesign --force --sign - --preserve-metadata=entitlements "$app"
   xcrun simctl install "$udid" "$app"
+  echo "E2E_IOS_EMBEDDED=1" >> "$GITHUB_ENV"
   echo "MAESTRO_OPTS=-Xmx512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2" >> "$GITHUB_ENV"
   echo "MAESTRO_DRIVER_STARTUP_TIMEOUT=240000" >> "$GITHUB_ENV"
   echo "E2E_IOS_APP=$app" >> "$GITHUB_ENV"
