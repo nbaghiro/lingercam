@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import {
     call,
     eventsForFile,
@@ -884,6 +884,96 @@ test.describe("the guest home", () => {
         await expect(page.getByRole("button", { name: /^Dropped party\./ })).toHaveCount(0);
         await page.getByRole("button", { name: /^Kept party\./ }).click();
         await expect(page).toHaveURL(new RegExp(`/e/${kept.code}`));
+    });
+
+    test("an event joined right after the list loaded is on it, under its state", async ({
+        page,
+    }) => {
+        const now = await makeEvent({ title: "Tonight" });
+        const later = await makeEvent({
+            title: "Next week",
+            startsIn: 2 * 60 * MINUTE,
+            endsIn: 6 * 60 * MINUTE,
+        });
+        await joinInBrowser(page, now.code, "Cy");
+        await page.goto("/");
+        await expect(page.getByRole("button", { name: /^Tonight\./ })).toBeVisible();
+        await page.getByLabel("Join code").fill(later.code);
+        await page.getByRole("button", { name: "Join as Cy" }).click();
+        await expect(page).toHaveURL(new RegExp(`/e/${later.code}$`));
+        await page.goBack();
+        await expect(page).toHaveURL(/\/$/);
+        await expect(page.getByRole("button", { name: /^Next week\. Camera opens/ })).toBeVisible();
+        const lines = await page
+            .getByText(/^(Live now|Tonight|Coming up|Next week)$/)
+            .allTextContents();
+        expect(lines).toEqual(["Live now", "Tonight", "Coming up", "Next week"]);
+    });
+
+    test("with no connection the events joined stay listed after a reload", async ({ page }) => {
+        const event = await makeEvent({ title: "Cabin weekend" });
+        await joinInBrowser(page, event.code, "Cy");
+        await page.goto("/");
+        const row = page.getByRole("button", { name: /^Cabin weekend\. Camera open$/ });
+        await expect(row).toBeVisible();
+        let refused = 0;
+        await page.route(`${API}/v1/joined`, (route) => {
+            refused += 1;
+            return route.abort();
+        });
+        await page.reload();
+        await expect(row).toBeVisible();
+        await expect.poll(() => refused).toBeGreaterThan(0);
+        await expect(row).toBeVisible();
+    });
+
+    test("an event this browser has no place in any more leaves the list", async ({ page }) => {
+        const removed = await makeEvent({ title: "Removed party" });
+        const moved = await makeEvent({ title: "Moved party" });
+        for (const event of [removed, moved]) await joinInBrowser(page, event.code, "Cy");
+        const asked = page.waitForRequest(`${API}/v1/joined`);
+        await page.goto("/");
+        const here = (await asked).headers()["x-device"] ?? "";
+        const removedRow = page.getByRole("button", { name: /^Removed party\./ });
+        const movedRow = page.getByRole("button", { name: /^Moved party\./ });
+        await expect(removedRow).toBeVisible();
+        await expect(movedRow).toBeVisible();
+
+        const me = await call("GET", `/v1/e/${removed.code}/me`, { device: here });
+        const { id } = me.guest as { id: string };
+        await call("DELETE", `/v1/events/${removed.id}/guests/${id}`, { token: removed.token });
+        await removedRow.click();
+        await expect(page.getByText("The host removed you from this event.")).toBeVisible();
+        await page.goBack();
+        await expect(movedRow).toBeVisible();
+        await expect(removedRow).toHaveCount(0);
+
+        const email = `away-${crypto.randomUUID().slice(0, 8)}@example.com`;
+        await call("POST", `/v1/e/${moved.code}/email`, { device: here, body: { email } });
+        await call("POST", `/v1/e/${moved.code}/restore/send`, { body: { email } });
+        const token = /\?restore=([A-Za-z0-9_-]+)/.exec(await mail(email, /on this device$/))?.[1];
+        await call("POST", `/v1/e/${moved.code}/restore`, { body: { token, device: device() } });
+        await movedRow.click();
+        await expect(page).toHaveURL(new RegExp(`/j/${moved.code}$`));
+        await page.goBack();
+        await expect(page).toHaveURL(/\/$/);
+        await expect(movedRow).toHaveCount(0);
+    });
+
+    test("a list that couldn't load comes back with the connection", async ({ page, context }) => {
+        const event = await makeEvent({ title: "Back online" });
+        const refuse = (route: Route) => route.abort();
+        await page.route(`${API}/v1/joined`, refuse);
+        await joinInBrowser(page, event.code, "Cy");
+        const failed = page.waitForEvent("requestfailed", (r) => r.url() === `${API}/v1/joined`);
+        await page.goto("/");
+        await failed;
+        const row = page.getByRole("button", { name: /^Back online\./ });
+        await expect(row).toHaveCount(0);
+        await context.setOffline(true);
+        await page.unroute(`${API}/v1/joined`, refuse);
+        await context.setOffline(false);
+        await expect(row).toBeVisible();
     });
 
     test("Have a code? takes a typed code to its join sheet", async ({ page }) => {

@@ -801,11 +801,20 @@ eventRoutes.get("/v1/e/:code", async (c) => {
 eventRoutes.get("/v1/joined", async (c) => {
     const device = deviceOf(c);
     if (!device) throw new ApiError(401, "no-device", "This request needs a device id.");
+    const host = await currentHost(c);
     const rows = await db
         .select({ event: events, guest: guests })
         .from(guests)
         .innerJoin(events, eq(events.id, guests.eventId))
-        .where(and(eq(guests.device, device), eq(guests.isHost, false), isNull(events.suspendedAt)))
+        .where(
+            and(
+                eq(guests.device, device),
+                eq(guests.isHost, false),
+                isNull(events.suspendedAt),
+                // A signed-in host has their own events in GET /v1/events.
+                host ? ne(events.hostId, host.id) : undefined,
+            ),
+        )
         .orderBy(desc(guests.joinedAt))
         .limit(100);
     const out: EventSummary[] = [];

@@ -208,6 +208,8 @@ export function loadSession(): Promise<void> {
         .then((raw) => {
             const parsed = raw ? SessionResponse.safeParse(JSON.parse(raw)) : null;
             publish(parsed?.success ? parsed.data : null);
+            // The splash can give up waiting, and the list was then asked for as no one.
+            if (current) invalidate("joined");
         })
         .catch(() => publish(null));
     return loading;
@@ -220,7 +222,8 @@ async function saveSession(next: Session | null): Promise<void> {
     if (changed) {
         // What an event shows depends on who is looking.
         for (const listener of accountListeners) listener();
-        for (const prefix of ["summary:", "me:", "people:", "highlights:"]) invalidate(prefix);
+        for (const prefix of ["summary:", "me:", "people:", "highlights:", "joined"])
+            invalidate(prefix);
     }
     if (next) await secret.set(JSON.stringify(next));
     else await secret.remove();
@@ -623,11 +626,12 @@ async function forgetEvents(codes: readonly string[], gone = false): Promise<voi
             );
         }
     }
+    invalidate("joined");
     for (const forget of forgetters) forget(codes, gone);
 }
 
 const FRESH_MS = 30_000;
-const PERSISTED = /^(summary|me):/;
+const PERSISTED = /^(summary:|me:|joined$)/;
 const persistKey = (key: string) => `cache:${key}`;
 
 interface Entry {

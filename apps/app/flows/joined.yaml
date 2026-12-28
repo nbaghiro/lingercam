@@ -1,0 +1,127 @@
+# The events a guest joined stay on Welcome after a reinstall, and each opens as the same guest.
+# Clearing the state reinstalls the app on iOS; on Android it wipes the data and the keystore keys,
+# which is what an uninstall takes too.
+appId: app.lingercam
+env:
+  METRO_PORT: ${METRO_PORT || "8173"}
+---
+- runFlow: open.yaml
+- openLink: linger://dev/out
+- runFlow:
+    when:
+      visible: "Open in .LingerCam.\\?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible: "Events you.joined"
+
+# An event with the camera open, where this guest takes a photo.
+- openLink: linger://j/BRNCH5
+- extendedWaitUntil:
+    visible: "You're invited to shoot Sunday.brunch"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Open camera"
+- extendedWaitUntil:
+    visible: "What should we call.you\\?"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Your name"
+- inputText: "Robin"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "12 shots left"
+    timeout: 20000
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "11 shots left"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Most recent photo. See the event"
+    timeout: 30000
+
+# Another host's event that hasn't started.
+- openLink: linger://j/DNNR7T
+- extendedWaitUntil:
+    visible: "You're invited to shoot Dinner at.ours"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Join as Robin"
+- extendedWaitUntil:
+    visible: "Your roll: 0 taken, .*"
+    timeout: 20000
+
+# Both are listed at once, in the groups a host's own events use, above the sign-in.
+- openLink: linger://nowhere
+- extendedWaitUntil:
+    visible: "Go to LingerCam"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Go to LingerCam"
+- extendedWaitUntil:
+    visible: "Dinner at.ours\\. Camera opens .*"
+    timeout: 20000
+- assertVisible:
+    text: "Sunday.brunch\\. Camera open"
+    below: "Live now"
+- assertVisible:
+    text: "Dinner at.ours\\. Camera opens .*"
+    below: "Coming up"
+
+- launchApp:
+    clearState: true
+- runFlow: open.yaml
+- extendedWaitUntil:
+    visible: "Events you.joined"
+    timeout: 20000
+- assertVisible:
+    text: "Sunday.brunch\\. Camera open"
+    below: "Live now"
+- scrollUntilVisible:
+    element: "Continue with email"
+    direction: DOWN
+- assertVisible:
+    text: "Continue with email"
+    below: "Dinner at.ours\\. Camera opens .*"
+- scrollUntilVisible:
+    element: "Sunday.brunch\\. Camera open"
+    direction: UP
+- tapOn: "Sunday.brunch\\. Camera open"
+- extendedWaitUntil:
+    visible: "Your roll: 1 taken, 11 left"
+    timeout: 20000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Dinner at.ours\\. Camera opens .*"
+    timeout: 20000
+- tapOn: "Dinner at.ours\\. Camera opens .*"
+- extendedWaitUntil:
+    visible: "Your roll: 0 taken, .*"
+    timeout: 20000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Events you.joined"
+    timeout: 20000
+
+# Signed in as the host of the first event, only the other host's is listed as joined.
+# On Android, Maestro types a key every few seconds in the first launch after a wipe and times out.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow: open.yaml
+- runFlow: signin.yaml
+- scrollUntilVisible:
+    element: "Dinner at.ours\\. Camera opens .*"
+    direction: DOWN
+    timeout: 120000
+- assertVisible: "Events you.joined"
+- assertNotVisible: "Sunday.brunch\\. Camera open"
+
+- openLink: linger://dev/out
+- extendedWaitUntil:
+    visible: "Continue with email"
+    timeout: 30000

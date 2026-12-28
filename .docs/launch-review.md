@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-25. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-28. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -229,6 +229,9 @@ These stop submission or break a promise the product makes.
       2026-12-25: `gallery.yaml` and the new `gallery-error.yaml`, `like-offline.yaml` and
       `people.yaml` pass twice from a fresh seed on the emulator. Android asks nothing before saving,
       so `gallery.yaml` checks a refused Photos permission on iOS only.
+      2026-12-28: the new `joined.yaml` passes twice from a fresh seed on both. `open.yaml` now
+      reopens the link when the development launcher shows its server list, which a cold start on
+      the emulator can leave it on.
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -424,6 +427,33 @@ These stop submission or break a promise the product makes.
       from before the reveal; and the line about failed photos moved the grid under someone who had
       scrolled down. Tests in `gallery.test.ts` and `gallery.e2e.ts`; browsers keep the viewer in
       place by themselves, so that fix was checked by hand on both simulators.
+
+### Coming back: joined events, the email link and the archive
+
+- [x] **F113.** 2026-12-28. The joined events on Welcome, the host's home and the web root, a
+      reinstall, the email link to another device and an archived event, checked on the iOS 26.5
+      simulator, the Android 16 emulator and in Chromium and WebKit against the local stack. Found
+      and fixed: the joined events were one flat list, newest join first, with archived ones among
+      the live; a host's own event that the phone had also joined was listed twice; the list was
+      gone after a launch with no connection; an event just joined could be missing from it for 30
+      seconds; "Find your photos" cut off a longer email address; and on Welcome the list ran into
+      the sign-in button and scrolled through the clock. The code review found that a host waiting
+      on a slow connection didn't see the joined list, and that their own event could show in it
+      while their list couldn't load; `GET /v1/joined` now leaves a signed-in host's own events
+      out. Checked by the new `joined.yaml`, twice from a fresh seed on both platforms,
+      `groups.test.ts`, new tests in `guest.e2e.ts` and `events.test.ts`, and every QA step by hand.
+      A second code review the same day found, all fixed: on iOS a swipe on Welcome left a dark bar
+      over the top of its photo; signing in dropped the kept list before the new one had loaded, so
+      a weak connection lost it; an event stayed listed after the host removed the guest or the
+      email link moved them to another device; and a list that couldn't load didn't come back with
+      the connection, a pull to refresh or Try again. Tests in `api.test.ts` and `guest.e2e.ts`,
+      and `reveal.test.ts` now checks that an address that never joined gets no email. The bar was
+      checked by hand on the simulator.
+- [ ] **F114.** Coming back on a real phone and in production. Still to do by hand: join RVW4PP in
+      Safari on an iPhone and in Chrome on a laptop, and see it listed at
+      `join.lingercam.app/` in each. After a real event's reveal, move from one to the other with
+      the email link. The first part was rehearsed locally with `review-seed` in WebKit and
+      Chromium, 2026-12-28. Safari clearing storage after 7 days is F15.
 
 ### Remaining launch review
 
@@ -1290,3 +1320,6 @@ unchecked.
 
 - 2026-12-25. F96 and F97 cover access changes, direct photo retry, large events in CI and
   Only me notification counts. F98 still needs physical devices and production.
+- 2026-12-28: coming back later (joined events, the email link and the archive) taken through QA on
+  the iOS simulator, the Android emulator and the web against the local stack, fixed and reviewed.
+  F113 done, F114 added, F35 moved on. `joined.yaml` joins the Maestro suite.
