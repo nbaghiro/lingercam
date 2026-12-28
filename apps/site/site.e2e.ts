@@ -149,10 +149,10 @@ test.describe("join domain", () => {
         expect(res.ok()).toBe(true);
         const html = await res.text();
         expect(html).toMatch(
-            /<meta property="og:title" content="You(?:'|&#39;)re invited to shoot [^"]+">/,
+            /<meta property="og:title" content="The photos from [^"]+ are on LingerCam">/,
         );
         expect(html).toContain(
-            '<meta property="og:description" content="Scan to join. No download needed.">',
+            '<meta property="og:description" content="These photos are for the people who were there.">',
         );
         expect(html).toContain("viewport-fit=cover");
         expect(html).toContain('<div id="root">');

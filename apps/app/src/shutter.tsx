@@ -121,9 +121,9 @@ export function eventMarks(summary: EventSummary | undefined): number[] {
     ];
 }
 
-const revealsAt = (summary: EventSummary) => Date.parse(summary.revealsAt);
+const revealsAt = (summary: Pick<EventSummary, "revealsAt">) => Date.parse(summary.revealsAt);
 
-export function isRevealed(summary: EventSummary, now: Date): boolean {
+export function isRevealed(summary: Pick<EventSummary, "state" | "revealsAt">, now: Date): boolean {
     return (
         summary.state === "revealed" ||
         summary.state === "archived" ||
@@ -544,7 +544,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     icon={icons.qr}
                     onPress={() => setInviting(true)}
                     accessibilityLabel={t("event.showCode")}
-                    disabled={!summary || gone}
+                    disabled={!summary || gone || revealed}
                 />
             </View>
 

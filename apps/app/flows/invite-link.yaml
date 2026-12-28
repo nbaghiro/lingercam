@@ -1,0 +1,38 @@
+# Copy link and the print preview, from whichever invite is open. The four cards fit one page.
+appId: app.lingercam
+---
+# "Link copied" shows for 2 seconds, less than a tap's wait for the screen to settle on Android,
+# so there the flow reads the system's own preview of the copied link instead (Android 13 on).
+- tapOn: "Copy link"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Link copied"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: ".*/j/${output.code}"
+      # The preview covers the sheet's Print button until it goes away.
+      - extendedWaitUntil:
+          notVisible: ".*/j/${output.code}"
+          timeout: 30000
+- tapOn: "Print table cards"
+- extendedWaitUntil:
+    visible: "Page 1 of 1"
+    timeout: 30000
+- takeScreenshot: invite-print
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Close|Cancel"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- extendedWaitUntil:
+    visible: "Print table cards"
+    timeout: 10000

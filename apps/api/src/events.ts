@@ -850,12 +850,18 @@ eventRoutes.get("/v1/e/:code/page", async (c) => {
         }
         throw error;
     }
-    const title = `You're invited to shoot ${event.settings.title}`;
+    const state = dueState(event.state, event.settings, event.revealedAt, new Date());
+    const revealed = state === "revealed" || state === "archived";
+    const title = revealed
+        ? `The photos from ${event.settings.title} are on LingerCam`
+        : `You're invited to shoot ${event.settings.title}`;
     const tags: Record<string, string> = {
         "og:type": "website",
         "og:site_name": "LingerCam",
         "og:title": title,
-        "og:description": "Scan to join. No download needed.",
+        "og:description": revealed
+            ? "These photos are for the people who were there."
+            : "Scan to join. No download needed.",
         "og:url": `${joinUrl}/${event.code}`,
         "twitter:card": event.hasCover ? "summary_large_image" : "summary",
     };

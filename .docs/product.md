@@ -159,7 +159,7 @@ line under it.
 - **[yes]** The live chip carries the Candle dot; no other state uses Candle
   (`home.tsx:376-428`).
 - **[yes]** Tap: draft reopens setup, anything else opens `/e/<code>` (`home.tsx:317-322`).
-- **[yes]** Long-press menu: Show code, Share link, Manage (live and later), Delete (drafts, and any
+- **[yes]** Long-press menu: Show code (until the reveal), Share link, Manage (live and later), Delete (drafts, and any
   event with a strong confirm, section 3.4).
 - **[yes]** Loading: two card-shaped Surface placeholders.
 - **[yes]** First-load error: "Your events couldn't be loaded." with "Try again".
@@ -286,12 +286,14 @@ needed.", then "Print table cards" and "Share link" (scratchpad:418-420).
 - **[yes]** Four cards on one page through the print sheet (`create.tsx:829-854`).
 - **[yes]** Fonts embedded so cards print correctly offline.
 - **[yes]** Each card carries the code as text and one line of rules: "24 shots each. Photos appear
-  tomorrow at 10:00."
+  tomorrow at 10:00." An event that ends on a later day than it starts gets the date instead.
 
 ### 2.4 The shared link
 
 - **[yes]** `join.lingercam.app/<code>` serves Open Graph tags per event: title "You're invited to
-  shoot Maya turns thirty", the cover as the image, and "Scan to join. No download needed."
+  shoot Maya turns thirty", the cover as the image, and "Scan to join. No download needed." After
+  the reveal: "The photos from Maya turns thirty are on LingerCam" and "These photos are for the
+  people who were there."
 - **[partly]** Universal links (iOS) and App Links (Android) for the join domain, so the link opens
   the app when it's installed. The join domain serves `apple-app-site-association` and
   `assetlinks.json`, and the app declares the domain. The association file's app id still carries
@@ -332,7 +334,7 @@ shown disabled with one line of why. The rules are in `core/src/events.ts:142-18
 - **[yes]** **Reveal**: can only move later once live. Disabled options read "Can't move the reveal
   earlier once guests are shooting."
 - **[yes]** **Who sees the photos**: can go from Every guest to Only me, not back.
-- **[yes]** **Show code**, **Copy link**, **Print table cards**.
+- **[yes]** **Show code**, **Copy link**, **Print table cards**. After the reveal only Copy link stays.
 - **[yes]** **End now** (live only): confirm "End the event now?" with "The camera closes for
   everyone. Photos appear {when}." and "End now". Calls `POST /v1/events/:id/end`, refreshes the
   summary, and shows the moment if it reveals at once.

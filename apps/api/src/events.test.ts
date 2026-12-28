@@ -800,6 +800,33 @@ describe("the shared link", () => {
         }
     });
 
+    test("the page stops inviting people once the photos are out", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, {
+            live: true,
+            settings: {
+                title: "Maya turns thirty",
+                startsAt: new Date(Date.now() - 3_600_000).toISOString(),
+                endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+                revealMode: "at-end",
+            },
+        });
+        const index = joinPage.index;
+        joinPage.index = async () => "<html><head><title>LingerCam</title></head></html>";
+        try {
+            const before = field(await call("GET", `/v1/e/${event.code}/page`), "text");
+            expect(before).toContain('og:title" content="You&#39;re invited to shoot Maya');
+            expect((await call("POST", `/v1/events/${event.id}/end`, { token })).status).toBe(200);
+            const after = field(await call("GET", `/v1/e/${event.code}/page`), "text");
+            expect(after).toContain(
+                'og:title" content="The photos from Maya turns thirty are on LingerCam">',
+            );
+            expect(after).not.toMatch(/invited to shoot|Scan to join/);
+        } finally {
+            joinPage.index = index;
+        }
+    });
+
     test("a title with replacement patterns stays as written", () => {
         const html =
             "<!doctype html><html><head><title>LingerCam</title><style>x</style></head><body></body></html>";

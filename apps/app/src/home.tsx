@@ -56,6 +56,7 @@ import { grouped, type Group, type Listed } from "@/groups";
 import { InviteSheet, shareLink } from "@/invite";
 import { CodeEntry, JoinedEvents } from "@/joined";
 import { hasPendingClaims } from "@/purchase";
+import { isRevealed } from "@/shutter";
 import {
     ActionPressable,
     Button,
@@ -673,8 +674,17 @@ function Events({
         const del = { label: t("home.menu.delete"), run: () => remove(event), destructive: true };
         const url = joinLink(event.code);
         const title = event.settings.title;
+        const revealed = isRevealed(event, serverNow());
         return [
-            { label: t("home.menu.showCode"), icon: icons.qr, run: () => setInviting(event) },
+            ...(revealed
+                ? []
+                : [
+                      {
+                          label: t("home.menu.showCode"),
+                          icon: icons.qr,
+                          run: () => setInviting(event),
+                      },
+                  ]),
             {
                 label: t("home.menu.shareLink"),
                 icon: icons.share,
@@ -682,8 +692,11 @@ function Events({
                     shareLink(
                         title,
                         url,
-                        t("create.invite.shareMessage", { title, url }),
-                        t("invite.shareText", { title }),
+                        t(revealed ? "recap.shareMessage" : "create.invite.shareMessage", {
+                            title,
+                            url,
+                        }),
+                        t(revealed ? "recap.shareText" : "invite.shareText", { title }),
                     ).catch(() => null);
                 },
             },

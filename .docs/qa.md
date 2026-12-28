@@ -63,7 +63,8 @@ Events list
       refresh. Showing what was loaded earlier." under the header; a relaunch shows "Your events
       couldn't be loaded." with Try again, which loads the list once the API is back.
 - [ ] Long-press a live event: Show code, Share link, Manage and Delete event (on Android in a
-      sheet that Back closes). Long-press the draft: Delete draft, which asks "Delete this draft?".
+      sheet that Back closes). On a revealed event there's no Show code, and Share link says the
+      photos are on LingerCam. Long-press the draft: Delete draft, which asks "Delete this draft?".
 - [ ] After creating an event and closing the invite, the new event is on screen, above "New event".
 - [ ] Discarding a half-made event, even after its name step, leaves the list where it was.
 - [ ] At the largest text size, card titles and lines wrap rather than cut off, and the chip sits
@@ -94,8 +95,9 @@ Create an event
 - [ ] A paid tier completes through the development claim and the event goes live.
 - [ ] The invite card reads "Your film is ready" with a scannable QR code. Scan it with a phone
       camera or the simulator's camera; it should open `localhost:8173/j/<code>`.
-- [ ] "Print table cards" opens the print preview with four cards. "Share link" opens the share
-      sheet with the join message.
+- [ ] "Print table cards" opens the print preview with four cards on one page, each with the mark,
+      the code and the rules, and a margin around them. `flows/invite.yaml` checks the page count.
+      "Share link" opens the share sheet with the join message.
 - [ ] "Done" returns to the list with the new event at the top.
 
 Hosting a live event

@@ -45,6 +45,7 @@ import {
 import { refreshGallery } from "@/gallery";
 import { InviteCard, PrintQr, canPrint, copyLink, factsOfSummary, useTableCards } from "@/invite";
 import { pickOnAndroid } from "@/picker";
+import { isRevealed } from "@/shutter";
 import { sendCover } from "@/cover";
 import { purchase, testPurchases } from "@/purchase";
 import {
@@ -379,6 +380,8 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     const settings = event?.settings;
     const editable = state === "draft" || state === "live" || state === "ended";
     const past = state === "archived";
+    // Nobody new can join after the reveal. Copy link stays for the guests who did.
+    const inviting = !isRevealed(summary, serverNow());
 
     const revealFirst = (latest: Date) =>
         setError(t("manage.endsAfterReveal", { when: formatWhen(serverNow(), latest, zone) }));
@@ -505,7 +508,13 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                     )}
                 </RowGroup>
                 <RowGroup>
-                    <Row label={t("manage.showCode")} icon={icons.qr} onPress={() => go("code")} />
+                    {inviting ? (
+                        <Row
+                            label={t("manage.showCode")}
+                            icon={icons.qr}
+                            onPress={() => go("code")}
+                        />
+                    ) : null}
                     <Row
                         label={copied ? t("common.copied") : t("manage.copyLink")}
                         icon={copied ? icons.check : icons.share}
@@ -518,7 +527,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                 .catch(() => null);
                         }}
                     />
-                    {canPrint ? (
+                    {inviting && canPrint ? (
                         <Row
                             label={t("manage.print")}
                             icon={icons.print}
