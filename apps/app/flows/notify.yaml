@@ -69,9 +69,28 @@ appId: app.lingercam
 - openLink: linger://settings
 - extendedWaitUntil: { visible: "Notifications, Off", timeout: 20000 }
 - runFlow:
-    file: open.yaml
-    env: { NOTIFICATIONS: allow }
-- openLink: linger://settings
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Notifications, Off"
+      - extendedWaitUntil: { visible: "Notifications|Allow Notifications", timeout: 20000 }
+      - runFlow:
+          when:
+            notVisible: "Allow Notifications"
+          commands:
+            - tapOn: "Notifications"
+      - extendedWaitUntil: { visible: "Allow Notifications", timeout: 20000 }
+      - tapOn: "Allow Notifications"
+      - extendedWaitUntil: { visible: "Alerts|Badges|Sounds", timeout: 15000 }
+      - launchApp: { stopApp: false }
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: open.yaml
+          env: { NOTIFICATIONS: allow }
+      - openLink: linger://settings
 - extendedWaitUntil: { visible: "Notifications, On", timeout: 20000 }
 - openLink: linger://e/MAYA3X
 - extendedWaitUntil: { visible: "Maya turns.thirty", timeout: 20000 }

@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-27. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-28. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -21,7 +21,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
 | 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. |
-| 6. Device pass, TestFlight, App Store Connect | In progress. Android passed all 26 journeys locally and on GitHub on d6f73b6. Hosted iOS verification pending. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
+| 6. Device pass, TestFlight, App Store Connect | In progress. Android passed all 26 hosted journeys on d5d48cb. Hosted iOS passed 24 of 26, with the notification and cover checks pending verification. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted, with the moderation commands rehearsed locally on 2026-12-22. Operator
@@ -1106,6 +1106,7 @@ unchecked.
 
 ## Change log
 
+- 2026-12-28. On d5d48cb both paired host and browser journeys passed on both platforms. The iOS notification test now returns through Settings, and the cover flow saves its draft before checking upload rejection and recovery.
 - 2026-12-27. On 5a287e7 the embedded iOS build ran all 26 journeys, with 14 passes. Android passed all 26 locally and on GitHub. Keep the iOS check open while verifying touch targets, the picker, alert handling and transitions without the Expo tools button.
 - 2026-12-27. Both Android runs passed every journey on d6f73b6. Hosted iOS 18 reached Expo but stalled while loading Metro. Embed the development bundle in the simulator app for hosted iOS and keep the same API, storage and guest browser checks.
 - 2026-12-27. LCM-12 checks both copied links through Android paste and discards each unsaved title. LCM-17 waits for the gallery transition before opening the recap and verifies playback, saving and sharing controls.

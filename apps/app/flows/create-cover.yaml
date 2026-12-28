@@ -29,7 +29,12 @@ onFlowComplete:
 - waitForAnimationToEnd
 - evalScript: ${output.title = "Cover Check " + Date.now()}
 - inputText: ${output.title}
+- assertVisible: ${output.title}
 - pressKey: Enter
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "How should it.work\\?", timeout: 20000 }
+- tapOn: "Back"
+- extendedWaitUntil: { visible: "${output.title}", timeout: 20000 }
 - scrollUntilVisible:
     element: "Choose a cover photo"
     centerElement: true
@@ -37,12 +42,14 @@ onFlowComplete:
 - runFlow:
     file: pick-photo.yaml
     env: { INDEX: "0" }
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Change cover photo|Choose a cover photo"
+    timeout: 30000
 - scrollUntilVisible:
-    element: "The cover couldn't be uploaded. Try another photo."
-    direction: UP
+    element: "Choose a cover photo"
+    centerElement: true
     timeout: 45000
-- assertVisible: "Choose a cover photo"
+- assertVisible: "The cover couldn't be uploaded\\.\\s+Try another photo\\."
 - assertNotVisible: "Remove photo"
 
 - runScript:
@@ -52,10 +59,10 @@ onFlowComplete:
 - runFlow:
     file: pick-photo.yaml
     env: { INDEX: "1" }
-- extendedWaitUntil:
-    visible: "Remove photo"
-    timeout: 15000
-- assertNotVisible: "The cover couldn't be uploaded. Try another photo."
+- scrollUntilVisible:
+    element: "Remove photo"
+    timeout: 30000
+- assertNotVisible: "The cover couldn't be uploaded\\.\\s+Try another photo\\."
 - runScript:
     file: event.js
     env: { STEP: coverSaved }
