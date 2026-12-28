@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { photoSaver } from "./src/save.web";
 import { unzipSync } from "fflate";
-import { expect, test, type Browser, type Page, type Download } from "@playwright/test";
+import {
+    expect,
+    test,
+    type Browser,
+    type Download,
+    type Locator,
+    type Page,
+} from "@playwright/test";
 import { call, eventsForFile, API, mail, shoot, STORAGE, until } from "./testing";
 const makeEvent = eventsForFile();
 const ANA_SHOTS = 31;
@@ -11,6 +18,7 @@ const TOTAL = ANA_SHOTS + BEN_SHOTS;
 
 let jpeg: Uint8Array;
 let code = "";
+let token = "";
 const ana = `e2e-ana-${crypto.randomUUID()}`;
 const ben = `e2e-ben-${crypto.randomUUID()}`;
 
@@ -28,7 +36,7 @@ test.beforeAll(async ({ browser }) => {
         revealMode: "at-end",
         look: "natural@1",
     });
-    const { token } = event;
+    token = event.token;
     code = event.code;
     await shoot(code, ana, "Ana", ANA_SHOTS, jpeg);
     await shoot(code, ben, "Ben", BEN_SHOTS, jpeg);
@@ -62,6 +70,7 @@ function photos(page: Page, route: string) {
                 r.request().method() === "GET" &&
                 r.url().startsWith(`${API}/v1/e/${code}/${route}`) &&
                 r.ok(),
+            { timeout: 60_000 },
         )
         .then(async (r) => ((await r.json()) as { items: { id: string; url: string }[] }).items);
 }
@@ -77,15 +86,93 @@ async function holdClockUpdates(page: Page) {
     return resolve;
 }
 
-async function beforeRenewal(page: Page, url: string) {
+function signedAt(stamp: string): number {
+    return Date.parse(
+        stamp.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z"),
+    );
+}
+
+function expiryOf(url: string): number {
     const query = new URL(url).searchParams;
     const date = query.get("X-Amz-Date");
     assert(date);
-    const stamp = date.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z");
-    const expiry = Date.parse(stamp) + Number(query.get("X-Amz-Expires")) * 1000;
+    return signedAt(date) + Number(query.get("X-Amz-Expires")) * 1000;
+}
+
+async function beforeRenewal(page: Page, url: string) {
+    const expiry = expiryOf(url);
     const now = await page.evaluate(() => Date.now());
     expect(expiry - now).toBeGreaterThan(11 * 60_000);
     await page.clock.fastForward(expiry - now - 11 * 60_000);
+}
+
+function slideImage(page: Page, id: string) {
+    return page.locator(`img[src*="/shots/${id}/developed"]`);
+}
+
+function slideLeft(page: Page, id: string): Promise<number> {
+    return slideImage(page, id).evaluate((image) => image.getBoundingClientRect().left);
+}
+
+function opacityOf(target: Locator): Promise<number> {
+    return target.evaluate((element) => {
+        let opacity = 1;
+        for (let el: Element | null = element; el; el = el.parentElement)
+            opacity *= Number(getComputedStyle(el).opacity);
+        return opacity;
+    });
+}
+
+/** Which photo is under a point near the right edge, as a person would see it. */
+function photoAtRightEdge(page: Page): Promise<string | undefined> {
+    return page.evaluate(() => {
+        const under = document.elementsFromPoint(window.innerWidth - 12, 200);
+        const image = under.find((el): el is HTMLImageElement => el instanceof HTMLImageElement);
+        return image && /\/shots\/([^/]+)\//.exec(image.src)?.[1];
+    });
+}
+
+/** Moves the browser, the API's clock and storage's expiry check on together. */
+async function agingServer(page: Page) {
+    let aged = 0;
+    const requested: string[] = [];
+    const refused: string[] = [];
+    const later = (stamp: string) =>
+        new Date(signedAt(stamp) + aged).toISOString().replace(/[-:]|\.\d{3}/g, "");
+    await page.route(`${API}/**`, async (route) => {
+        const response = await route.fetch();
+        const body = await response.text();
+        await route.fulfill({
+            response,
+            headers: {
+                ...response.headers(),
+                date: new Date(Date.now() + aged).toUTCString(),
+            },
+            body: body.replace(
+                /X-Amz-Date=(\w+)/g,
+                (_, stamp: string) => `X-Amz-Date=${later(stamp)}`,
+            ),
+        });
+    });
+    await page.route(
+        (url) => url.host === STORAGE,
+        (route) => {
+            const url = route.request().url();
+            requested.push(url);
+            if (expiryOf(url) > Date.now() + aged)
+                return route.fulfill({ contentType: "image/jpeg", body: Buffer.from(jpeg) });
+            refused.push(url);
+            return route.fulfill({ status: 403 });
+        },
+    );
+    return {
+        requested,
+        refused,
+        async pass(ms: number) {
+            aged += ms;
+            await page.clock.fastForward(ms);
+        },
+    };
 }
 
 function galleryRequests(page: Page): string[] {
@@ -207,6 +294,20 @@ test("the viewer moves with the arrow keys and closes with Escape", async ({ bro
     await expect(page).toHaveURL(new RegExp(`/e/${code}$`));
 });
 
+test("a toast leaves the photographer's name in the viewer clear", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const toast = await page.getByRole("alert").boundingBox();
+    const name = await page.getByRole("button", { name: /'s roll$/ }).boundingBox();
+    assert(toast && name);
+    expect(toast.y + toast.height).toBeLessThan(name.y);
+});
+
 test("signed URLs are renewed before they lapse", async ({ browser }) => {
     const page = await asGuest(browser, ben);
     await page.clock.install();
@@ -264,6 +365,403 @@ test("recap renews the same slides after likes change", async ({ browser }) => {
     await page.clock.fastForward(120000);
     expect((await renewed).map((p) => p.id)).toEqual(picked.map((p) => p.id));
     await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
+});
+
+test("a recap paused past its links' expiry still loads the slides it hadn't", async ({
+    browser,
+}) => {
+    const page = await asGuest(browser, ben);
+    await page.clock.install();
+    const server = await agingServer(page);
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const slides = await first;
+    expect(slides).toHaveLength(12);
+    const [opening] = slides;
+    assert(opening);
+    await expect(slideImage(page, opening.id)).toHaveJSProperty("complete", true);
+
+    await page.mouse.move(215, 400);
+    await page.mouse.down();
+    await expect(page.getByLabel("Paused")).toBeVisible();
+    const loaded = (id: string) => server.requested.some((url) => url.includes(`/${id}/developed`));
+    const waiting = slides.filter((slide) => !loaded(slide.id));
+    expect(waiting.length).toBeGreaterThan(8);
+
+    const renewed = photos(page, "highlights?for=recap&ids=");
+    await server.pass(3 * 3_600_000);
+    for (const slide of slides)
+        expect(expiryOf(slide.url)).toBeLessThan(Date.now() + 3 * 3_600_000);
+    expect((await renewed).map((slide) => slide.id)).toEqual(slides.map((slide) => slide.id));
+    await expect(page.getByLabel("Paused")).toBeVisible();
+    await page.mouse.up();
+
+    for (const slide of slides.slice(1)) {
+        await page.mouse.click(390, 400);
+        await expect
+            .poll(() =>
+                slideImage(page, slide.id).evaluateAll((images) =>
+                    (images as HTMLImageElement[]).some((image) => image.naturalWidth > 0),
+                ),
+            )
+            .toBe(true);
+        await expect.poll(() => photoAtRightEdge(page)).toBe(slide.id);
+    }
+    expect(waiting.every((slide) => loaded(slide.id))).toBe(true);
+    expect(server.refused).toEqual([]);
+});
+
+test("a landscape slide pans across the frame without uncovering it", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const [opening, second] = await first;
+    assert(opening && second);
+    const left = (id: string) => slideLeft(page, id);
+    await expect.poll(() => photoAtRightEdge(page)).toBe(opening.id);
+    const from = await left(opening.id);
+    // The photo is wider than two screens, so a slide that moves as one box is gone by now.
+    await expect.poll(() => left(opening.id)).toBeLessThan(from - 500);
+    expect(await photoAtRightEdge(page)).toBe(opening.id);
+
+    const reached = await left(opening.id);
+    await page.mouse.click(390, 400);
+    await expect.poll(() => photoAtRightEdge(page)).toBe(second.id);
+    expect(await left(opening.id)).toBeLessThanOrEqual(reached);
+});
+
+test("going back in the recap draws each photo once", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const [opening, second, third] = await first;
+    assert(opening && second && third);
+    await expect(slideImage(page, opening.id)).toHaveCount(1);
+    await page.mouse.click(390, 400);
+    await expect(slideImage(page, third.id)).toHaveCount(1);
+    await page.mouse.click(40, 400);
+    await expect(slideImage(page, third.id)).toHaveCount(0);
+    await expect(slideImage(page, second.id)).toHaveCount(1);
+    await expect(slideImage(page, opening.id)).toHaveCount(1);
+    await page.mouse.click(390, 400);
+    await expect(slideImage(page, third.id)).toHaveCount(1);
+});
+
+test("slides hidden while the recap is open give way to the next one", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.clock.install();
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const slides = await first;
+    const [opening, second, third, fourth] = slides;
+    assert(opening && second && third && fourth);
+    await expect(slideImage(page, opening.id)).toHaveCount(1);
+    for (let i = 0; i < 2; i++) await page.mouse.click(390, 400);
+    await expect(slideImage(page, fourth.id)).toHaveCount(1);
+    await expect.poll(() => slideLeft(page, third.id)).toBeLessThan(-300);
+    await page.mouse.down();
+    await expect(page.getByLabel("Paused")).toBeVisible();
+    await beforeRenewal(page, opening.url);
+    const hide = async (hidden: boolean) => {
+        for (const { id } of [second, third]) {
+            await call("POST", `/v1/shots/${id}/hide`, { token, body: { hidden } });
+        }
+    };
+    await hide(true);
+    try {
+        const renewed = photos(page, "highlights?for=recap&ids=");
+        await page.clock.fastForward(120_000);
+        expect(await renewed).toHaveLength(slides.length - 2);
+        await expect(slideImage(page, third.id)).toHaveCount(0);
+        await expect.poll(() => photoAtRightEdge(page)).toBe(fourth.id);
+        // It plays from its own beginning, not from where the hidden one had got to.
+        await expect.poll(() => slideLeft(page, fourth.id)).toBeGreaterThan(-20);
+    } finally {
+        await hide(false);
+    }
+});
+
+test("a slide waits for its photo without showing the one before it", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.clock.install();
+    const slow = new Set<string>();
+    let release!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await page.route(/\/shots\/.*developed/, async (route) => {
+        const id = /\/shots\/([^/]+)\//.exec(route.request().url())?.[1];
+        if (id && slow.has(id)) await arrived;
+        await route.continue();
+    });
+    await page.route(`${API}/v1/e/${code}/highlights?**`, async (route) => {
+        const response = await route.fetch();
+        const { items } = (await response.json()) as { items: { id: string }[] };
+        if (items[1]) slow.add(items[1].id);
+        await route.fulfill({ response });
+    });
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const [opening, second, third, fourth] = await first;
+    assert(opening && second && third && fourth);
+    await expect(slideImage(page, opening.id)).toHaveJSProperty("complete", true);
+    try {
+        await page.mouse.click(390, 400);
+        await expect.poll(() => opacityOf(slideImage(page, second.id).first())).toBe(1);
+        await page.clock.fastForward(20_000);
+        await expect(slideImage(page, third.id)).toHaveCount(1);
+        await expect(slideImage(page, fourth.id)).toHaveCount(0);
+    } finally {
+        release();
+    }
+    await expect.poll(() => slideLeft(page, second.id)).toBeLessThan(-100);
+    await expect(slideImage(page, fourth.id)).toHaveCount(1);
+});
+
+test("leaving the recap opens the event, from there or from its own link", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    const watch = page.getByRole("button", { name: "Watch the recap" });
+    const skip = async () => {
+        await expect(page.getByRole("button", { name: "Save photo" })).toBeVisible();
+        for (let i = 0; i < 12; i++) await page.mouse.click(390, 400);
+        await page.getByRole("button", { name: "See every moment" }).click();
+    };
+    await page.goto(`/e/${code}/recap`);
+    await skip();
+    await expect(watch).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/e/${code}$`));
+    await watch.click();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(watch).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/e/${code}$`));
+    await watch.click();
+    await expect(page).toHaveURL(new RegExp(`/e/${code}/recap$`));
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/e/${code}$`));
+    await expect(watch).toBeVisible();
+});
+
+/** Lets one photo at a time fail, or wait until it's released. */
+async function troublePhotos(page: Page) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    const trouble = { id: "", mode: "fail" as "fail" | "hold" | "ok", failures: 0, release };
+    await page.route(/\/shots\/.*developed/, async (route) => {
+        if (!route.request().url().includes(`/shots/${trouble.id}/`)) return route.continue();
+        if (trouble.mode === "fail") {
+            trouble.failures += 1;
+            return route.abort();
+        }
+        if (trouble.mode === "hold") await released;
+        return route.continue();
+    });
+    return trouble;
+}
+
+function drawn(page: Page, id: string): Promise<boolean> {
+    return slideImage(page, id).evaluateAll((images) =>
+        (images as HTMLImageElement[]).some((image) => image.naturalWidth > 0),
+    );
+}
+
+test("a recap photo that failed is tried again each time its slide comes up", async ({
+    browser,
+}) => {
+    const page = await asGuest(browser, ben);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const trouble = await troublePhotos(page);
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const [opening, second, third, fourth] = await first;
+    assert(opening && second && third && fourth);
+    await expect.poll(() => drawn(page, second.id)).toBe(true);
+    trouble.id = third.id;
+    await page.mouse.click(390, 400);
+    await expect.poll(() => trouble.failures).toBe(1);
+    await page.mouse.click(390, 400);
+    await expect.poll(() => trouble.failures).toBe(2);
+    await page.mouse.click(390, 400);
+    await expect.poll(() => photoAtRightEdge(page)).toBe(fourth.id);
+    trouble.mode = "ok";
+    await page.mouse.click(40, 400);
+    await expect.poll(() => drawn(page, third.id)).toBe(true);
+});
+
+test("Watch again waits for a photo that failed the first time", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.clock.install();
+    const trouble = await troublePhotos(page);
+    await page.route(`${API}/v1/e/${code}/highlights?**`, async (route) => {
+        const response = await route.fetch();
+        const { items } = (await response.json()) as { items: { id: string }[] };
+        trouble.id = items[1]?.id ?? "";
+        await route.fulfill({ response });
+    });
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const slides = await first;
+    const [opening, second, third, fourth] = slides;
+    assert(opening && second && third && fourth);
+    await expect.poll(() => drawn(page, opening.id)).toBe(true);
+    for (let i = 0; i < slides.length; i++) await page.mouse.click(390, 400);
+    expect(trouble.failures).toBeGreaterThan(0);
+    trouble.mode = "hold";
+    try {
+        await page.getByRole("button", { name: "Watch again" }).click();
+        await page.mouse.click(390, 400);
+        await expect(slideImage(page, third.id)).toHaveCount(1);
+        await page.clock.runFor(8000);
+        await expect(slideImage(page, fourth.id)).toHaveCount(0);
+    } finally {
+        trouble.release();
+    }
+    await expect.poll(() => drawn(page, second.id)).toBe(true);
+});
+
+test("the recap's title doesn't come back when another slide is hidden", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const slides = await first;
+    const [opening, , , fourth] = slides;
+    assert(opening && fourth);
+    const title = page.getByText(/The whole night in \d+ seconds/);
+    await expect(title).toBeVisible();
+    await page.clock.runFor(5000);
+    await expect.poll(() => opacityOf(title)).toBe(0);
+    await beforeRenewal(page, opening.url);
+    const hide = (hidden: boolean) =>
+        call("POST", `/v1/shots/${fourth.id}/hide`, { token, body: { hidden } });
+    await hide(true);
+    try {
+        const renewed = photos(page, "highlights?for=recap&ids=");
+        await page.clock.fastForward(120_000);
+        expect(await renewed).toHaveLength(slides.length - 1);
+        await expect(page.getByText("The whole night in 55 seconds")).toHaveCount(1);
+        await page.clock.runFor(500);
+        expect(await opacityOf(title)).toBe(0);
+    } finally {
+        await hide(false);
+    }
+});
+
+test("the recap's title stays up for three seconds with Reduce Motion on", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    await page.goto(`/e/${code}/recap`);
+    const title = page.getByText(/The whole night in \d+ seconds/);
+    await expect(title).toBeVisible();
+    await page.clock.runFor(1500);
+    expect(await opacityOf(title)).toBe(1);
+    await page.clock.runFor(4000);
+    await expect.poll(() => opacityOf(title)).toBe(0);
+});
+
+interface WakeLocks {
+    held: Set<object>;
+    grant: () => void;
+}
+
+/** Stands in for the browser's wake lock. A slow one grants each request when told to. */
+async function wakeLocks(page: Page, slow = false) {
+    await page.addInitScript((slow) => {
+        const held = new Set<object>();
+        const asked: (() => void)[] = [];
+        const grant = () => {
+            for (const give of asked.splice(0)) give();
+        };
+        Object.assign(window, { held, grant });
+        Object.defineProperty(navigator, "wakeLock", {
+            value: {
+                request: () =>
+                    new Promise((resolve) => {
+                        asked.push(() => {
+                            const lock = {
+                                addEventListener: () => undefined,
+                                release: () => Promise.resolve(held.delete(lock)),
+                            };
+                            held.add(lock);
+                            resolve(lock);
+                        });
+                        if (!slow) grant();
+                    }),
+            },
+        });
+    }, slow);
+    return {
+        awake: () => page.evaluate(() => (window as unknown as WakeLocks).held.size > 0),
+        grant: () => page.evaluate(() => (window as unknown as WakeLocks).grant()),
+    };
+}
+
+test("a wake lock granted after the recap was paused and closed is let go", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    const { awake, grant } = await wakeLocks(page, true);
+    await page.goto(`/e/${code}/recap`);
+    await expect(page.getByRole("button", { name: "Save photo" })).toBeVisible();
+    await page.mouse.move(215, 400);
+    await page.mouse.down();
+    await expect(page.getByLabel("Paused")).toBeVisible();
+    await page.mouse.up();
+    await expect(page.getByLabel("Paused")).toHaveCount(0);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("button", { name: "Watch the recap" })).toBeVisible();
+    await grant();
+    await expect.poll(awake).toBe(false);
+});
+
+test("the recap moves once Reduce Motion is turned off while it's open", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const [, second] = await first;
+    assert(second);
+    await expect.poll(() => drawn(page, second.id)).toBe(true);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.mouse.click(390, 400);
+    // Partway across, where a pan that skips to its end never is.
+    await expect.poll(() => slideLeft(page, second.id), { intervals: [100] }).toBeLessThan(-50);
+    expect(await slideLeft(page, second.id)).toBeGreaterThan(-600);
+});
+
+test("the screen stays awake only while the recap plays", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    const { awake } = await wakeLocks(page);
+    const trouble = await troublePhotos(page);
+    const first = photos(page, "highlights?for=recap");
+    await page.goto(`/e/${code}/recap`);
+    const [, , third, fourth] = await first;
+    assert(third && fourth);
+    trouble.id = third.id;
+    await expect.poll(awake).toBe(true);
+    await page.mouse.move(215, 400);
+    await page.mouse.down();
+    await expect(page.getByLabel("Paused")).toBeVisible();
+    await expect.poll(awake).toBe(false);
+    await page.mouse.up();
+    await expect.poll(awake).toBe(true);
+    // A slide that's still waiting for its photo counts as playing.
+    trouble.mode = "hold";
+    try {
+        await page.mouse.click(390, 400);
+        await expect(slideImage(page, third.id)).toHaveCount(1);
+        await page.mouse.click(390, 400);
+        await expect(slideImage(page, fourth.id)).toHaveCount(1);
+        expect(await drawn(page, third.id)).toBe(false);
+        expect(await awake()).toBe(true);
+    } finally {
+        trouble.release();
+    }
+    for (let i = 0; i < 10; i++) await page.mouse.click(390, 400);
+    await expect(page.getByRole("button", { name: "Watch again" })).toBeVisible();
+    await expect.poll(awake).toBe(false);
 });
 
 test("the recap plays a fixed set, ends on a card and shares the photo", async ({ browser }) => {

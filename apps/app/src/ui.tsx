@@ -1459,16 +1459,18 @@ export function ToastHost() {
         shown,
         shown,
     );
+    const still = useReduceMotion();
     useAnnounce(current?.text);
     if (!current) return null;
+    // High enough to leave a photo's name and buttons clear.
+    const bottom = Math.max(insets.bottom, space.m) + space.xxxl * 4;
     return (
-        <View
-            pointerEvents="box-none"
-            style={[styles.toastWrap, { bottom: Math.max(insets.bottom, space.m) + space.xxxl }]}
-        >
+        <View pointerEvents="box-none" style={[styles.toastWrap, { bottom }]}>
             <Animated.View
                 key={current.id}
-                entering={FadeIn.duration(180)}
+                // On Android a fade cut to one frame by Reduce Motion can miss the view and leave it
+                // invisible.
+                {...(still ? {} : { entering: FadeIn.duration(180) })}
                 exiting={FadeOut.duration(180)}
                 style={styles.toast}
             >

@@ -1,0 +1,78 @@
+# The recap with Reduce Motion on: it waits on each slide, steps both ways, saves the photo on
+# screen and ends on its card. Run it on its own, because a moving slide never settles for Maestro
+# and "Saved to Photos" is gone before it looks. gallery.yaml watches the recap play by itself.
+#   iOS: xcrun simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+#   Android: adb shell settings put global animator_duration_scale 0, and the same for
+#   transition_animation_scale and window_animation_scale
+appId: app.lingercam
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your.events"
+    timeout: 20000
+- openLink: linger://e/EMMADN
+- extendedWaitUntil:
+    visible: "See every moment|Watch the recap"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "See every moment"
+    commands:
+      - tapOn: "See every moment"
+- tapOn: "Watch the recap"
+- extendedWaitUntil:
+    visible: "Photo by Sofia M."
+    timeout: 20000
+- tapOn:
+    text: "Photo by .*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Photo by Jun K."
+    timeout: 5000
+- tapOn:
+    text: "Photo by .*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Photo by Ade O."
+    timeout: 5000
+- tapOn:
+    point: "10%,45%"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Photo by Jun K."
+    timeout: 5000
+- tapOn:
+    text: "Save photo"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 100
+- extendedWaitUntil:
+    visible: "Saved to Photos.*"
+    timeout: 10000
+# On iOS a swipe back would leave the recap, and with it a drag during a hold.
+- swipe:
+    start: "20%,45%"
+    end: "90%,45%"
+- extendedWaitUntil:
+    visible: "Photo by Ade O."
+    timeout: 5000
+- repeat:
+    while:
+      visible: "Photo by .*"
+    commands:
+      - tapOn:
+          text: "Photo by .*"
+          retryTapIfNoChange: false
+- assertVisible: "24 moments from 8 people"
+- tapOn: "Watch again"
+- extendedWaitUntil:
+    visible: "Photo by Sofia M."
+    timeout: 5000
+- tapOn: "Close"
+- extendedWaitUntil:
+    visible: "Watch the recap"
+    timeout: 10000

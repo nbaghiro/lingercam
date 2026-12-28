@@ -1,5 +1,6 @@
 import type { GalleryItem } from "@linger/core/shots";
 import { Image } from "expo-image";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { PauseIcon } from "phosphor-react-native/src/icons/Pause";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -7,6 +8,7 @@ import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } f
 import Animated, {
     cancelAnimation,
     Easing,
+    ReduceMotion,
     useAnimatedReaction,
     useAnimatedStyle,
     useSharedValue,
@@ -55,6 +57,8 @@ const SHADE = [
     [1, 0.8],
 ] as const;
 
+let awakes = 0;
+
 type Slides =
     | { state: "loading" }
     | { state: "ready"; items: GalleryItem[] }
@@ -66,6 +70,7 @@ export function RecapScreen() {
     const insets = useSafeAreaInsets();
     const { width } = useWindowDimensions();
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
+    // Reanimated reads Reduce Motion only at launch, so the recap follows the live setting itself.
     const still = useReduceMotion();
     const [slides, setSlides] = useState<Slides>({ state: "loading" });
     const [attempt, setAttempt] = useState(0);
@@ -76,7 +81,11 @@ export function RecapScreen() {
     const [play, setPlay] = useState(0);
     const [saving, setSaving] = useState(false);
     const [sharing, setSharing] = useState(false);
+    const [loaded, setLoaded] = useState<ReadonlySet<string>>(new Set());
+    // The link that failed for the slide on screen; moving on or a renewed link tries again.
+    const [failed, setFailed] = useState<string | null>(null);
     const progress = useSharedValue(0);
+    const playing = useSharedValue("");
     const titleOpacity = useSharedValue(1);
 
     useEffect(() => {
@@ -102,6 +111,9 @@ export function RecapScreen() {
     const items = slides.state === "ready" ? slides.items : [];
     const count = items.length;
     const slide = items[Math.min(index, count - 1)];
+    const waiting = !slide || !(loaded.has(slide.id) || failed === slide.url);
+    const watching = count > 0 && !ended && !paused && !still;
+    const running = watching && !waiting;
 
     const renew = useEffectEvent(async (current: GalleryItem[]) => {
         const { items: fresh } = await api.guest.highlights(
@@ -115,6 +127,18 @@ export function RecapScreen() {
             return photo && !isHiddenPerson(code, photo.photographer.id) ? [photo] : [];
         });
     });
+    const replace = useEffectEvent((next: GalleryItem[]) => {
+        const kept = new Set(next.map((item) => item.id));
+        const before = items.slice(0, index).filter((item) => kept.has(item.id));
+        const to = Math.max(0, Math.min(before.length, next.length - 1));
+        if (slide && !kept.has(slide.id)) {
+            playing.set(next[to]?.id ?? "");
+            progress.set(0);
+        }
+        setIndex(to);
+        setFrom(null);
+        setSlides({ state: "ready", items: next });
+    });
     const [foreground, setForeground] = useState(0);
     useOnForeground(() => setForeground((n) => n + 1));
     useEffect(() => {
@@ -126,15 +150,7 @@ export function RecapScreen() {
         const refresh = () => {
             renew(active)
                 .then((next) => {
-                    if (!live) return;
-                    setIndex((i) =>
-                        Math.max(
-                            0,
-                            next.findIndex((item) => item.id === active[i]?.id),
-                        ),
-                    );
-                    setFrom(null);
-                    setSlides({ state: "ready", items: next });
+                    if (live) replace(next);
                 })
                 .catch(() => {
                     if (live) timer = setTimeout(refresh, 30000);
@@ -155,40 +171,65 @@ export function RecapScreen() {
         }
         const next = Math.max(0, to);
         if (next === index) return;
+        // The slide on its way out stays where it got to, so it lets go before the clock restarts.
+        playing.set(items[next]?.id ?? "");
         progress.set(0);
         setFrom(index);
         setIndex(next);
+        setFailed(null);
         setPaused(false);
     };
 
     const advance = useEffectEvent(() => go(index + 1));
 
+    const current = slide?.id ?? "";
     useEffect(() => {
-        if (count === 0 || ended || paused || still) return;
+        playing.set(current);
+    }, [current, playing]);
+
+    useEffect(() => {
+        if (!running) return;
         const remaining = SLIDE_MS * (1 - progress.get());
-        progress.set(withTiming(1, { duration: remaining, easing: Easing.linear }));
+        progress.set(
+            withTiming(1, {
+                duration: remaining,
+                easing: Easing.linear,
+                reduceMotion: ReduceMotion.Never,
+            }),
+        );
         const id = setTimeout(advance, remaining);
         return () => {
             clearTimeout(id);
             cancelAnimation(progress);
         };
-    }, [count, index, ended, paused, still, play, progress]);
+    }, [running, current, play, progress]);
 
     useEffect(() => {
-        if (count === 0) return;
-        titleOpacity.set(1);
-        titleOpacity.set(withDelay(TITLE_MS, withTiming(0, { duration: 600 })));
-    }, [count, play, titleOpacity]);
+        if (!watching) return;
+        // A browser can grant this after the recap has closed, so it's let go only once granted.
+        const tag = `recap-${(awakes += 1)}`;
+        const held = activateKeepAwakeAsync(tag);
+        held.catch(() => null);
+        return () => {
+            held.then(() => deactivateKeepAwake(tag)).catch(() => null);
+        };
+    }, [watching, foreground]);
 
-    const leave = () => {
-        if (router.canGoBack()) router.back();
-        else router.replace({ pathname: "/e/[code]", params: { code } });
-    };
+    const opened = count > 0;
+    useEffect(() => {
+        if (!opened) return;
+        titleOpacity.set(1);
+        // Reduce Motion would skip the wait too, and the title would never be seen.
+        titleOpacity.set(withDelay(TITLE_MS, withTiming(0, { duration: 600 }), ReduceMotion.Never));
+    }, [opened, play, titleOpacity]);
+
+    const leave = () => router.dismissTo({ pathname: "/e/[code]", params: { code } });
 
     const watchAgain = () => {
         progress.set(0);
         setFrom(null);
         setIndex(0);
+        setFailed(null);
         setEnded(false);
         setPaused(false);
         setPlay((n) => n + 1);
@@ -295,8 +336,9 @@ export function RecapScreen() {
         }
     };
 
-    const next = items[index + 1];
     const behind = from !== null && from !== index ? items[from] : undefined;
+    // After going back, the photo behind is also the one that comes next.
+    const next = from === index + 1 ? undefined : items[index + 1];
     const shown = [
         ...(next ? [{ photo: next, role: "next" as const }] : []),
         ...(behind ? [{ photo: behind, role: "behind" as const }] : []),
@@ -306,12 +348,21 @@ export function RecapScreen() {
     return (
         <View style={styles.screen}>
             {shown.map(({ photo, role }) => (
-                <Slide key={photo.id} photo={photo} role={role} progress={progress} still={still} />
+                <Slide
+                    key={photo.id}
+                    photo={photo}
+                    role={role}
+                    progress={progress}
+                    playing={playing}
+                    still={still}
+                    onLoaded={() => setLoaded((ids) => new Set(ids).add(photo.id))}
+                    onFailed={() => setFailed(photo.url)}
+                />
             ))}
             <Scrim stops={SHADE} tint="#000000" />
             <Pressable
                 style={StyleSheet.absoluteFill}
-                onPress={(e) => go(e.nativeEvent.locationX < width / 3 ? index - 1 : index + 1)}
+                onPress={(e) => go(e.nativeEvent.pageX < width / 3 ? index - 1 : index + 1)}
                 onLongPress={() => {
                     if (!still) setPaused(true);
                 }}
@@ -324,12 +375,19 @@ export function RecapScreen() {
                 accessibilityActions={[
                     { name: "next", label: t("recap.next") },
                     { name: "previous", label: t("recap.previous") },
-                    { name: "magicTap", label: paused ? t("recap.play") : t("recap.pause") },
+                    ...(still
+                        ? []
+                        : [
+                              {
+                                  name: "magicTap",
+                                  label: paused ? t("recap.play") : t("recap.pause"),
+                              },
+                          ]),
                 ]}
                 onAccessibilityAction={(e) => {
                     if (e.nativeEvent.actionName === "next") go(index + 1);
                     else if (e.nativeEvent.actionName === "previous") go(index - 1);
-                    else if (!still) setPaused((p) => !p);
+                    else setPaused((p) => !p);
                 }}
             />
 
@@ -422,53 +480,80 @@ function Slide({
     photo,
     role,
     progress,
+    playing,
     still,
+    onLoaded,
+    onFailed,
 }: {
     photo: GalleryItem;
     role: "current" | "behind" | "next";
     progress: SharedValue<number>;
+    playing: SharedValue<string>;
     still: boolean;
+    onLoaded: () => void;
+    onFailed: () => void;
 }) {
     const { width, height } = useWindowDimensions();
-    const [loaded, setLoaded] = useState(false);
     const opacity = useSharedValue(role === "current" ? 0 : role === "behind" ? 1 : 0);
     const played = useSharedValue(0);
+    const [broken, setBroken] = useState(false);
+    const [tries, setTries] = useState(0);
+    const { id } = photo;
     const active = role === "current";
+    const [wasActive, setWasActive] = useState(active);
+    // A photo that failed gets another go each time its slide comes up.
+    if (active !== wasActive) {
+        setWasActive(active);
+        if (active && broken) {
+            setBroken(false);
+            setTries(tries + 1);
+        }
+    }
 
     useAnimatedReaction(
-        () => progress.get(),
+        () => (playing.get() === id ? progress.get() : null),
         (value) => {
-            if (active) played.set(value);
+            if (value !== null) played.set(value);
         },
-        [active],
     );
 
     useEffect(() => {
         if (role === "next") opacity.set(0);
-        if (role === "current" && loaded) {
+        if (role === "current") {
             opacity.set(0);
-            opacity.set(withTiming(1, { duration: FADE_MS }));
+            opacity.set(
+                still ? 1 : withTiming(1, { duration: FADE_MS, reduceMotion: ReduceMotion.Never }),
+            );
         }
-    }, [role, loaded, opacity]);
+    }, [role, still, opacity]);
 
     const landscape = photo.width > photo.height;
     const panWidth = landscape ? Math.max(width, (height * photo.width) / photo.height) : width;
     const overflow = panWidth - width;
 
-    const style = useAnimatedStyle(() => {
-        if (still) return { opacity: opacity.get() };
-        return {
-            opacity: opacity.get(),
-            transform: landscape
-                ? [{ translateX: -overflow * played.get() }]
-                : [{ scale: 1 + ZOOM * played.get() }],
-        };
-    });
+    const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+    // The photo moves inside the slide, which stays put and clips it to the screen.
+    const motion = useAnimatedStyle(() => ({
+        transform: landscape
+            ? [{ translateX: -overflow * played.get() }]
+            : [{ scale: 1 + ZOOM * played.get() }],
+    }));
 
-    const source = photoSource(photo.url, photo.id, "full");
+    const image = {
+        source: photoSource(photo.url, photo.id, "full"),
+        placeholder: hashSource(photo.placeholder),
+        onLoad: () => {
+            setBroken(false);
+            onLoaded();
+        },
+        onError: () => {
+            setBroken(true);
+            if (active) onFailed();
+        },
+    };
     return (
         <Animated.View
-            style={[StyleSheet.absoluteFill, styles.slide, style]}
+            style={[StyleSheet.absoluteFill, styles.slide, fade]}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
         >
@@ -483,19 +568,26 @@ function Slide({
                     />
                     <View style={[StyleSheet.absoluteFill, styles.darken]} />
                     <Image
-                        source={source}
+                        key={tries}
+                        {...image}
                         style={StyleSheet.absoluteFill}
                         contentFit="contain"
-                        onLoad={() => setLoaded(true)}
                     />
                 </>
             ) : (
-                <Image
-                    source={source}
-                    style={landscape ? { width: panWidth, height } : StyleSheet.absoluteFill}
-                    contentFit="cover"
-                    onLoad={() => setLoaded(true)}
-                />
+                <Animated.View
+                    style={[
+                        landscape ? { width: panWidth, height } : StyleSheet.absoluteFill,
+                        still ? null : motion,
+                    ]}
+                >
+                    <Image
+                        key={tries}
+                        {...image}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                    />
+                </Animated.View>
             )}
         </Animated.View>
     );
