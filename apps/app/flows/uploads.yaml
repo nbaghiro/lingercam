@@ -240,5 +240,11 @@ onFlowComplete:
       - runFlow: open.yaml
       - openLink: linger://e/${output.code}
       - extendedWaitUntil: { visible: "Save", timeout: 20000 }
+      - waitForAnimationToEnd
       - tapOn: "Save"
-      - extendedWaitUntil: { notVisible: "Save", timeout: 20000 }
+      - runFlow:
+          when:
+            visible: "Allow Full Access|Allow"
+          commands:
+            - tapOn: "Allow Full Access|Allow"
+      - extendedWaitUntil: { notVisible: "Save", timeout: 30000 }

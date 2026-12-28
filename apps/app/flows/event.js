@@ -72,6 +72,11 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
     }).session;
     send("DELETE", "/v1/me");
     output.token = "";
+} else if (STEP === "waitForBrowser") {
+    var browserDeadline = Date.now() + 45000;
+    while (http.get("http://127.0.0.1:8179").status !== 200) {
+        if (Date.now() > browserDeadline) throw new Error("The browser never saw the full event");
+    }
 } else if (STEP === "addGuest") {
     send("POST", "/v1/e/" + output.code + "/join", {
         device: "maestro-" + output.code + "-" + COUNT,

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { globSync, readFileSync, readdirSync } from "node:fs";
 import { promisify } from "node:util";
 import { expect, test, type TestInfo } from "@playwright/test";
@@ -190,30 +192,46 @@ if (device) {
             test("native manage", { tag: "@full" }, async ({ page }, info) => {
                 await page.goto("/");
                 await expect(page.getByLabel("Join code")).toBeVisible();
-                await withInvite(device, flow, info, async (code) => {
-                    const id = "e2e-" + crypto.randomUUID().replace(/-/g, "");
-                    await call("POST", `/v1/e/${code}/join`, {
-                        device: id,
-                        body: { device: id, name: "Tenth" },
-                    });
-                    await page.goto(`/j/${code}`);
-                    await expect(page.getByText("Ask the host to make room.")).toBeVisible();
-                    const { session } = await call("POST", "/v1/auth/demo");
-                    assert(typeof session === "string");
-                    const summary = async () =>
-                        (await call("GET", `/v1/e/${code}`, { token: session })).event;
-                    expect(await summary()).toMatchObject({ guestCount: 10, full: true });
-                    await expect
-                        .poll(summary, { timeout: 90_000, intervals: [500] })
-                        .toMatchObject({ guestLimit: 30, full: false });
-                    await page
-                        .getByRole("button", { name: "Open camera" })
-                        .click({ timeout: 15_000 });
-                    await page.getByLabel("Your name").fill("Eleventh");
-                    await page.getByRole("button", { name: "Continue" }).click();
-                    await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
-                    expect(await summary()).toMatchObject({ guestCount: 11, guestLimit: 30 });
+                let waiting = false;
+                const guest = createServer((_request, response) => {
+                    if (waiting) response.end();
+                    else setTimeout(() => response.writeHead(202).end(), 500);
                 });
+                guest.listen(8179, "127.0.0.1");
+                await once(guest, "listening");
+                try {
+                    await withInvite(device, flow, info, async (code) => {
+                        const id = "e2e-" + crypto.randomUUID().replace(/-/g, "");
+                        await call("POST", `/v1/e/${code}/join`, {
+                            device: id,
+                            body: { device: id, name: "Tenth" },
+                        });
+                        await page.goto(`/j/${code}`);
+                        await expect(page.getByText("Ask the host to make room.")).toBeVisible({
+                            timeout: 40_000,
+                        });
+                        const { session } = await call("POST", "/v1/auth/demo");
+                        assert(typeof session === "string");
+                        const summary = async () =>
+                            (await call("GET", `/v1/e/${code}`, { token: session })).event;
+                        expect(await summary()).toMatchObject({ guestCount: 10, full: true });
+                        waiting = true;
+                        await expect
+                            .poll(summary, { timeout: 90_000, intervals: [500] })
+                            .toMatchObject({ guestLimit: 30, full: false });
+                        await page
+                            .getByRole("button", { name: "Open camera" })
+                            .click({ timeout: 15_000 });
+                        await page.getByLabel("Your name").fill("Eleventh");
+                        await page.getByRole("button", { name: "Continue" }).click();
+                        await expect(
+                            page.getByRole("button", { name: "Take photo" }),
+                        ).toBeVisible();
+                        expect(await summary()).toMatchObject({ guestCount: 11, guestLimit: 30 });
+                    });
+                } finally {
+                    guest.close();
+                }
             });
             continue;
         }

@@ -184,7 +184,7 @@ signed URL to anyone, the host included. The client's "Developing" tiles are dra
 | 8176 | Mailpit web |
 | 8177 | Mailpit SMTP |
 | 8178 | Drizzle Studio |
-| 8179 | spare |
+| 8179 | Native Manage test only. The host waits for the browser to see a full event before adding places. |
 
 Services without keys locally use stand-ins, all switched by environment variables:
 

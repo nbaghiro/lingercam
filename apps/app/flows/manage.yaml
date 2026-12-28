@@ -53,6 +53,9 @@ onFlowComplete:
       - takeScreenshot: native-host-invite
       - tapOn: { point: "50%,8%" }
       - extendedWaitUntil: { visible: "10 of 10 guests", timeout: 40000 }
+      - runScript:
+          file: event.js
+          env: { STEP: waitForBrowser }
 - tapOn: "Make room"
 - assertVisible: "One payment for this event. No subscription."
 - assertNotVisible: "Up to 10 guests.*"

@@ -11,6 +11,7 @@ appId: app.lingercam
       - tapOn:
           text: "Photo, .*"
           index: ${INDEX}
+          retryTapIfNoChange: true
       - extendedWaitUntil:
           visible: "Choose|Choose Photo|Use Photo"
           timeout: 30000

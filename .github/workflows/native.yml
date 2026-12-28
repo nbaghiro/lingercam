@@ -117,6 +117,21 @@ jobs:
           else
             pnpm test:${{ env.PLATFORM }}
           fi
+      - name: Identify visible controls on failure
+        if: failure()
+        run: |
+          find test-results/native -path '*/screen-hierarchy/*.json' -print0 | while IFS= read -r -d '' file; do
+            flow=$(basename "$(dirname "$(dirname "$file")")")
+            printf '%s ' "$flow"
+            jq -c '
+              [.. | objects | .attributes? | objects | .text, .accessibilityText, .value | strings] | join(" ") as $screen |
+              ["Notifications", "Allow", "Alerts", "Sounds", "Open Settings", "Sign out", "Camera",
+               "Albums", "Photos", "Choose", "Cancel", "Move and Scale", "Use Photo", "Done",
+               "Choose a cover photo", "Change cover photo", "Remove photo", "Try another photo",
+               "Open camera", "Make room", "Save", "Load embedded bundle", "Continue with email"] |
+              map(select(. as $label | $screen | contains($label)))
+            ' "$file"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
