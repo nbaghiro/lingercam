@@ -825,3 +825,13 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-28. Waiting for a photo counts as playing, so the screen stays awake through it. A photo
   that failed is tried again each time its slide comes up, and leaving the recap always opens the
   event. F119 in `launch-review.md`.
+- 2026-12-26: on Android, saving asks only to add photos, which Android 13 and later grant without a
+  prompt, so there is no refusal to handle there. The album is a folder, so its name leaves out
+  punctuation and emoji ("Emma and Daniels Wedding day"). iOS still asks for full access first, for
+  the album, and after a refusal asks once more to add only. In a browser on an iPhone or iPad, one
+  "Save or share" button takes the place of Save and Share, because a download there lands in Files.
+  The 2048 px line belongs to Save all; saving one photo no longer shows it. Notes float above the
+  bottom buttons on every screen. F16 and F121 in `launch-review.md`.
+- 2026-12-28: in a browser on an iPhone or iPad, the recap starts a photo's five seconds only once the
+  photo can be shared, so a slow connection makes the recap longer rather than leaving nothing to
+  save. Elsewhere its timing is unchanged. F121 in `launch-review.md`.

@@ -1,10 +1,11 @@
 import { Zip, ZipPassThrough } from "fflate";
+import { useEffect, useState } from "react";
 
 export class PhotosDenied extends Error {}
 
-async function blobOf(url: string): Promise<Blob> {
+async function blobOf(url: string, signal?: AbortSignal): Promise<Blob> {
     // An <img> already cached this URL without CORS headers, which a cors fetch can't reuse.
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(url, { cache: "no-store", ...(signal ? { signal } : {}) });
     if (!response.ok) throw new Error(`Download failed with ${response.status}`);
     return response.blob();
 }
@@ -24,21 +25,95 @@ export async function savePhoto(url: string): Promise<void> {
     downloadBlob(await blobOf(url));
 }
 
+async function shareFile(url: string, signal?: AbortSignal): Promise<File> {
+    return new File([await blobOf(url, signal)], "linger.jpg", { type: "image/jpeg" });
+}
+
+function canShare(file: File): boolean {
+    return typeof navigator !== "undefined" && Boolean(navigator.canShare?.({ files: [file] }));
+}
+
+/** On an iPhone a download lands in Files, while the share sheet's Save Image adds to Photos. */
+export function sharesToSave(): boolean {
+    return isApplePhone() && canShare(new File([], "linger.jpg", { type: "image/jpeg" }));
+}
+
+// Long enough that a photo swiped past isn't downloaded at all.
+const SETTLE_MS = 250;
+
+let ready: { url: string; file: Promise<File>; stop: () => void; loaded?: File } | null = null;
+
+function prepare(url: string): Promise<File> {
+    if (ready?.url === url) return ready.file;
+    const abort = new AbortController();
+    const next: NonNullable<typeof ready> = {
+        url,
+        file: shareFile(url, abort.signal),
+        stop: () => abort.abort(),
+    };
+    ready = next;
+    next.file.then(
+        (file) => {
+            next.loaded = file;
+        },
+        () => {
+            if (ready === next) ready = null;
+        },
+    );
+    return next.file;
+}
+
+/** Safari only opens the share sheet straight from a tap, so the photo has to be here by then. */
+export function useShareReady(url: string | undefined): boolean {
+    const [settled, setSettled] = useState<string | null>(null);
+    const early = sharesToSave();
+    useEffect(() => {
+        if (!url || !early) return;
+        let live = true;
+        const done = () => {
+            if (live) setSettled(url);
+        };
+        const timer = setTimeout(() => {
+            prepare(url).then(done, done);
+        }, SETTLE_MS);
+        return () => {
+            live = false;
+            clearTimeout(timer);
+            // The next photo takes this one's place in `ready`, so coming back waits again.
+            setSettled(null);
+            if (ready?.url === url && !ready.loaded) {
+                ready.stop();
+                ready = null;
+            }
+        };
+    }, [url, early]);
+    return !early || settled === url;
+}
+
 export async function sharePhoto(url: string): Promise<void> {
-    const blob = await blobOf(url);
-    const file = new File([blob], "linger.jpg", { type: "image/jpeg" });
-    if (navigator.canShare?.({ files: [file] })) {
+    try {
+        const file = ready?.url === url && ready.loaded ? ready.loaded : await prepare(url);
+        if (!canShare(file)) {
+            downloadBlob(file);
+            return;
+        }
         await navigator.share({ files: [file] });
-        return;
+    } catch (error) {
+        // The sheet was closed, or the photo was swiped away before it arrived.
+        const dropped = error instanceof DOMException && error.name === "AbortError";
+        if (!dropped) throw error;
     }
-    downloadBlob(blob);
+}
+
+function isApplePhone(): boolean {
+    if (typeof navigator === "undefined") return false;
+    const touchMac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+    return touchMac || /iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
 export function canSaveAll(): boolean {
     if (typeof navigator === "undefined") return true;
-    const phone = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent);
-    const touchMac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-    return !phone && !touchMac;
+    return !isApplePhone() && !/Android|Mobile/i.test(navigator.userAgent);
 }
 
 // Browsers can silently drop consecutive downloads. Group JPEGs into bounded, uncompressed archives.

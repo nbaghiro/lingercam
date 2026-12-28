@@ -1,0 +1,132 @@
+appId: app.lingercam
+---
+- runFlow:
+    file: open.yaml
+    env: { PHOTOS: deny }
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your.events"
+    timeout: 20000
+- openLink: linger://e/BKCB27
+- extendedWaitUntil:
+    visible: "See every moment|Photo by .*"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "See every moment"
+    commands:
+      - tapOn: "See every moment"
+- extendedWaitUntil:
+    visible: "Photo by .*"
+    timeout: 20000
+
+# Adding only: every photo is saved, without an album.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # Settings offers "Add Photos Only" once the app has asked to add photos.
+      - tapOn: "Save all photos"
+      - extendedWaitUntil:
+          visible: "Don.t Allow|LingerCam needs access to Photos to save them.|6 photos saved to Photos.*"
+          timeout: 60000
+      - runFlow:
+          when:
+            visible: "Don.t Allow"
+          commands:
+            - tapOn: "Allow"
+      - runFlow:
+          file: photo-setting.yaml
+          env: { ACCESS: "Add Photos Only" }
+      - runFlow:
+          file: open.yaml
+          env: { PHOTOS: deny }
+      - openLink: linger://e/BKCB27
+      - extendedWaitUntil:
+          visible: "Photo by .*"
+          timeout: 20000
+      - tapOn: "Save all photos"
+      - extendedWaitUntil:
+          visible: "6 photos saved to Photos.*"
+          timeout: 60000
+      - launchApp:
+          appId: com.apple.mobileslideshow
+      # The first time, Photos covers itself with "What's New" a moment after it looks ready.
+      - extendedWaitUntil:
+          visible: "What.s New in Photos|Collections"
+          timeout: 20000
+      - extendedWaitUntil:
+          visible: "What.s New in Photos"
+          timeout: 8000
+          optional: true
+      - runFlow:
+          when:
+            visible: "What.s New in Photos"
+          commands:
+            - tapOn: "Continue"
+            - extendedWaitUntil:
+                visible: ".*Would Like to Send.*"
+                timeout: 8000
+                optional: true
+            - runFlow:
+                when:
+                  visible: ".*Would Like to Send.*"
+                commands:
+                  - tapOn: "Don.t Allow"
+      - tapOn: "Collections"
+      - scrollUntilVisible:
+          element: "Albums.*"
+          direction: DOWN
+      - assertNotVisible: "Book club"
+
+# Refused: both ways of saving say what's wrong and lead to Settings.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow:
+          file: photo-setting.yaml
+          env: { ACCESS: "None" }
+      - runFlow:
+          file: open.yaml
+          env: { PHOTOS: deny }
+      - openLink: linger://e/BKCB27
+      - extendedWaitUntil:
+          visible: "Photo by .*"
+          timeout: 20000
+      - tapOn: "Save all photos"
+      - extendedWaitUntil:
+          visible: "LingerCam needs access to Photos to save them."
+          timeout: 10000
+      - assertVisible: "Open Settings"
+      - tapOn:
+          text: "Photo by .*"
+          index: 0
+      - extendedWaitUntil:
+          visible: "1 of 6"
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn: "Save"
+      - extendedWaitUntil:
+          visible: "LingerCam needs access to Photos to save them."
+          timeout: 10000
+      - tapOn: "Open Settings"
+      - extendedWaitUntil:
+          visible: "Photos.*|Photo Library Access"
+          timeout: 10000
+
+# Android lets an app add photos and albums of its own, so a refusal doesn't stand in the way and
+# nothing is asked.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Save all photos"
+      - extendedWaitUntil:
+          visible: "6 photos saved to Photos.*"
+          timeout: 60000
+      - assertNotVisible: "Allow.*"

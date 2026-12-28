@@ -3,7 +3,14 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { PauseIcon } from "phosphor-react-native/src/icons/Pause";
 import { useEffect, useEffectEvent, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+    ActivityIndicator,
+    Platform,
+    Pressable,
+    StyleSheet,
+    useWindowDimensions,
+    View,
+} from "react-native";
 import Animated, {
     cancelAnimation,
     Easing,
@@ -27,8 +34,15 @@ import {
     type ApiError,
 } from "@/api";
 import { momentsFromPeople, problem, t } from "@/copy";
-import { earliestExpiry, RENEW_BEFORE_MS, isHiddenPerson, sizeNoteOnce } from "@/gallery";
-import { openPhotoSettings, PhotosDenied, savePhoto, sharePhoto } from "@/save";
+import { earliestExpiry, RENEW_BEFORE_MS, isHiddenPerson } from "@/gallery";
+import {
+    openPhotoSettings,
+    PhotosDenied,
+    savePhoto,
+    sharePhoto,
+    sharesToSave,
+    useShareReady,
+} from "@/save";
 import {
     Button,
     Icon,
@@ -109,9 +123,10 @@ export function RecapScreen() {
     const items = slides.state === "ready" ? slides.items : [];
     const count = items.length;
     const slide = items[Math.min(index, count - 1)];
+    const shareReady = useShareReady(slide?.url);
     const waiting = !slide || !(loaded.has(slide.id) || failed === slide.url);
     const watching = useStayAwake(count > 0 && !ended && !paused && !still);
-    const running = watching && !waiting;
+    const running = watching && !waiting && shareReady && !sharing && !saving;
 
     const renew = useEffectEvent(async (current: GalleryItem[]) => {
         const { items: fresh } = await api.guest.highlights(
@@ -296,8 +311,7 @@ export function RecapScreen() {
         try {
             await savePhoto(slide.url);
             haptic("success");
-            const note = sizeNoteOnce();
-            showToast(note ? `${t("photo.saved")}. ${note}` : t("photo.saved"));
+            showToast(t(Platform.OS === "web" ? "photo.downloaded" : "photo.saved"));
         } catch (error) {
             if (error instanceof PhotosDenied) {
                 showToast(t("save.denied"), {
@@ -317,7 +331,7 @@ export function RecapScreen() {
         try {
             await sharePhoto(slide.url);
         } catch {
-            // Closing the share sheet rejects on the web; nothing to tell.
+            showToast(t("photo.shareFailed"));
         } finally {
             setSharing(false);
         }
@@ -422,19 +436,21 @@ export function RecapScreen() {
                     {slide.photographer.name}
                 </Text>
                 <View style={styles.acts}>
-                    <Button
-                        variant="glass"
-                        label={t("recap.save")}
-                        loading={saving}
-                        onPress={() => {
-                            save().catch(() => setSaving(false));
-                        }}
-                        style={{ flex: 1 }}
-                    />
+                    {sharesToSave() ? null : (
+                        <Button
+                            variant="glass"
+                            label={t("recap.save")}
+                            loading={saving}
+                            onPress={() => {
+                                save().catch(() => setSaving(false));
+                            }}
+                            style={{ flex: 1 }}
+                        />
+                    )}
                     <Button
                         icon={icons.share}
-                        label={t("recap.share")}
-                        loading={sharing}
+                        label={t(sharesToSave() ? "photo.saveOrShare" : "recap.share")}
+                        loading={sharing || !shareReady}
                         onPress={() => {
                             share().catch(() => setSharing(false));
                         }}

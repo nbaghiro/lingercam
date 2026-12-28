@@ -759,23 +759,30 @@ photographer in serif italic, "11:42 pm, Warm '98"; like with count and Save.
 - **[yes]** Top bar: back, position centred, share. Report (guests) and Hide (host) move to a "More"
   button beside share or a long-press.
 - **[yes]** Like has a selected state for VoiceOver and a small scale bounce with a light haptic.
-- **[yes]** Share shows a busy state while the photo downloads.
-- **[yes]** Notes ("Saved to Photos", "Thanks. The photo has been reported.") float over the photo
-  and are announced.
+- **[yes]** Share shows a busy state while the photo downloads, and says so when it can't be shared.
+- **[yes]** On an iPhone in the browser one "Save or share" button takes the place of Save and
+  Share, here and in the recap: a browser's download lands in Files, while the share sheet's Save
+  Image adds to Photos. The photo loads first, because Safari opens the sheet only straight from
+  the tap; the recap holds each photo until then.
+- **[yes]** Notes ("Saved to Photos", "Thanks. The photo has been reported.") float over the photo,
+  above the buttons, and are announced. A browser says "Photo downloaded".
 - **[yes]** The photographer's name opens their roll.
 - **[yes]** Hide is immediate and undoable ("Hidden from guests. Undo").
 - **[yes]** A guest can remove their own photo after the reveal, from the viewer's More menu (Q12).
 
 ### 9.4 Download all
 
-- **[yes]** "Saving 12 of 212", then "212 photos saved to Photos" (`event.tsx:410-426,480-497`).
-- **[yes]** Saves into an album named after the event.
-- **[yes]** Asks for photo access once at the start, not per photo.
+- **[yes]** "Saving 12 of 212", then "212 photos saved to Photos" (`SaveLine` in `event.tsx`).
+- **[yes]** Saves into an album named after the event. Android leaves punctuation and emoji out of
+  the album's name, because an album there is a folder ("Emma and Daniels Wedding day").
+- **[yes]** Asks for photo access at the start, not per photo. iOS asks for full access, which the
+  album needs, and after a refusal asks once more to add photos only. Android 13 and later ask
+  nothing, because an app there may always add photos of its own.
 - **[yes]** Continues past a single failure and ends with "210 of 212 saved. 2 couldn't be saved." A
-  refused permission says "Linger needs access to Photos to save them." with "Open Settings".
+  refused permission says "LingerCam needs access to Photos to save them." with "Open Settings".
 - **[yes]** "Stop" while saving; leaving the screen keeps it going with the status on the event.
 - **[yes]** Signed URLs are refreshed before saving starts.
-- **[yes]** One line, once, says photos are kept at 2048 px.
+- **[yes]** One line, once, says photos are kept at 2048 px, after the first Save all.
 - **[yes]** Desktop browsers group JPEGs into ZIP downloads with up to 256 MiB of photo data
   per archive. Phone browsers direct guests to save one photo at a time from the viewer.
 

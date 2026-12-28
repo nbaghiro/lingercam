@@ -593,15 +593,25 @@ export function stopSaving(code: string): void {
     if (run) run.stopped = true;
 }
 
-export function useSaveAll(code: string): SaveAllStatus {
+function useSaveRun<T>(code: string, pick: (status: SaveAllStatus) => T): T {
+    const now = () => pick(saveRuns.get(code) ?? IDLE);
     return useSyncExternalStore(
         (listener) => {
             listeners.add(listener);
             return () => listeners.delete(listener);
         },
-        () => saveRuns.get(code) ?? IDLE,
-        () => saveRuns.get(code) ?? IDLE,
+        now,
+        now,
     );
+}
+
+export function useSaveAll(code: string): SaveAllStatus {
+    return useSaveRun(code, (status) => status);
+}
+
+/** The run's stage without its count, so a whole screen isn't drawn again for every photo. */
+export function useSaveAllState(code: string): SaveAllStatus["state"] {
+    return useSaveRun(code, (status) => status.state);
 }
 
 export function saveAllLine(status: SaveAllStatus): string | null {
@@ -634,10 +644,4 @@ export function saveAllLine(status: SaveAllStatus): string | null {
         case "failed":
             return status.code ? t("event.loadFailed") : t("photo.saveFailed");
     }
-}
-
-export function sizeNoteOnce(): string | null {
-    if (storage.getBoolean(SIZE_NOTED) ?? false) return null;
-    storage.set(SIZE_NOTED, true);
-    return t("save.size");
 }

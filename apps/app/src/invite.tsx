@@ -90,8 +90,14 @@ export async function shareLink(
     text?: string,
 ): Promise<void> {
     if (Platform.OS === "web") {
-        if (navigator.share) await navigator.share({ title, url });
-        else await navigator.clipboard?.writeText(url);
+        if (navigator.share) {
+            await navigator.share({ title, url });
+            return;
+        }
+        await copyLink(url).then(
+            () => showToast(t("common.copied")),
+            () => showToast(t("invite.linkFailed")),
+        );
         return;
     }
     if (Platform.OS === "ios") {

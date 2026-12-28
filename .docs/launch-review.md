@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. The recap (F7, F115, F116, F118, F119) updated 2026-12-28, with F117 awaiting device verification. |
-| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. The recap (F7, F115, F116, F118, F119) updated 2026-12-28, with F117 awaiting device verification. Saving and sharing reviewed in F121 to F123. |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). Saving and sharing reviewed in F121 to F123. |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted, with the moderation commands rehearsed locally on 2026-12-22. Operator
@@ -233,6 +233,8 @@ These stop submission or break a promise the product makes.
       2026-12-28: the new `joined.yaml` passes twice from a fresh seed on both. `open.yaml` now
       reopens the link when the development launcher shows its server list, which a cold start on
       the emulator can leave it on.
+      2026-12-26: `gallery.yaml` (dotted titles) and the new `photo-access.yaml` pass on the
+      emulator, twice each from a fresh seed.
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -292,6 +294,8 @@ These stop submission or break a promise the product makes.
       manifest also has `READ_MEDIA_IMAGES` and `READ_MEDIA_VISUAL_USER_SELECTED`, which Play's
       photo policy is about: block them too if the system photo picker and saving still work
       without them, or else write Play's photo justification. Found 2026-12-21.
+      2026-12-26: saving no longer needs any `READ_MEDIA_*` permission. On Android 16, Save and Save
+      all worked with all four denied and asked nothing (F121). Choosing a cover is still to check.
 - [x] **F88.** A guest taken off an event lost the app's navigation. The event screen and the
       camera send a guest who isn't joined to the event's sheet, but they did it even while other
       screens sat on top, and a replace swaps the top screen. Coming back to the app reloads every
@@ -503,6 +507,36 @@ These stop submission or break a promise the product makes.
       viewer and the camera also close to Home and not to the event, because Home is always beneath
       them and `canGoBack()` is always true. Fixed 2026-12-28 by dismissing to the event and
       sharing a focus-aware wake lock with the recap. Both direct links have browser checks.
+### Saving and sharing photos
+
+- [x] **F121.** Saving one photo, Save all, photo access and sharing, checked on the iOS simulator,
+      the Android emulator, desktop Chrome and WebKit as an iPhone. Found and fixed 2026-12-26: on
+      Android, Save all made no album for a title with punctuation ("Emma & Daniel's Wedding day")
+      and asked for music and then photo access it didn't need, where refusing changed nothing; the
+      event redrew for every photo saved, which slowed Android about five times; the 2048 px line
+      was used up by saving a single photo, so Save all never showed it, and it followed "saved to
+      Photos" without a full stop; a share that failed said nothing; browsers said "Saved to Photos"
+      for a download and copied an event's link without a word; notes covered Like and Save; a
+      shared photo's file had a random name and was never cleared; at the largest text size the
+      photos covered "Stop". `photo-access.yaml` checks refused and add-only access on iOS, and
+      saving without access on Android; it and `gallery.yaml` pass on both.
+      The code review found four more, fixed the same day with tests: "Save or share" in the recap
+      worked before its photo had loaded, photos swiped past kept downloading in an iPhone browser, a
+      second share on Android wrote over the first one's file, and an emoji in a title could leave an
+      Android album with no visible name.
+      A second code review on 2026-12-28 found three more, fixed the same day. In an iPhone browser,
+      going back to a photo after leaving the next one before it arrived showed "Save or share" as
+      ready when it wasn't, and Safari refused the tap; and on a slow connection the recap moved on
+      before any photo could be shared, so its only way to save never worked. Both have tests in
+      `gallery.e2e.ts`. `gallery.yaml` and `photo-access.yaml` failed on a new simulator, where the
+      app hasn't asked to add photos yet and Photos hasn't been opened; both now start from there.
+- [ ] **F122.** On a real iPhone: save one photo and all of an event from the app, with access
+      allowed, refused and add-only; share a photo to Messages. In Safari on a slow connection, tap
+      "Save or share" in the viewer and the recap and choose Save Image. Then in production, RVW8TF
+      with the review login and RVW4PP in Safari. Both were rehearsed locally 2026-12-26, on the
+      simulator and in WebKit with a stand-in for the share sheet.
+- [ ] **F123.** At the largest text size the event's "Revealed" stat is cut to "Reveal…". Found
+      2026-12-26 on the iOS simulator. Let the three stats shrink or wrap, as titles do.
 
 ### Remaining launch review
 
@@ -577,6 +611,8 @@ Grouped by area. Each one has a failure that a real event can hit.
       The server rechecks visibility on renewal. Downloads follow cursors to exhaustion and reject loops.
       Checked 2026-12-25: a recap left past its links' expiry loads the slides it hadn't, in Chromium
       with the clock moved on, and on the iOS simulator and Android emulator with two-minute links.
+      2026-12-26: Save all kept every photo of a 6,100-photo event on the iOS simulator, the Android
+      emulator and desktop Chrome, and `gallery.e2e.ts` now checks one of 6,120.
 
 **Joining and abuse**
 
@@ -685,8 +721,13 @@ Grouped by area. Each one has a failure that a real event can hit.
 - [ ] **F15.** On the web, the guest's place lives in browser storage, which Safari clears after 7 days without
       a visit. A guest returning for a reveal two weeks out is locked out unless they left an email.
       Ask for the email when the reveal is more than a few days away.
-- [ ] **F16.** In iOS Safari, Share starts after a download, which Safari refuses on slow connections, and Save
+- [x] **F16.** In iOS Safari, Share starts after a download, which Safari refuses on slow connections, and Save
       goes to Files. Load the photo when the viewer opens, and make Share the main way to save on iOS.
+      Done 2026-12-26, Playwright tests with an iPhone's user agent and a share sheet that refuses a
+      late tap, and WebKit by script with each photo taking 3 seconds: the viewer and the recap load
+      the photo on screen, then one "Save or share" button opens the sheet straight from the tap.
+      Photos swiped past stop downloading. A real iPhone is F122.
+      2026-12-28: each recap photo's five seconds start once it can be shared (F121).
 - [x] **F17.** In-app browsers (Instagram, Facebook) report no camera. Tell guests to open the link in Safari or
       Chrome.
       Done 2026-12-20, Playwright tests with Instagram's iPhone and Android user agents in Chromium
@@ -1385,3 +1426,10 @@ unchecked.
 - 2026-12-28: the recap merged with main. Its items, first written as F113 to F116, are now F115 to
   F118, as LCM-20 has F113 and F114.
 - 2026-12-28: F117 and F120 revisited across the viewer, camera and recap.
+- 2026-12-26: saving and sharing photos taken through QA on the iOS simulator, the Android emulator
+  and in browsers against the local stack, with a code review. F16 done, F7 confirmed with 6,100
+  photos, F121 done, F122 and F123 added, F35 and F87 updated. `photo-access.yaml` joins the Maestro
+  suite. The new items start at F121 because F113 to F120 are taken on the recap and coming-back
+  branches.
+- 2026-12-28: saving and sharing reviewed again. Two faults with "Save or share" on slow connections
+  in iPhone browsers and one in the Maestro flows fixed (F16, F121).

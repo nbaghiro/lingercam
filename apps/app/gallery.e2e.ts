@@ -899,14 +899,261 @@ test("Download all carries on past a failure and says how many were saved", asyn
 });
 
 test("phone browsers are told to save from the viewer", async ({ browser }) => {
-    const page = await asGuest(
-        browser,
-        ben,
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-    );
+    const page = await asGuest(browser, ben, IPHONE);
     await page.goto(`/e/${code}`);
     await page.getByRole("button", { name: "Save all photos" }).click();
     await expect(page.getByText("Save photos one at a time from the viewer.")).toBeVisible();
+});
+
+const IPHONE =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+
+/** A share sheet that, like Safari's, opens only within a moment of the tap. */
+async function asIPhone(browser: Browser): Promise<Page> {
+    const page = await asGuest(browser, ben, IPHONE);
+    await page.addInitScript(() => {
+        const shares: string[] = [];
+        let tapped = -Infinity;
+        addEventListener("click", () => (tapped = performance.now()), true);
+        Object.assign(window, { shares });
+        Object.assign(navigator, {
+            canShare: () => true,
+            share: async (data: { files?: File[] }) => {
+                if (performance.now() - tapped > 1000)
+                    throw new DOMException("No longer in the tap", "NotAllowedError");
+                for (const file of data.files ?? []) shares.push(`${file.name} ${file.size > 0}`);
+            },
+        });
+    });
+    return page;
+}
+
+const sharesOf = (page: Page) =>
+    page.evaluate(() => (window as unknown as { shares: string[] }).shares);
+
+/** Slows or refuses the photo files the page downloads, leaving the ones it draws alone. */
+async function onDownload(page: Page, act: (n: number) => Promise<"refuse" | undefined>) {
+    let n = 0;
+    await page.route(/\/shots\/.*developed.*\.jpg/, async (route) => {
+        if (route.request().resourceType() === "fetch" && (await act(++n)) === "refuse")
+            await route.fulfill({ status: 500, body: "" });
+        else await route.continue();
+    });
+}
+
+test("on an iPhone, sharing is how a photo is saved and starts with the tap", async ({
+    browser,
+}) => {
+    const page = await asIPhone(browser);
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await onDownload(page, async () => {
+        await slow;
+        return undefined;
+    });
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    const share = page.getByRole("button", { name: "Save or share" });
+    await expect(share).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+    release();
+    await expect(share).toBeEnabled();
+    await share.click();
+    await expect.poll(() => sharesOf(page)).toEqual(["linger.jpg true"]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("in the recap on an iPhone, sharing waits for the photo", async ({ browser }) => {
+    const page = await asIPhone(browser);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await onDownload(page, async () => {
+        await slow;
+        return undefined;
+    });
+    await page.goto(`/e/${code}/recap`);
+    const share = page.getByRole("button", { name: "Save or share" });
+    await expect(share).toBeDisabled();
+    release();
+    await expect(share).toBeEnabled();
+    await share.click();
+    await expect.poll(() => sharesOf(page)).toEqual(["linger.jpg true"]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("on an iPhone, photos swiped past stop downloading", async ({ browser }) => {
+    const page = await asIPhone(browser);
+    let running = 0;
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    page.on("requestfailed", (request) => {
+        if (request.resourceType() === "fetch" && request.url().includes("developed")) running -= 1;
+    });
+    await onDownload(page, async () => {
+        running += 1;
+        await slow;
+        return undefined;
+    });
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    await expect.poll(() => running).toBe(1);
+    for (let i = 2; i <= 5; i++) {
+        await page.keyboard.press("ArrowRight");
+        await expect(page.getByText(`${i} of ${TOTAL}`)).toBeVisible();
+    }
+    await expect.poll(() => running).toBe(1);
+    release();
+    await page.getByRole("button", { name: "Save or share" }).click();
+    await expect.poll(() => sharesOf(page)).toEqual(["linger.jpg true"]);
+});
+
+test("on an iPhone, coming back to a photo waits for it again before sharing", async ({
+    browser,
+}) => {
+    const page = await asIPhone(browser);
+    let asked = 0;
+    await onDownload(page, async (n) => {
+        asked = n;
+        if (n > 1) await new Promise((resolve) => setTimeout(resolve, 1500));
+        return undefined;
+    });
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    const share = page.getByRole("button", { name: "Save or share" });
+    await expect(share).toBeEnabled();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => asked).toBe(2);
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
+    await share.click();
+    await expect.poll(() => sharesOf(page)).toEqual(["linger.jpg true"]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("on an iPhone, the recap stays on a slow photo until it can be shared", async ({
+    browser,
+}) => {
+    const page = await asIPhone(browser);
+    await onDownload(page, async (n) => {
+        if (n === 1) await new Promise((resolve) => setTimeout(resolve, 6000));
+        return undefined;
+    });
+    await page.goto(`/e/${code}/recap`);
+    await page.getByRole("button", { name: "Save or share" }).click();
+    await expect.poll(() => sharesOf(page)).toEqual(["linger.jpg true"]);
+    await expect(page.getByText(/^The whole night in/)).toBeAttached();
+});
+
+test("a photo that couldn't be shared says so, and the next tap shares it", async ({ browser }) => {
+    const page = await asIPhone(browser);
+    await onDownload(page, async (n) => {
+        if (n <= 2) return "refuse";
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return undefined;
+    });
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    const share = page.getByRole("button", { name: "Save or share" });
+    const failed = page.getByText("The photo couldn't be shared. Please try again.");
+    await share.click();
+    await expect(failed).toBeVisible();
+    await expect(failed).toBeHidden();
+    // The photo arrives this time, but too late for the tap that asked for it.
+    await share.click();
+    await expect(failed).toBeVisible();
+    expect(await sharesOf(page)).toEqual([]);
+    await share.click();
+    await expect.poll(() => sharesOf(page)).toEqual(["linger.jpg true"]);
+});
+
+test("a browser says a photo was downloaded, and Save all still says its size once", async ({
+    browser,
+}) => {
+    const page = await asGuest(browser, ben);
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    expect((await download).suggestedFilename()).toMatch(/^linger-\d+\.jpg$/);
+    await expect(page.getByRole("alert")).toHaveText("Photo downloaded");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Save all photos" }).click();
+    await expect(
+        page.getByText(
+            `${TOTAL} photos downloaded. Photos are saved at 2048 px on the longest side.`,
+            { exact: true },
+        ),
+    ).toBeVisible();
+});
+
+test("sharing an event's link without a share sheet says it was copied", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.addInitScript(() => Object.assign(navigator, { share: undefined }));
+    await page.goto(`/e/${code}`);
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText("Link copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+        new RegExp(`/j/${code}$`),
+    );
+});
+
+test("Save all follows the gallery past 6,000 photos", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.goto(`/e/${code}`);
+    await expect(page.getByLabel(/^Photo by /).first()).toBeVisible();
+    const gallery = await call("GET", `/v1/e/${code}/gallery`, { device: ben });
+    const [photo] = gallery.items as { id: string; url: string }[];
+    assert(photo);
+    const PAGES = 102;
+    const SIZE = 60;
+    await page.route(`${API}/v1/e/${code}/gallery*`, async (route) => {
+        const at = Number(new URL(route.request().url()).searchParams.get("cursor") ?? 0);
+        const items = Array.from({ length: SIZE }, (_, i) => ({ ...photo, id: `p${at}-${i}` }));
+        await route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+                ...gallery,
+                total: PAGES * SIZE,
+                items,
+                nextCursor: at + 1 < PAGES ? String(at + 1) : null,
+            },
+        });
+    });
+    await page.evaluate((url) => {
+        const real = window.fetch;
+        window.fetch = async (input, init) =>
+            input === url ? new Response(new Uint8Array([255, 216])) : real(input, init);
+    }, photo.url);
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save all photos" }).click();
+    await expect(page.getByText(/6,120 photos downloaded/)).toBeVisible({ timeout: 60_000 });
+    expect(Object.keys(unzipSync(await readFile(await (await download).path())))).toHaveLength(
+        PAGES * SIZE,
+    );
 });
 
 test("a failed renewal retries without moving the viewer", async ({ browser }) => {
