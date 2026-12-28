@@ -189,15 +189,14 @@ if (device) {
         if (flow === "manage") {
             test("native manage", { tag: "@full" }, async ({ page }, info) => {
                 await page.goto("/");
-                const entry = page.getByLabel("Join code");
-                await expect(entry).toBeVisible();
+                await expect(page.getByLabel("Join code")).toBeVisible();
                 await withInvite(device, flow, info, async (code) => {
                     const id = "e2e-" + crypto.randomUUID().replace(/-/g, "");
                     await call("POST", `/v1/e/${code}/join`, {
                         device: id,
                         body: { device: id, name: "Tenth" },
                     });
-                    await entry.fill(code);
+                    await page.goto(`/j/${code}`);
                     await expect(page.getByText("Ask the host to make room.")).toBeVisible();
                     const { session } = await call("POST", "/v1/auth/demo");
                     assert(typeof session === "string");
@@ -236,10 +235,17 @@ if (device) {
         "two browser guests join a native invite and lose access after account deletion",
         { tag: "@smoke" },
         async ({ browser, request }, info) => {
+            const guests = await Promise.all(
+                ["Ava", "Ben"].map(async (name) => {
+                    const page = await browser.newPage({ permissions: ["camera"] });
+                    await page.goto("/");
+                    await expect(page.getByLabel("Join code")).toBeVisible();
+                    return { name, page };
+                }),
+            );
             const { code, tabs } = await withInvite(device, "account", info, async (code) => {
                 const tabs = await Promise.all(
-                    ["Ava", "Ben"].map(async (name) => {
-                        const page = await browser.newPage({ permissions: ["camera"] });
+                    guests.map(async ({ name, page }) => {
                         await page.goto(`/j/${code}`);
                         await page
                             .getByRole("button", { name: /^(Join now|Open camera)$/ })

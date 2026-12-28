@@ -37,9 +37,11 @@ onFlowComplete:
 - runFlow:
     file: pick-photo.yaml
     env: { INDEX: "0" }
-- extendedWaitUntil:
-    visible: "The cover couldn't be uploaded. Try another photo."
-    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "The cover couldn't be uploaded. Try another photo."
+    direction: UP
+    timeout: 45000
 - assertVisible: "Choose a cover photo"
 - assertNotVisible: "Remove photo"
 

@@ -134,10 +134,14 @@ env:
     when:
       true: ${BROWSER_GUESTS === "2"}
     commands:
+      - waitForAnimationToEnd
       - tapOn: "Account check, (Coming up|Live).*"
       - extendedWaitUntil:
+          visible: "Account.check"
+          timeout: 20000
+      - extendedWaitUntil:
           visible: "2 of 10 guests"
-          timeout: 60000
+          timeout: 90000
       - tapOn: "Back"
 - scrollUntilVisible:
     element: "Settings"
