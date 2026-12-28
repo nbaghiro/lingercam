@@ -47,7 +47,7 @@ appId: app.lingercam
     timeout: 10000
 - extendedWaitUntil:
     visible: "Photo by .*"
-    timeout: 10000
+    timeout: 30000
 - assertNotVisible: "Photo by Sofia M.*"
 
 - tapOn: ".*People.*"
@@ -70,7 +70,7 @@ appId: app.lingercam
 - tapOn: "Close"
 - extendedWaitUntil:
     visible: "Photo by .*"
-    timeout: 10000
+    timeout: 30000
 - assertNotVisible: "Photo by Hana S.*"
 
 - openLink: linger://dev/guest

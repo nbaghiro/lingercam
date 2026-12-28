@@ -1106,6 +1106,7 @@ unchecked.
 
 ## Change log
 
+- 2026-12-27. On 5a287e7 the embedded iOS build ran all 26 journeys, with 14 passes. Android passed all 26 locally and on GitHub. Keep the iOS check open while verifying touch targets, the picker, alert handling and transitions without the Expo tools button.
 - 2026-12-27. Both Android runs passed every journey on d6f73b6. Hosted iOS 18 reached Expo but stalled while loading Metro. Embed the development bundle in the simulator app for hosted iOS and keep the same API, storage and guest browser checks.
 - 2026-12-27. LCM-12 checks both copied links through Android paste and discards each unsaved title. LCM-17 waits for the gallery transition before opening the recap and verifies playback, saving and sharing controls.
 - 2026-12-27. Hosted iOS 26 smoke testing stalled during XCTest startup. CI now creates a dedicated simulator on iOS 18 by default. Compile separately on macOS 26 because Xcode 26.3 rejects the Expo JSI module during Swift concurrency checking. Keep [device checks](qa.md) open pending evidence.

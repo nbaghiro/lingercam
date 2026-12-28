@@ -7,13 +7,14 @@ appId: app.lingercam
       - extendedWaitUntil:
           visible: "Photo, .*"
           timeout: 15000
+      - waitForAnimationToEnd
       - tapOn:
           text: "Photo, .*"
           index: ${INDEX}
       - extendedWaitUntil:
-          visible: "Choose"
-          timeout: 15000
-      - tapOn: "Choose"
+          visible: "Choose|Choose Photo|Use Photo"
+          timeout: 30000
+      - tapOn: "Choose|Choose Photo|Use Photo"
 - runFlow:
     when:
       platform: Android

@@ -138,7 +138,8 @@ onFlowComplete:
     timeout: 10000
 - tapOn: "Manage"
 - assertNotVisible: "End now"
-- assertVisible: "Ends, .*The camera has closed, so the end stays where it is."
+- scrollUntilVisible:
+    element: "Ends, .*The camera has closed, so the end stays where it is."
 
 - tapOn: "Delete event"
 - assertVisible: "Delete Game check?"
@@ -186,6 +187,7 @@ onFlowComplete:
       - tapOn: "See every moment"
 - tapOn: "Manage"
 - assertVisible: "Name, Emma.*"
-- assertVisible: "Ends, .*The camera has closed, so the end stays where it is."
+- scrollUntilVisible:
+    element: "Ends, .*The camera has closed, so the end stays where it is."
 - assertVisible: "Reveal, .*The photos are already out."
 - assertVisible: "Who sees the photos, Every guest"

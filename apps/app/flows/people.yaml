@@ -22,12 +22,14 @@ appId: app.lingercam
     visible: "Shot counts so far. At the reveal, only the host sees everyone's photos."
     timeout: 10000
 - tapOn: "Close"
+- extendedWaitUntil: { notVisible: "Shot counts so far.*", timeout: 10000 }
+- waitForAnimationToEnd
 
 # The list closes when a link opens another event, and the app carries on from there.
 - openLink: linger://e/EMMADN
 - extendedWaitUntil:
     visible: "See every moment|Photo by .*"
-    timeout: 20000
+    timeout: 40000
 - runFlow:
     when:
       visible: "See every moment"

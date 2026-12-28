@@ -37,12 +37,12 @@ appId: app.lingercam
     commands:
       - assertVisible: "We'll tell you when the photos are ready."
       - tapOn: "Turn on"
-      - waitForAnimationToEnd
       - runFlow:
           when:
             visible: "Don.t [aA]llow"
           commands:
             - tapOn: "Don.t [aA]llow"
+      - extendedWaitUntil: { notVisible: "Don.t [aA]llow", timeout: 10000 }
       - extendedWaitUntil: { notVisible: "Turn on", timeout: 10000 }
 - runFlow:
     when:
@@ -58,12 +58,12 @@ appId: app.lingercam
       visible: "Turn on"
     commands:
       - tapOn: "Turn on"
-      - waitForAnimationToEnd
       - runFlow:
           when:
             visible: "Don.t [aA]llow"
           commands:
             - tapOn: "Don.t [aA]llow"
+      - extendedWaitUntil: { notVisible: "Don.t [aA]llow", timeout: 10000 }
       - extendedWaitUntil: { notVisible: "Turn on", timeout: 10000 }
       - openLink: linger://e/SATWED
 - extendedWaitUntil: { visible: "Notifications are off for LingerCam.*", timeout: 20000 }

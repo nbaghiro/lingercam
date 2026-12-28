@@ -65,12 +65,13 @@ appId: app.lingercam
     timeout: 20000
 - copyTextFrom: "Farewell\\. .*Code .*"
 - evalScript: ${output.code = maestro.copiedText.match(/Code ((\w ){5}\w)/)[1].replace(/ /g, '')}
+- waitForAnimationToEnd
 - tapOn: "Done"
 
 # Deleting the account.
 - extendedWaitUntil:
     visible: "New event"
-    timeout: 10000
+    timeout: 30000
 - tapOn: "Settings"
 - tapOn: "Name, Robin Vale"
 - assertVisible: "What should guests call.you\\?"

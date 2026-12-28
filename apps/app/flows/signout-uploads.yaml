@@ -37,7 +37,10 @@ onFlowComplete:
 - assertVisible: "Sign out"
 - tapOn: "Sign out"
 - assertVisible: "2 photos are still uploading. Sign out anyway.*"
-- tapOn: "Sign out"
+- tapOn:
+    text: "Sign out"
+    rightOf: "Cancel"
+- extendedWaitUntil: { notVisible: "Sign out", timeout: 20000 }
 - runScript:
     file: outage.js
     env: { SECONDS: "0" }
