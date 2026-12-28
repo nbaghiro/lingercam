@@ -10,18 +10,24 @@ appId: app.lingercam
           element: "Sign out"
       - tapOn: "Sign out"
 - runFlow: signin.yaml
+- extendedWaitUntil: { visible: "Live now", timeout: 30000 }
+- waitForAnimationToEnd
 - openLink: linger://dev/expire
 - runFlow:
     when:
       visible: "Open in .LingerCam.\\?"
     commands:
       - tapOn: "Open"
-- extendedWaitUntil: { visible: "Live now", timeout: 20000 }
-- waitForAnimationToEnd
-- swipe:
-    start: 50%, 28%
-    end: 50%, 88%
-    duration: 800
+- extendedWaitUntil: { visible: "Live now|You've been signed out.*", timeout: 20000 }
+- runFlow:
+    when:
+      visible: "Live now"
+    commands:
+      - waitForAnimationToEnd
+      - swipe:
+          start: 50%, 28%
+          end: 50%, 88%
+          duration: 800
 - extendedWaitUntil: { visible: "You've been signed out.*", timeout: 20000 }
 - evalScript: ${output.email = 'limits+' + Date.now() + '@example.com'}
 - scrollUntilVisible:
