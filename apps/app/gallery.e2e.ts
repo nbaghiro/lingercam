@@ -66,12 +66,14 @@ function photos(page: Page, route: string) {
         .then(async (r) => ((await r.json()) as { items: { id: string; url: string }[] }).items);
 }
 
-async function holdSummaryDuringClockJump(page: Page) {
+async function holdClockUpdates(page: Page) {
     const { promise, resolve } = Promise.withResolvers<void>();
-    await page.route(`${API}/v1/e/${code}`, async (route) => {
-        await promise;
-        await route.continue();
-    });
+    for (const url of [`${API}/v1/e/${code}`, `${API}/v1/joined`]) {
+        await page.route(url, async (route) => {
+            await promise;
+            await route.continue();
+        });
+    }
     return resolve;
 }
 
@@ -220,7 +222,7 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
 
     const [photo] = await first;
     assert(photo);
-    const release = await holdSummaryDuringClockJump(page);
+    const release = await holdClockUpdates(page);
     await beforeRenewal(page, photo.url);
     expect(requests).toHaveLength(before);
     const renewed = photos(page, "gallery");
@@ -389,7 +391,7 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
     const [photo] = await first;
     assert(photo);
-    const release = await holdSummaryDuringClockJump(page);
+    const release = await holdClockUpdates(page);
     await beforeRenewal(page, photo.url);
     await page.context().setOffline(true);
     const failed = page.waitForEvent("requestfailed", {
