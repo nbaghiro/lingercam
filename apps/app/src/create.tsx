@@ -32,7 +32,7 @@ import {
     StyleSheet,
     View,
 } from "react-native";
-import Animated, { FadeIn, Keyframe, SlideInLeft, SlideInRight } from "react-native-reanimated";
+import Animated, { Keyframe, SlideInLeft, SlideInRight } from "react-native-reanimated";
 import { z } from "zod";
 
 import {
@@ -676,16 +676,14 @@ function Create() {
         return (
             <Animated.View
                 style={{ flex: 1, backgroundColor: color.night }}
-                entering={still ? FadeIn.duration(220) : INVITE_IN}
+                {...(still ? {} : { entering: INVITE_IN })}
             >
                 <Invite event={event} onDone={leave} />
             </Animated.View>
         );
     }
 
-    const entering = still
-        ? FadeIn.duration(220)
-        : (direction > 0 ? SlideInRight : SlideInLeft).duration(220);
+    const entering = (direction > 0 ? SlideInRight : SlideInLeft).duration(220);
 
     return (
         <Screen
@@ -732,7 +730,7 @@ function Create() {
                     <Progress step={step} />
                 </View>
             </View>
-            <Animated.View key={step} entering={entering}>
+            <Animated.View key={step} {...(still ? {} : { entering })}>
                 {step === 1 ? (
                     <OccasionStep value={draft.occasion} onChange={chooseOccasion} />
                 ) : step === 2 ? (

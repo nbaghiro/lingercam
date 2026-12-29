@@ -113,8 +113,7 @@ export function PhotoScreen() {
     }, [code, guest, gallery.first, gallery.loading, gallery.error, gallery.cursor, index]);
 
     const leave = () => {
-        if (router.canGoBack()) router.back();
-        else router.replace({ pathname: "/e/[code]", params: { code } });
+        router.dismissTo({ pathname: "/e/[code]", params: { code } });
     };
 
     const waitingForNext = useRef<string | null>(null);
@@ -331,8 +330,7 @@ export function PhotoScreen() {
 
     const openRoll = () => {
         showRoll(code, item.photographer);
-        if (router.canGoBack()) router.back();
-        else router.replace({ pathname: "/e/[code]", params: { code } });
+        router.dismissTo({ pathname: "/e/[code]", params: { code } });
     };
 
     return (
@@ -376,7 +374,7 @@ export function PhotoScreen() {
 
             {controls ? (
                 <Animated.View
-                    entering={FadeIn.duration(180)}
+                    {...(still ? {} : { entering: FadeIn.duration(180) })}
                     exiting={FadeOut.duration(180)}
                     style={StyleSheet.absoluteFill}
                     pointerEvents="box-none"

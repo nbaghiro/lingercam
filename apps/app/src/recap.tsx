@@ -1,6 +1,5 @@
 import type { GalleryItem } from "@linger/core/shots";
 import { Image } from "expo-image";
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { PauseIcon } from "phosphor-react-native/src/icons/Pause";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -44,6 +43,7 @@ import {
     showToast,
     space,
     useReduceMotion,
+    useStayAwake,
 } from "@/ui";
 
 const SLIDE_MS = 5000;
@@ -56,8 +56,6 @@ const SHADE = [
     [0.58, 0],
     [1, 0.8],
 ] as const;
-
-let awakes = 0;
 
 type Slides =
     | { state: "loading" }
@@ -112,7 +110,7 @@ export function RecapScreen() {
     const count = items.length;
     const slide = items[Math.min(index, count - 1)];
     const waiting = !slide || !(loaded.has(slide.id) || failed === slide.url);
-    const watching = count > 0 && !ended && !paused && !still;
+    const watching = useStayAwake(count > 0 && !ended && !paused && !still);
     const running = watching && !waiting;
 
     const renew = useEffectEvent(async (current: GalleryItem[]) => {
@@ -203,17 +201,6 @@ export function RecapScreen() {
             cancelAnimation(progress);
         };
     }, [running, current, play, progress]);
-
-    useEffect(() => {
-        if (!watching) return;
-        // A browser can grant this after the recap has closed, so it's let go only once granted.
-        const tag = `recap-${(awakes += 1)}`;
-        const held = activateKeepAwakeAsync(tag);
-        held.catch(() => null);
-        return () => {
-            held.then(() => deactivateKeepAwake(tag)).catch(() => null);
-        };
-    }, [watching, foreground]);
 
     const opened = count > 0;
     useEffect(() => {
@@ -355,7 +342,9 @@ export function RecapScreen() {
                     progress={progress}
                     playing={playing}
                     still={still}
-                    onLoaded={() => setLoaded((ids) => new Set(ids).add(photo.id))}
+                    onLoaded={() =>
+                        setLoaded((ids) => (ids.has(photo.id) ? ids : new Set(ids).add(photo.id)))
+                    }
                     onFailed={() => setFailed(photo.url)}
                 />
             ))}

@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. The recap (F7, F115, F116, F118, F119) updated 2026-12-28, with F117 and F120 open. |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. The recap (F7, F115, F116, F118, F119) updated 2026-12-28, with F117 awaiting device verification. |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -479,8 +479,9 @@ These stop submission or break a promise the product makes.
       can stay invisible: the fade is cut to a single frame, and Reanimated drops that frame when it
       arrives before the view is mounted. Seen on the toast (1 save in 8 on a busy emulator) and
       fixed there on 2026-12-25 by not fading under Reduce Motion. Also seen on the photo viewer,
-      which opened without Back, Save or Share; still open there and on the sheets, the join screen,
-      the reveal's heading, the camera and creating an event.
+      which opened without Back, Save or Share. Entry animations now stay off on the viewer,
+      sheets, join, camera and creation screens when Reduce Motion is enabled. Verify on a phone
+      with animations disabled.
 - [x] **F118.** Three more recap faults, found in review and fixed on 2026-12-25, each with a case in
       `gallery.e2e.ts`. With Reduce Motion on, the title never showed, because Reanimated skips a
       delay there. Nothing kept the screen awake, so a phone set to lock after 30 seconds would lock
@@ -496,11 +497,12 @@ These stop submission or break a promise the product makes.
       recap's own link, Close and See every moment went to Home and not to the event. With Reduce
       Motion turned off while the app was open, slides stood still until a restart, because
       Reanimated reads the setting only at launch.
-- [ ] **F120.** Found 2026-12-28 while reviewing the recap, by reading the code. The camera in a
+- [x] **F120.** Found 2026-12-28 while reviewing the recap, by reading the code. The camera in a
       browser lets go of its wake lock the way the recap did, so leaving before the browser grants
       it can keep the screen awake (`useStayAwake` in `shutter.tsx`). After a refresh, the photo
       viewer and the camera also close to Home and not to the event, because Home is always beneath
-      them and `canGoBack()` is always true.
+      them and `canGoBack()` is always true. Fixed 2026-12-28 by dismissing to the event and
+      sharing a focus-aware wake lock with the recap. Both direct links have browser checks.
 
 ### Remaining launch review
 
@@ -1382,3 +1384,4 @@ unchecked.
   faults in the camera and the photo viewer.
 - 2026-12-28: the recap merged with main. Its items, first written as F113 to F116, are now F115 to
   F118, as LCM-20 has F113 and F114.
+- 2026-12-28: F117 and F120 revisited across the viewer, camera and recap.

@@ -665,6 +665,7 @@ test("the recap's title stays up for three seconds with Reduce Motion on", async
 
 interface WakeLocks {
     held: Set<object>;
+    requests: () => number;
     grant: () => void;
 }
 
@@ -676,7 +677,7 @@ async function wakeLocks(page: Page, slow = false) {
         const grant = () => {
             for (const give of asked.splice(0)) give();
         };
-        Object.assign(window, { held, grant });
+        Object.assign(window, { held, grant, requests: () => asked.length });
         Object.defineProperty(navigator, "wakeLock", {
             value: {
                 request: () =>
@@ -699,6 +700,39 @@ async function wakeLocks(page: Page, slow = false) {
         grant: () => page.evaluate(() => (window as unknown as WakeLocks).grant()),
     };
 }
+
+test("a direct camera link returns to the event and releases a delayed wake lock", async ({
+    browser,
+}) => {
+    const event = await makeEvent({ title: "Camera link" });
+    await shoot(event.code, ben, "Ben", 0, jpeg);
+    const page = await asGuest(browser, ben);
+    const { awake, grant } = await wakeLocks(page, true);
+    await page.goto(`/e/${event.code}/camera`);
+    await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+    await expect
+        .poll(() => page.evaluate(() => (window as unknown as WakeLocks).requests()))
+        .toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/e/${event.code}$`));
+    await grant();
+    await expect.poll(awake).toBe(false);
+});
+
+test("a direct photo link returns to the event with reduced motion", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/e/${code}$`));
+    await expect(page.getByLabel(/^Photo by /).first()).toBeVisible();
+});
 
 test("a wake lock granted after the recap was paused and closed is let go", async ({ browser }) => {
     const page = await asGuest(browser, ben);
