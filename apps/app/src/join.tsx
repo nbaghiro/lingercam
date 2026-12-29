@@ -145,12 +145,6 @@ export function JoinScreen() {
     const gone = isGone(event, summary.error);
     useForgetGone(code, gone);
     const member = event !== undefined && event.viewer.role !== "none";
-    const outside = event !== undefined && !member;
-    useEffect(() => {
-        // The list can still hold an event this guest was removed from or moved to another device.
-        const listed = cached<EventSummary[]>("joined")?.some((row) => row.code === code);
-        if (outside && listed) invalidate("joined");
-    }, [code, outside]);
     const phase = event ? shootingPhase(event, now) : null;
     const revealed = event !== undefined && isRevealed(event, now) && phase === "closed";
     const full = event !== undefined && event.full && !member && takesNewGuests(event, now);

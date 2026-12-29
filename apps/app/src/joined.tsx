@@ -101,13 +101,10 @@ export function JoinedEvents({ onOpen, except = [], style }: JoinedEventsProps) 
                                     )}
                                 </View>
                                 <View style={styles.rowText}>
-                                    <Text variant="name" numberOfLines={2}>
-                                        {event.title}
-                                    </Text>
+                                    <Text variant="name">{event.title}</Text>
                                     <Text
                                         variant="small"
                                         tone={group === "live" ? "candle" : "ash"}
-                                        numberOfLines={2}
                                     >
                                         {line}
                                     </Text>

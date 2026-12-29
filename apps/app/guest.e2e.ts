@@ -916,6 +916,13 @@ test.describe("the guest home", () => {
         await page.goto("/");
         const row = page.getByRole("button", { name: /^Cabin weekend\. Camera open$/ });
         await expect(row).toBeVisible();
+        await page.evaluate(() => {
+            const key = Object.keys(localStorage).find((name) => name.endsWith("cache:joined"));
+            if (!key) throw new Error("Missing joined events cache");
+            localStorage.setItem(key, "[{}]");
+        });
+        await page.reload();
+        await expect(row).toBeVisible();
         let refused = 0;
         await page.route(`${API}/v1/joined`, (route) => {
             refused += 1;
@@ -939,12 +946,16 @@ test.describe("the guest home", () => {
         await expect(removedRow).toBeVisible();
         await expect(movedRow).toBeVisible();
 
+        await page.route(`${API}/v1/joined`, (route) => route.abort());
         const me = await call("GET", `/v1/e/${removed.code}/me`, { device: here });
         const { id } = me.guest as { id: string };
         await call("DELETE", `/v1/events/${removed.id}/guests/${id}`, { token: removed.token });
         await removedRow.click();
         await expect(page.getByText("The host removed you from this event.")).toBeVisible();
         await page.goBack();
+        await expect(movedRow).toBeVisible();
+        await expect(removedRow).toHaveCount(0);
+        await page.reload();
         await expect(movedRow).toBeVisible();
         await expect(removedRow).toHaveCount(0);
 

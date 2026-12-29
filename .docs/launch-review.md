@@ -449,6 +449,9 @@ These stop submission or break a promise the product makes.
       the connection, a pull to refresh or Try again. Tests in `api.test.ts` and `guest.e2e.ts`,
       and `reveal.test.ts` now checks that an address that never joined gets no email. The bar was
       checked by hand on the simulator.
+      Confirmed removals and transfers now prune the stored list even if the list endpoint is down.
+      A damaged copy is ignored until a fresh list arrives.
+
 - [ ] **F114.** Coming back on a real phone and in production. Still to do by hand: join RVW4PP in
       Safari on an iPhone and in Chrome on a laptop, and see it listed at
       `join.lingercam.app/` in each. After a real event's reveal, move from one to the other with
@@ -1323,3 +1326,4 @@ unchecked.
 - 2026-12-28: coming back later (joined events, the email link and the archive) taken through QA on
   the iOS simulator, the Android emulator and the web against the local stack, fixed and reviewed.
   F113 done, F114 added, F35 moved on. `joined.yaml` joins the Maestro suite.
+- 2026-12-28: F113 now covers damaged storage and revoked membership during a list outage.

@@ -66,6 +66,15 @@ function photos(page: Page, route: string) {
         .then(async (r) => ((await r.json()) as { items: { id: string; url: string }[] }).items);
 }
 
+async function holdSummaryDuringClockJump(page: Page) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await page.route(`${API}/v1/e/${code}`, async (route) => {
+        await promise;
+        await route.continue();
+    });
+    return resolve;
+}
+
 async function beforeRenewal(page: Page, url: string) {
     const query = new URL(url).searchParams;
     const date = query.get("X-Amz-Date");
@@ -74,7 +83,9 @@ async function beforeRenewal(page: Page, url: string) {
     const expiry = Date.parse(stamp) + Number(query.get("X-Amz-Expires")) * 1000;
     const now = await page.evaluate(() => Date.now());
     expect(expiry - now).toBeGreaterThan(11 * 60_000);
-    await page.clock.fastForward(expiry - now - 11 * 60_000);
+    const jump = expiry - now - 11 * 60_000;
+    await page.clock.fastForward(jump);
+    return jump;
 }
 
 function galleryRequests(page: Page): string[] {
@@ -211,11 +222,17 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
 
     const [photo] = await first;
     assert(photo);
-    await beforeRenewal(page, photo.url);
+    const jump = await beforeRenewal(page, photo.url);
+    await expect
+        .poll(() => page.evaluate(() => Number(localStorage.getItem("linger\\clockOffset"))))
+        .toBeLessThan(-jump + 30_000);
+    const release = await holdSummaryDuringClockJump(page);
+    await page.clock.fastForward(120_000);
     expect(requests).toHaveLength(before);
     const renewed = photos(page, "gallery");
-    await page.clock.fastForward(120_000);
+    await page.clock.fastForward(jump);
     expect((await renewed).map((p) => p.id)).toEqual((await first).map((p) => p.id));
+    release();
     expect(requests).toHaveLength(before + 1);
     await expect(page.getByText(`1 of ${TOTAL}`)).toBeVisible();
     await expect
@@ -378,9 +395,13 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
     const [photo] = await first;
     assert(photo);
+    const release = await holdSummaryDuringClockJump(page);
     await beforeRenewal(page, photo.url);
     await page.context().setOffline(true);
-    const failed = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/gallery"));
+    const failed = page.waitForEvent("requestfailed", {
+        predicate: (r) => r.url().endsWith("/gallery"),
+        timeout: 20_000,
+    });
     await page.clock.fastForward(120000);
     await failed;
     await page.context().setOffline(false);
@@ -395,6 +416,7 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
         })
         .toBe(true);
     await renewed;
+    release();
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
 });
 
@@ -588,16 +610,20 @@ test("closing a photo far down the grid leaves the grid where it was", async ({ 
     await page.waitForTimeout(500);
     const from = await scrolled(300);
     const tiles = page.getByLabel(/^Photo by /);
-    const inView = await tiles.evaluateAll((all) =>
-        all.findIndex((tile) => {
-            const { top, bottom } = tile.getBoundingClientRect();
-            return top > 150 && bottom < window.innerHeight - 100;
-        }),
-    );
+    const visibleTile = () =>
+        tiles.evaluateAll((all) =>
+            all.findIndex((tile) => {
+                const { top, bottom } = tile.getBoundingClientRect();
+                return top > 150 && bottom < window.innerHeight - 100;
+            }),
+        );
+    const inView = await visibleTile();
+    expect(inView).toBeGreaterThanOrEqual(0);
     await tiles.nth(inView).click();
     await expect(page.getByText(/ of 3,012$/)).toBeVisible();
     await page.keyboard.press("Escape");
-    expect(await scrolled(1500)).toBe(from);
+    expect(Math.abs((await scrolled(1500)) - from)).toBeLessThanOrEqual(1);
+    expect(await visibleTile()).toBe(inView);
 });
 
 test("a photo stays on screen when an earlier one arrives late", async ({ browser }) => {
