@@ -30,17 +30,14 @@ onFlowComplete:
 - assertVisible: ".*Scan to join\\. No download needed\\. Code ${output.spaced}"
 - assertVisible: "The camera opens tomorrow at .*"
 - assertVisible: "Share link"
-- runFlow: invite-link.yaml
-- assertVisible: "Your film is.ready"
-- tapOn: "Done"
-
-- openLink: linger://e/${output.code}
-- extendedWaitUntil:
-    visible: "Show code"
-    timeout: 20000
+- runFlow:
+    file: invite-link.yaml
+    env: { SOURCE: "published" }
 - tapOn: "Show code"
 - extendedWaitUntil:
     visible: "Print table cards"
     timeout: 20000
 - assertVisible: ".*Scan to join\\. No download needed\\. Code ${output.spaced}"
-- runFlow: invite-link.yaml
+- runFlow:
+    file: invite-link.yaml
+    env: { SOURCE: "sheet" }

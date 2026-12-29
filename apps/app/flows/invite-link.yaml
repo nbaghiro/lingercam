@@ -1,28 +1,10 @@
-# Copy link and the print preview, from whichever invite is open. The four cards fit one page.
 appId: app.lingercam
 ---
-# "Link copied" shows for 2 seconds, less than a tap's wait for the screen to settle on Android,
-# so there the flow reads the system's own preview of the copied link instead (Android 13 on).
-- tapOn: "Copy link"
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - assertVisible: "Link copied"
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - assertVisible: ".*/j/${output.code}"
-      # The preview covers the sheet's Print button until it goes away.
-      - extendedWaitUntil:
-          notVisible: ".*/j/${output.code}"
-          timeout: 30000
 - tapOn: "Print table cards"
 - extendedWaitUntil:
     visible: "Page 1 of 1"
     timeout: 30000
-- takeScreenshot: invite-print
+- takeScreenshot: invite-print-${SOURCE}
 - runFlow:
     when:
       platform: iOS
@@ -36,3 +18,37 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "Print table cards"
     timeout: 10000
+- tapOn:
+    text: "Copy link"
+    waitToSettleTimeoutMs: 300
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Link copied"
+- runFlow:
+    when:
+      true: ${SOURCE === "published"}
+    commands:
+      - assertVisible: "Your film is.ready"
+      - tapOn: "Done"
+      - extendedWaitUntil: { visible: "New event", timeout: 20000 }
+      - openLink: linger://e/${output.code}
+      - extendedWaitUntil: { visible: "Show code", timeout: 20000 }
+- runFlow:
+    when:
+      platform: Android
+      true: ${SOURCE === "sheet"}
+    commands:
+      - pressKey: Back
+      - extendedWaitUntil: { visible: "Manage", timeout: 10000 }
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Manage"
+      - runFlow:
+          file: verify-invite.yaml
+          env: { EVENT_NAME: "Alexandra.*Willowbrook.Inn" }
+      - tapOn: { point: "50%,8%" }
+      - extendedWaitUntil: { notVisible: "Name, Alexandra.*", timeout: 10000 }

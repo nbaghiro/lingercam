@@ -1044,15 +1044,22 @@ async function restoreMobileFixtures() {
     if (process.argv.includes("--seats-only")) return { restoredSeats: true };
     await startQueue();
     const host = await findOrCreateHost(DEMO_EMAIL, DEMO_NAME);
-    const codes = ["EMMADN", "TRVA7M", "MAYA3X", "SATWED", "BRNCH5", "SPPR6C"];
-    for (const spec of plan(new Date())) {
+    const other = await findOrCreateHost(DEMO_PERSONAS.half.email, DEMO_PERSONAS.half.name);
+    const codes = ["EMMADN", "TRVA7M", "MAYA3X", "SATWED", "BRNCH5", "SPPR6C", "DNNR7T"];
+    const fixtures = [
+        ...plan(new Date()).map((spec) => ({ spec, hostId: host.id })),
+        ...halfPlan()
+            .filter((spec) => codes.includes(spec.code))
+            .map((spec) => ({ spec, hostId: other.id })),
+    ];
+    for (const { spec, hostId } of fixtures) {
         const rebuild = codes.includes(spec.code);
         if (!rebuild && spec.state !== "live" && spec.state !== "ended") continue;
         const [prior] = await db.select().from(events).where(eq(events.code, spec.code));
-        if (prior && prior.hostId !== host.id) throw new Error("Unexpected demo event owner");
+        if (prior && prior.hostId !== hostId) throw new Error("Unexpected demo event owner");
         if (prior) await cancelReveal(prior.id);
         const event = rebuild
-            ? await seedEvent(host.id, spec, false)
+            ? await seedEvent(hostId, spec, false)
             : (
                   await db
                       .update(events)
@@ -1061,7 +1068,7 @@ async function restoreMobileFixtures() {
                           state: spec.state,
                           revealedAt: spec.revealedAt,
                       })
-                      .where(and(eq(events.hostId, host.id), eq(events.code, spec.code)))
+                      .where(and(eq(events.hostId, hostId), eq(events.code, spec.code)))
                       .returning()
               )[0];
         if (!event)
