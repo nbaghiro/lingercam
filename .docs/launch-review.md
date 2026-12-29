@@ -1476,4 +1476,5 @@ unchecked.
   the Android emulator, with a code review. F124 fixed and checked on both; F125 added for phones
   and production. `invite.yaml` joins the Maestro suite. A second code review found and fixed F126
   and added F127.
+- 2026-12-28: F121 now holds the selected recap photo until saving or sharing finishes.
 - 2026-12-28: F127 aligned the preview, event, camera, home and Manage with the join cutoff.

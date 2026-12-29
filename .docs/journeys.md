@@ -177,6 +177,7 @@ CI reads this table in `scripts/results.ts`. Keep it in sync when adding or rena
 | LCM-19 | gallery | chromium, webkit | split | an iPhone without a working share API can still download the photo |
 | LCM-19 | gallery | chromium | split | a browser says a photo was downloaded, and Save all still says its size once |
 | LCM-19 | gallery | chromium | split | Save all follows the gallery past 6,000 photos |
+| LCM-19 | gallery | chromium | split | the recap waits on the selected photo while the share sheet is open |
 | LCM-19 | native | device | full | native photo-access |
 | LCM-20 | guest | chromium, webkit | split | an event joined right after the list loaded is on it, under its state |
 | LCM-20 | guest | chromium, webkit | split | with no connection the events joined stay listed after a reload |

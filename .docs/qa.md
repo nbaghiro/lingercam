@@ -33,7 +33,7 @@ Use a fresh signed install and an upgrade retaining a session. With Safari and C
 
 ## Pull requests in review
 
-These four issues are separate from the 14 in staging. The combined suite requires 234 split browser cases, 32 export cases and 30 journeys on each mobile platform. A green run covers the checks below. Record the remaining observations against a specific build.
+These four issues are separate from the 14 in staging. The combined suite requires 235 split browser cases, 32 export cases and 30 journeys on each mobile platform. A green run covers the checks below. Record the remaining observations against a specific build.
 
 | Issue | Repeatable evidence | Remaining acceptance |
 | --- | --- | --- |

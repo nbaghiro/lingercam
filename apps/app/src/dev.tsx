@@ -48,7 +48,6 @@ function Switch({
             if (persona === "power") await api.auth.demo();
             if (persona === "new" || persona === "half") await api.auth.demo(persona);
             const { codes } = await api.auth.demoGuest(persona !== "guest");
-            invalidate("joined");
             // A screen still open can have asked as no one, between the two people.
             for (const code of codes) forgetGallery(code);
             invalidate("joined");

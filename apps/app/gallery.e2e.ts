@@ -97,12 +97,14 @@ function expiryOf(url: string): number {
     return signedAt(date) + Number(query.get("X-Amz-Expires")) * 1000;
 }
 
-async function holdSummaryDuringClockJump(page: Page) {
+async function holdClockUpdates(page: Page) {
     const { promise, resolve } = Promise.withResolvers<void>();
-    await page.route(`${API}/v1/e/${code}`, async (route) => {
-        await promise;
-        await route.continue();
-    });
+    for (const url of [`${API}/v1/e/${code}`, `${API}/v1/joined`]) {
+        await page.route(url, async (route) => {
+            await promise;
+            await route.continue();
+        });
+    }
     return resolve;
 }
 
@@ -344,7 +346,7 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
     await expect
         .poll(() => page.evaluate(() => Number(localStorage.getItem("linger\\clockOffset"))))
         .toBeLessThan(-jump + 30_000);
-    const release = await holdSummaryDuringClockJump(page);
+    const release = await holdClockUpdates(page);
     await page.clock.fastForward(120_000);
     expect(requests).toHaveLength(before);
     const renewed = photos(page, "gallery");
@@ -1096,6 +1098,32 @@ test("on an iPhone, the recap stays on a slow photo until it can be shared", asy
     await expect(page.getByText(/^The whole night in/)).toBeAttached();
 });
 
+test("the recap waits on the selected photo while the share sheet is open", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.clock.install();
+    await page.addInitScript(() => {
+        Object.assign(navigator, {
+            canShare: () => true,
+            share: () =>
+                new Promise<void>((resolve) => {
+                    document.body.dataset.sharing = "yes";
+                    window.addEventListener("finish-share", () => resolve(), { once: true });
+                }),
+        });
+    });
+    await page.goto(`/e/${code}/recap`);
+    const title = page.getByText(/^The whole night in/);
+    const share = page.getByRole("button", { name: "Share", exact: true });
+    await share.click();
+    await expect(page.locator("body")).toHaveAttribute("data-sharing", "yes");
+    await page.clock.fastForward(7000);
+    await expect(title).toBeAttached();
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-share")));
+    await expect(share).toBeEnabled();
+    await page.clock.fastForward(7000);
+    await expect(title).toHaveCount(0);
+});
+
 test("a photo that couldn't be shared says so, and the next tap shares it", async ({ browser }) => {
     const page = await asIPhone(browser);
     await onDownload(page, async (n) => {
@@ -1228,7 +1256,7 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
     const [photo] = await first;
     assert(photo);
-    const release = await holdSummaryDuringClockJump(page);
+    const release = await holdClockUpdates(page);
     await beforeRenewal(page, photo.url);
     await page.context().setOffline(true);
     const failed = page.waitForEvent("requestfailed", {
@@ -1237,19 +1265,26 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
     });
     await page.clock.fastForward(120000);
     await failed;
-    await page.context().setOffline(false);
     let galleryLoaded = false;
-    const renewed = photos(page, "gallery").then(() => {
-        galleryLoaded = true;
+    page.on("response", (response) => {
+        if (
+            response.url() === `${API}/v1/e/${code}/gallery` &&
+            response.request().method() === "GET" &&
+            response.ok()
+        )
+            galleryLoaded = true;
     });
-    await expect
-        .poll(async () => {
-            await page.clock.fastForward(31000);
-            return galleryLoaded;
-        })
-        .toBe(true);
-    await renewed;
-    release();
+    try {
+        await page.context().setOffline(false);
+        await expect
+            .poll(async () => {
+                await page.clock.fastForward(31000);
+                return galleryLoaded;
+            })
+            .toBe(true);
+    } finally {
+        release();
+    }
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
 });
 

@@ -170,7 +170,6 @@ export function JoinScreen() {
     const joined = (result: GuestResponse) => {
         haptic("success");
         setCached(`me:${code}`, result);
-        invalidate("joined");
         setShotsLeft(code, result.shotsLeft);
         forgetGallery(code);
         invalidate("joined");

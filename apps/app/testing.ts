@@ -130,7 +130,7 @@ function launch(role: "api" | "worker") {
     return spawn(process.execPath, ["--env-file=../../.env", "src/server.ts"], {
         cwd: "apps/api",
         env: { ...process.env, ROLE: role, PORT: "8171" },
-        stdio: ["ignore", "ignore", "inherit"],
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
     });
 }
 
@@ -143,8 +143,14 @@ async function stop(child: ChildProcess | undefined) {
     assert.equal(child.exitCode, 0);
 }
 
-export function startWorker() {
-    if (process.env.E2E_SPLIT && !worker) worker = launch("worker");
+export async function startWorker() {
+    if (!process.env.E2E_SPLIT || worker) return;
+    worker = launch("worker");
+    const reply: unknown = await Promise.race([
+        once(worker, "message", { signal: AbortSignal.timeout(30_000) }),
+        once(worker, "exit"),
+    ]);
+    assert(Array.isArray(reply) && reply[0] === "ready", "Worker failed to start");
 }
 
 export async function stopWorker() {

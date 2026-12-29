@@ -218,6 +218,11 @@ async function main(): Promise<void> {
     };
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));
+    if (process.env.E2E_SPLIT === "1" && process.send) {
+        if (!process.connected) return shutdown("disconnect");
+        process.once("disconnect", () => shutdown("disconnect"));
+        process.send("ready");
+    }
 }
 
 if (import.meta.main) {
