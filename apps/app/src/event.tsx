@@ -1,3 +1,4 @@
+import { LATE_JOIN_MS, takesNewGuests } from "@linger/core/events";
 import { HIGHLIGHT_COUNTS, shootingPhase, type GalleryItem } from "@linger/core/shots";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -54,7 +55,7 @@ import {
     useSaveAll,
     useSaveAllState,
 } from "@/gallery";
-import { InviteSheet, shareLink } from "@/invite";
+import { InviteSheet, shareEvent } from "@/invite";
 import { HostRow, ManageButton } from "@/manage";
 import { Moment, type TileTarget } from "@/moment";
 import { useOffline, useOnReconnect } from "@/network";
@@ -218,7 +219,7 @@ export function EventScreen() {
     const endsAt = event ? Date.parse(event.endsAt) : NaN;
     const startsAt = event ? Date.parse(event.startsAt) : NaN;
     const revealsAt = event ? Date.parse(event.revealsAt) : NaN;
-    const now = useNow([startsAt, endsAt, revealsAt, catchUpUntil]);
+    const now = useNow([startsAt, endsAt, endsAt + LATE_JOIN_MS, revealsAt, catchUpUntil]);
 
     const first = gallery.first;
     const developing = first?.kind === "developing";
@@ -594,16 +595,6 @@ export function EventScreen() {
                                 : t("revealWhen.past"),
                     });
 
-    const shareEvent = () => {
-        const url = joinLink(code);
-        shareLink(
-            event.title,
-            url,
-            t("recap.shareMessage", { title: event.title, url }),
-            t("recap.shareText", { title: event.title }),
-        ).catch(() => null);
-    };
-
     const header = (
         <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
             <View
@@ -663,10 +654,16 @@ export function EventScreen() {
                         </Text>
                     </View>
                 )}
-                {revealed ? (
+                {!takesNewGuests(event, now) ? (
                     <IconButton
                         icon={icons.share}
-                        onPress={shareEvent}
+                        onPress={() =>
+                            shareEvent(
+                                event.title,
+                                joinLink(code),
+                                revealed ? "revealed" : "waiting",
+                            )
+                        }
                         accessibilityLabel={t("recap.share")}
                     />
                 ) : (

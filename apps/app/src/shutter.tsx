@@ -1,4 +1,4 @@
-import { LATE_JOIN_MS } from "@linger/core/events";
+import { LATE_JOIN_MS, takesNewGuests } from "@linger/core/events";
 import { DEFAULT_LOOK, type LookId } from "@linger/core/film";
 import { shootingPhase, type ShootingPhase } from "@linger/core/shots";
 import { useNetInfo } from "@react-native-community/netinfo";
@@ -544,7 +544,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     icon={icons.qr}
                     onPress={() => setInviting(true)}
                     accessibilityLabel={t("event.showCode")}
-                    disabled={!summary || gone || revealed}
+                    disabled={!summary || gone || !takesNewGuests(summary, now)}
                 />
             </View>
 

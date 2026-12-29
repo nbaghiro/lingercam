@@ -827,6 +827,35 @@ describe("the shared link", () => {
         }
     });
 
+    test("a delayed reveal stops inviting guests when late joins close", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const [row] = await db.select().from(events).where(eq(events.id, event.id));
+        if (!row) throw new Error("Missing event");
+        const now = Date.now();
+        await db
+            .update(events)
+            .set({
+                settings: {
+                    ...row.settings,
+                    startsAt: new Date(now - 4 * 3_600_000).toISOString(),
+                    endsAt: new Date(now - 2 * 3_600_000).toISOString(),
+                    revealMode: "custom",
+                    revealAt: new Date(now + 3_600_000).toISOString(),
+                },
+            })
+            .where(eq(events.id, event.id));
+        const index = joinPage.index;
+        joinPage.index = async () => "<html><head><title>LingerCam</title></head></html>";
+        try {
+            const html = field(await call("GET", `/v1/e/${event.code}/page`), "text");
+            expect(html).toContain('og:title" content="Come back to ');
+            expect(html).not.toMatch(/invited to shoot|Scan to join|The photos from/);
+        } finally {
+            joinPage.index = index;
+        }
+    });
+
     test("a title with replacement patterns stays as written", () => {
         const html =
             "<!doctype html><html><head><title>LingerCam</title><style>x</style></head><body></body></html>";

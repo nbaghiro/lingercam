@@ -523,6 +523,8 @@ const en = {
     "invite.copyLink": "Copy link",
     "invite.opens": "The camera opens {when}.",
     "invite.code": "Code {code}",
+    "invite.returnMessage": "Come back to {title} on LingerCam: {url}",
+    "invite.returnText": "Come back to {title} on LingerCam.",
     "invite.shareText": "Join {title} on LingerCam and take photos with everyone.",
 
     "host.makeRoom": "Make room",

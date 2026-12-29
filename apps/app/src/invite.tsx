@@ -1,4 +1,4 @@
-import type { Event } from "@linger/core/events";
+import { joinDeadline, takesNewGuests, type Event } from "@linger/core/events";
 import { Asset } from "expo-asset";
 import * as Clipboard from "expo-clipboard";
 import { File } from "expo-file-system";
@@ -156,12 +156,30 @@ export function CopyLinkButton({ url, style }: { url: string; style?: StyleProp<
     );
 }
 
-function share(title: string, url: string): void {
+export function shareEvent(
+    title: string,
+    url: string,
+    mode: "invite" | "waiting" | "revealed" = "invite",
+): void {
     shareLink(
         title,
         url,
-        t("create.invite.shareMessage", { title, url }),
-        t("invite.shareText", { title }),
+        t(
+            mode === "invite"
+                ? "create.invite.shareMessage"
+                : mode === "waiting"
+                  ? "invite.returnMessage"
+                  : "recap.shareMessage",
+            { title, url },
+        ),
+        t(
+            mode === "invite"
+                ? "invite.shareText"
+                : mode === "waiting"
+                  ? "invite.returnText"
+                  : "recap.shareText",
+            { title },
+        ),
     ).catch(() => null);
 }
 
@@ -356,6 +374,19 @@ export function InviteSheet({
     const url = joinLink(code);
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
     const host = summary.data?.viewer.role === "host";
+    const event = summary.data;
+    useEffect(() => {
+        if (!visible || !event) return;
+        const now = serverNow();
+        if (!takesNewGuests(event, now)) {
+            onClose();
+            return;
+        }
+        const delay = joinDeadline(event) - now.getTime();
+        if (delay > 2_147_483_647) return;
+        const timer = setTimeout(onClose, delay);
+        return () => clearTimeout(timer);
+    }, [visible, event, onClose]);
     const cards = useTableCards(summary.data ? factsOfSummary(summary.data) : null);
     const { height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
@@ -380,7 +411,7 @@ export function InviteSheet({
                         icon={icons.share}
                         variant="dark"
                         style={{ flex: 1 }}
-                        onPress={() => share(title, url)}
+                        onPress={() => shareEvent(title, url)}
                     />
                 </View>
                 {host && canPrint ? (
@@ -437,7 +468,7 @@ export function Invite({ event, onDone }: { event: Event; onDone: () => void }) 
                             icon={icons.share}
                             variant="dark"
                             style={{ flex: 1 }}
-                            onPress={() => share(title, url)}
+                            onPress={() => shareEvent(title, url)}
                         />
                     </View>
                 </View>

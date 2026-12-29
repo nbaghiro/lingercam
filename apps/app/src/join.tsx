@@ -1,6 +1,7 @@
 import {
     EMAIL_MAX,
     LATE_JOIN_MS,
+    takesNewGuests,
     NAME_MAX,
     firstName,
     normalizeJoinCode,
@@ -85,16 +86,6 @@ function rules(event: EventSummary, now: Date): string {
         return t("join.rulesRightAway", { shots: event.shotsPerGuest });
     }
     return t("join.rules", { shots: event.shotsPerGuest, when });
-}
-
-function takesNewGuests(event: EventSummary, now: Date): boolean {
-    const phase = shootingPhase(event, now);
-    if (phase === "open" || phase === "before") return true;
-    return (
-        phase === "closed" &&
-        !isRevealed(event, now) &&
-        now.getTime() < Date.parse(event.endsAt) + LATE_JOIN_MS
-    );
 }
 
 function isWaiting(event: EventSummary, now: Date): boolean {

@@ -1,5 +1,5 @@
 import {
-    LATE_JOIN_MS,
+    takesNewGuests,
     TITLE_MAX,
     endLimits,
     lockedSettings,
@@ -45,7 +45,6 @@ import {
 import { refreshGallery } from "@/gallery";
 import { InviteCard, PrintQr, canPrint, copyLink, factsOfSummary, useTableCards } from "@/invite";
 import { pickOnAndroid } from "@/picker";
-import { isRevealed } from "@/shutter";
 import { sendCover } from "@/cover";
 import { purchase, testPurchases } from "@/purchase";
 import {
@@ -96,9 +95,7 @@ export function HostRow(props: HostToolsProps) {
 
     const count = summary.guestCount;
     const filled = limit > 0 ? Math.min(1, count / limit) : 1;
-    const open =
-        (summary.state === "live" || summary.state === "ended") &&
-        Date.parse(summary.now) < Date.parse(summary.endsAt) + LATE_JOIN_MS;
+    const open = takesNewGuests(summary, serverNow());
     const canGrow = open && filled >= MAKE_ROOM_AT && TIERS.some((tier) => tier.guests > limit);
     const line = t("guests.ofLimit", { count, limit });
 
@@ -380,8 +377,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     const settings = event?.settings;
     const editable = state === "draft" || state === "live" || state === "ended";
     const past = state === "archived";
-    // Nobody new can join after the reveal. Copy link stays for the guests who did.
-    const inviting = !isRevealed(summary, serverNow());
+    const inviting = takesNewGuests(summary, serverNow());
 
     const revealFirst = (latest: Date) =>
         setError(t("manage.endsAfterReveal", { when: formatWhen(serverNow(), latest, zone) }));
@@ -396,7 +392,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     };
 
     let body: ReactNode;
-    if (page === "rows" || !event || !settings) {
+    if (page === "rows" || (page === "code" && !inviting) || !event || !settings) {
         body = (
             <>
                 <RowGroup>
@@ -745,7 +741,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                     </>
                 ) : null}
             </View>
-            {visible && canPrint ? <PrintQr url={url} onRef={cards.setQr} /> : null}
+            {visible && inviting && canPrint ? <PrintQr url={url} onRef={cards.setQr} /> : null}
         </Sheet>
     );
 }
