@@ -536,7 +536,7 @@ These stop submission or break a promise the product makes.
       with the review login and RVW4PP in Safari. Both were rehearsed locally 2026-12-26, on the
       simulator and in WebKit with a stand-in for the share sheet.
 - [ ] **F123.** At the largest text size the event's "Revealed" stat is cut to "Reveal…". Found
-      2026-12-26 on the iOS simulator. Let the three stats shrink or wrap, as titles do.
+      2026-12-26 on the iOS simulator. The three values now fit to their columns. Verify at maximum text size on iOS.
 
 ### Remaining launch review
 
@@ -1433,3 +1433,4 @@ unchecked.
   branches.
 - 2026-12-28: saving and sharing reviewed again. Two faults with "Save or share" on slow connections
   in iPhone browsers and one in the Maestro flows fixed (F16, F121).
+- 2026-12-28: F121 and F123 updated for overlapping shares and large text in the event header.

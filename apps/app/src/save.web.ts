@@ -30,7 +30,11 @@ async function shareFile(url: string, signal?: AbortSignal): Promise<File> {
 }
 
 function canShare(file: File): boolean {
-    return typeof navigator !== "undefined" && Boolean(navigator.canShare?.({ files: [file] }));
+    return (
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        Boolean(navigator.canShare?.({ files: [file] }))
+    );
 }
 
 /** On an iPhone a download lands in Files, while the share sheet's Save Image adds to Photos. */
@@ -79,10 +83,9 @@ export function useShareReady(url: string | undefined): boolean {
         return () => {
             live = false;
             clearTimeout(timer);
-            // The next photo takes this one's place in `ready`, so coming back waits again.
             setSettled(null);
-            if (ready?.url === url && !ready.loaded) {
-                ready.stop();
+            if (ready?.url === url) {
+                if (!ready.loaded) ready.stop();
                 ready = null;
             }
         };

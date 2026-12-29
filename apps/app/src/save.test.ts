@@ -20,7 +20,7 @@ vi.mock("react-native", () => ({
         },
     },
 }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "id" }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }));
 vi.mock("expo-sharing", () => ({
     shareAsync: async (uri: string) => {
         phone.shared.push(uri);
@@ -139,6 +139,12 @@ describe("a shared photo's file", () => {
 
     const kept = (uri: string | undefined) =>
         phone.folders.has(String(uri).replace("/LingerCam.jpg", ""));
+
+    test("keeps overlapping shares separate even in the same millisecond", async () => {
+        await Promise.all([sharePhoto("https://photos/a.jpg"), sharePhoto("https://photos/b.jpg")]);
+        expect(new Set(phone.shared).size).toBe(2);
+        expect(phone.shared.every(kept)).toBe(true);
+    });
 
     test("is still there while another photo is shared, and goes a day later", async () => {
         await sharePhoto("https://photos/1.jpg");

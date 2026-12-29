@@ -37,12 +37,18 @@ export async function sharePhoto(url: string): Promise<void> {
     const shared = new Directory(Paths.cache, "share");
     shared.create({ idempotent: true, intermediates: true });
     for (const old of shared.list()) {
-        if (!(Number(old.name) > Date.now() - SHARED_FILE_MS)) old.delete();
+        const created = Number(old.name.split("-")[0]);
+        if (Number.isFinite(created) && created <= Date.now() - SHARED_FILE_MS) old.delete();
     }
-    const folder = new Directory(shared, String(Date.now()));
-    folder.create({ idempotent: true });
-    const file = await File.downloadFileAsync(url, new File(folder, "LingerCam.jpg"));
-    await Sharing.shareAsync(file.uri, { mimeType: "image/jpeg", UTI: "public.jpeg" });
+    const folder = new Directory(shared, `${Date.now()}-${randomUUID()}`);
+    folder.create();
+    try {
+        const file = await File.downloadFileAsync(url, new File(folder, "LingerCam.jpg"));
+        await Sharing.shareAsync(file.uri, { mimeType: "image/jpeg", UTI: "public.jpeg" });
+    } catch (error) {
+        folder.delete();
+        throw error;
+    }
 }
 
 export function sharesToSave(): boolean {

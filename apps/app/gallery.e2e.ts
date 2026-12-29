@@ -1086,6 +1086,25 @@ test("a photo that couldn't be shared says so, and the next tap shares it", asyn
     await expect.poll(() => sharesOf(page)).toEqual(["linger.jpg true"]);
 });
 
+test("an iPhone without a working share API can still download the photo", async ({ browser }) => {
+    const page = await asGuest(browser, ben, IPHONE);
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, "canShare", { value: () => true });
+        Object.defineProperty(navigator, "share", { value: undefined });
+    });
+    await page.goto(`/e/${code}`);
+    await page
+        .getByLabel(/^Photo by /)
+        .first()
+        .click();
+    await expect(page.getByRole("button", { name: "Save or share" })).toHaveCount(0);
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toMatch(/^linger-\d+\.jpg$/);
+    expect((await readFile(await download.path())).length).toBeGreaterThan(0);
+});
+
 test("a browser says a photo was downloaded, and Save all still says its size once", async ({
     browser,
 }) => {
