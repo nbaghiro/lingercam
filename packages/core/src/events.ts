@@ -65,15 +65,34 @@ export function dueState(
 
 export const LATE_JOIN_MS = 60 * 60_000;
 
+type JoinWindow = Pick<EventSummary, "state" | "endsAt" | "revealsAt">;
+
+export function joinDeadline(event: JoinWindow): number {
+    const ends = Date.parse(event.endsAt);
+    const late = Math.min(Date.parse(event.revealsAt), ends + LATE_JOIN_MS);
+    return event.state === "live" ? Math.max(ends, late) : late;
+}
+
+export function takesNewGuests(event: JoinWindow, now: Date): boolean {
+    return (
+        (event.state === "live" || event.state === "ended") && now.getTime() < joinDeadline(event)
+    );
+}
+
 export function joinsOpen(
     state: EventState,
     settings: Parameters<typeof revealTime>[0],
     revealedAt: Date | null,
     now: Date,
 ): boolean {
-    const due = dueState(state, settings, revealedAt, now);
-    if (due === "live") return true;
-    return due === "ended" && now.getTime() < Date.parse(settings.endsAt) + LATE_JOIN_MS;
+    return takesNewGuests(
+        {
+            state: dueState(state, settings, revealedAt, now),
+            endsAt: settings.endsAt,
+            revealsAt: revealTime(settings).toISOString(),
+        },
+        now,
+    );
 }
 
 export function isTimeZone(value: string): boolean {

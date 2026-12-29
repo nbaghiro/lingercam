@@ -573,6 +573,23 @@ describe("the summary and lists", () => {
         expect((await call("GET", "/v1/joined")).status).toBe(401);
         expect((await call("GET", "/v1/joined", { device: newDevice() })).body.events).toEqual([]);
     });
+
+    test("a signed-in host's own events are left out of the joined list", async () => {
+        const [me, friend] = [await newHost(), await newHost()];
+        const mine = await newEvent(me.token, { live: true });
+        const theirs = await newEvent(friend.token, { live: true });
+        const device = newDevice();
+        for (const e of [mine, theirs]) {
+            await call("POST", `/v1/e/${e.code}/join`, { json: { name: "Sam", device } });
+        }
+        const codes = async (token?: string) => {
+            const joined = await call("GET", "/v1/joined", { device, ...(token ? { token } : {}) });
+            return Object.values(joined.body.events ?? {}).map((e) => e.code);
+        };
+        expect(await codes()).toEqual([theirs.code, mine.code]);
+        expect(await codes(me.token)).toEqual([theirs.code]);
+        expect(await codes(friend.token)).toEqual([mine.code]);
+    });
 });
 
 describe("scheduled events", () => {
@@ -778,6 +795,62 @@ describe("the shared link", () => {
             expect(html).toContain('<div id="root"></div>');
             const unknown = await call("GET", "/v1/e/ZZZZZZ/page");
             expect(field(unknown, "text")).toContain("<title>LingerCam</title>");
+        } finally {
+            joinPage.index = index;
+        }
+    });
+
+    test("the page stops inviting people once the photos are out", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, {
+            live: true,
+            settings: {
+                title: "Maya turns thirty",
+                startsAt: new Date(Date.now() - 3_600_000).toISOString(),
+                endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+                revealMode: "at-end",
+            },
+        });
+        const index = joinPage.index;
+        joinPage.index = async () => "<html><head><title>LingerCam</title></head></html>";
+        try {
+            const before = field(await call("GET", `/v1/e/${event.code}/page`), "text");
+            expect(before).toContain('og:title" content="You&#39;re invited to shoot Maya');
+            expect((await call("POST", `/v1/events/${event.id}/end`, { token })).status).toBe(200);
+            const after = field(await call("GET", `/v1/e/${event.code}/page`), "text");
+            expect(after).toContain(
+                'og:title" content="The photos from Maya turns thirty are on LingerCam">',
+            );
+            expect(after).not.toMatch(/invited to shoot|Scan to join/);
+        } finally {
+            joinPage.index = index;
+        }
+    });
+
+    test("a delayed reveal stops inviting guests when late joins close", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const [row] = await db.select().from(events).where(eq(events.id, event.id));
+        if (!row) throw new Error("Missing event");
+        const now = Date.now();
+        await db
+            .update(events)
+            .set({
+                settings: {
+                    ...row.settings,
+                    startsAt: new Date(now - 4 * 3_600_000).toISOString(),
+                    endsAt: new Date(now - 2 * 3_600_000).toISOString(),
+                    revealMode: "custom",
+                    revealAt: new Date(now + 3_600_000).toISOString(),
+                },
+            })
+            .where(eq(events.id, event.id));
+        const index = joinPage.index;
+        joinPage.index = async () => "<html><head><title>LingerCam</title></head></html>";
+        try {
+            const html = field(await call("GET", `/v1/e/${event.code}/page`), "text");
+            expect(html).toContain('og:title" content="Come back to ');
+            expect(html).not.toMatch(/invited to shoot|Scan to join|The photos from/);
         } finally {
             joinPage.index = index;
         }

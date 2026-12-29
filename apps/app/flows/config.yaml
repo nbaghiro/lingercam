@@ -5,12 +5,16 @@ flows:
   - host.yaml
   - create-included.yaml
   - pricing.yaml
+  - invite.yaml
   - guest.yaml
   - join-edges.yaml
+  - joined.yaml
   - camera.yaml
   - uploads.yaml
   - uploads-restart.yaml
   - gallery.yaml
+  - recap.yaml
+  - photo-access.yaml
   - gallery-error.yaml
   - like-offline.yaml
   - people.yaml
@@ -33,12 +37,16 @@ executionOrder:
     - host
     - create-included
     - pricing
+    - invite
     - guest
     - join-edges
+    - joined
     - camera
     - uploads
     - uploads-restart
     - gallery
+    - recap
+    - photo-access
     - gallery-error
     - like-offline
     - people

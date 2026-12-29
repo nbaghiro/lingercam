@@ -26,6 +26,10 @@ CI reads this table in `scripts/results.ts`. Keep it in sync when adding or rena
 | LCM-5 | guest | chromium, webkit | split | ended and full: the sheet says so, and opens up when the host makes room |
 | LCM-5 | site | chromium, webkit | export, split | all guest limits and prices match checkout |
 | LCM-5 | native | device | full | native pricing |
+| LCM-7 | gallery | chromium | split | sharing an event's link without a share sheet says it was copied |
+| LCM-7 | guest | chromium, webkit | split | a right-away event can still invite from the camera and the event |
+| LCM-7 | guest | chromium, webkit | split | a member can share a return link once late joins close |
+| LCM-7 | native | device | full | native invite |
 | LCM-8 | guest | chromium, webkit | split | live and open: the host's name, the rules and one camera button |
 | LCM-8 | guest | chromium, webkit | split | the Terms and the Privacy Policy open the site's pages |
 | LCM-8 | guest | chromium, webkit | split | keyboard join keeps focus in order at a narrow width |
@@ -55,6 +59,7 @@ CI reads this table in `scripts/results.ts`. Keep it in sync when adding or rena
 | LCM-8 | native | device | full | native guest |
 | LCM-8 | native | device | full, smoke | native join-edges |
 | LCM-9 | native | device | full, smoke | native camera |
+| LCM-9 | gallery | chromium | split | a direct camera link returns to the event and releases a delayed wake lock |
 | LCM-10 | guest | chromium | split | a device clock that is an hour fast still shoots on the server's time |
 | LCM-10 | guest | chromium | split | offline: the camera keeps working and says photos will send later |
 | LCM-10 | guest | chromium | split | a photo still waiting when the event is deleted is kept for the guest |
@@ -139,14 +144,45 @@ CI reads this table in `scripts/results.ts`. Keep it in sync when adding or rena
 | LCM-17 | native | device | full, smoke | native gallery-error |
 | LCM-17 | native | device | full | native like-offline |
 | LCM-17 | native | device | full | native people |
+| LCM-17 | gallery | chromium, webkit | split | a direct photo link returns to the event with reduced motion |
 | LCM-18 | gallery | chromium | split | recap renews the same slides after likes change |
 | LCM-18 | gallery | chromium | split | the recap plays a fixed set, ends on a card and shares the photo |
+| LCM-18 | gallery | chromium | split | a recap paused past its links' expiry still loads the slides it hadn't |
+| LCM-18 | gallery | chromium | split | a landscape slide pans across the frame without uncovering it |
+| LCM-18 | gallery | chromium | split | going back in the recap draws each photo once |
+| LCM-18 | gallery | chromium | split | slides hidden while the recap is open give way to the next one |
+| LCM-18 | gallery | chromium | split | a slide waits for its photo without showing the one before it |
+| LCM-18 | gallery | chromium, webkit | split | leaving the recap opens the event, from there or from its own link |
+| LCM-18 | gallery | chromium | split | a recap photo that failed is tried again each time its slide comes up |
+| LCM-18 | gallery | chromium | split | Watch again waits for a photo that failed the first time |
+| LCM-18 | gallery | chromium | split | the recap's title doesn't come back when another slide is hidden |
+| LCM-18 | gallery | chromium | split | the recap's title stays up for three seconds with Reduce Motion on |
+| LCM-18 | gallery | chromium | split | a wake lock granted after the recap was paused and closed is let go |
+| LCM-18 | gallery | chromium | split | the recap moves once Reduce Motion is turned off while it's open |
+| LCM-18 | gallery | chromium | split | the screen stays awake only while the recap plays |
+| LCM-18 | native | device | full | native recap |
 | LCM-19 | gallery | chromium | split | stopping Save all finishes the current file and a fresh run can complete |
 | LCM-19 | gallery | chromium | split | Download all carries on past a failure and says how many were saved |
 | LCM-19 | gallery | chromium | split | phone browsers are told to save from the viewer |
 | LCM-19 | gallery | chromium | split | split archives preserve each original JPEG exactly once |
 | LCM-19 | gallery | chromium | split | Save all uses server time with a -6 hour device offset |
 | LCM-19 | gallery | chromium | split | Save all uses server time with a 6 hour device offset |
+| LCM-19 | gallery | chromium, webkit | split | a toast leaves the photographer's name in the viewer clear |
+| LCM-19 | gallery | chromium, webkit | split | on an iPhone, sharing is how a photo is saved and starts with the tap |
+| LCM-19 | gallery | chromium, webkit | split | in the recap on an iPhone, sharing waits for the photo |
+| LCM-19 | gallery | chromium | split | on an iPhone, photos swiped past stop downloading |
+| LCM-19 | gallery | chromium | split | on an iPhone, coming back to a photo waits for it again before sharing |
+| LCM-19 | gallery | chromium | split | on an iPhone, the recap stays on a slow photo until it can be shared |
+| LCM-19 | gallery | chromium | split | a photo that couldn't be shared says so, and the next tap shares it |
+| LCM-19 | gallery | chromium, webkit | split | an iPhone without a working share API can still download the photo |
+| LCM-19 | gallery | chromium | split | a browser says a photo was downloaded, and Save all still says its size once |
+| LCM-19 | gallery | chromium | split | Save all follows the gallery past 6,000 photos |
+| LCM-19 | native | device | full | native photo-access |
+| LCM-20 | guest | chromium, webkit | split | an event joined right after the list loaded is on it, under its state |
+| LCM-20 | guest | chromium, webkit | split | with no connection the events joined stay listed after a reload |
+| LCM-20 | guest | chromium, webkit | split | an event this browser has no place in any more leaves the list |
+| LCM-20 | guest | chromium, webkit | split | a list that couldn't load comes back with the connection |
+| LCM-20 | native | device | full | native joined |
 | — | site | chromium, webkit | export, split | the hero and the acts describe what ships |
 | — | site | chromium, webkit | export, split | each nav tab has its own page, and the home sections link to them |
 | — | site | chromium, webkit | export, split | support describes the hosting tools the app has |

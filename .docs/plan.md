@@ -132,7 +132,7 @@ JSON `{ code, message }` with codes from the concept that raised them.
 | `POST /v1/events/:id/end` | host | Ends early |
 | `DELETE /v1/events/:id` | host | Deletes the event, its stored files and queued jobs; 204 |
 | `GET /v1/e/:code` | anyone | `EventSummary`, with `viewer` for whoever is asking |
-| `GET /v1/joined` | device | `{ events: EventSummary[] }` this device joined as a guest, newest first |
+| `GET /v1/joined` | device | `{ events: EventSummary[] }` this device joined as a guest, newest first; with a session, without the events that host owns |
 | `GET /v1/e/:code/page` | anyone | The join app's `index.html` with the event's link preview tags |
 | `GET /v1/e/:code/calendar.ics` | anyone | One calendar entry at the reveal with the event link |
 | `POST /v1/e/:code/join` | guest or host | Creates or returns the guest for this device; the host gets their own row |
@@ -812,3 +812,29 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-26. Staging QA covers concurrent joins, open viewers losing access, account changes during uploads, real storage outages, service-worker upgrades and restart across reveal. CI runs the installed app on both simulator platforms. See [QA evidence](qa.md) for the ticket mapping and remaining release checks.
 - 2026-12-27. Use a fresh iPhone 16e on iOS 18 for routine CI after hosted XCTest startup failures on iOS 26. Keep the newer runtime selectable for compatibility runs.
 - 2026-12-27. Package JavaScript and assets with the hosted iOS simulator build after two Metro startup failures. Keep the browser guest and development API running separately.
+- 2026-12-28: events joined on a device are grouped by state like the host's own (`groups.ts`), in
+  their own "Events you joined" section everywhere they appear. The list is kept on the device, so
+  it opens with no connection. With a session, `GET /v1/joined` leaves out the events that host
+  owns, which are already in their list. Signing in keeps the list until the new one arrives, and
+  the app hides the host's own events from it meanwhile. F113 in `launch-review.md`.
+- 2026-12-25. The recap is a full-screen page with a fade, like the viewer and the camera, no longer
+  an iOS modal. A modal covers toasts, and iOS keeps VoiceOver inside it, so "Saved to Photos" and
+  the Photos permission line never reached anyone there. Swiping back stays off, so a finger that
+  drifts while holding a slide doesn't close it. Toasts sit higher on every screen, clear
+  of a photo's name and buttons. With Reduce Motion on, the recap offers no Pause, because nothing
+  plays. F115 in `launch-review.md`. A slide's 5 seconds start when its photo has
+  loaded or failed, so a slow network makes the recap longer rather than skipping photos, and the
+  screen stays awake only while it plays. F116 and F118.
+- 2026-12-28. Waiting for a photo counts as playing, so the screen stays awake through it. A photo
+  that failed is tried again each time its slide comes up, and leaving the recap always opens the
+  event. F119 in `launch-review.md`.
+- 2026-12-26: on Android, saving asks only to add photos, which Android 13 and later grant without a
+  prompt, so there is no refusal to handle there. The album is a folder, so its name leaves out
+  punctuation and emoji ("Emma and Daniels Wedding day"). iOS still asks for full access first, for
+  the album, and after a refusal asks once more to add only. In a browser on an iPhone or iPad, one
+  "Save or share" button takes the place of Save and Share, because a download there lands in Files.
+  The 2048 px line belongs to Save all; saving one photo no longer shows it. Notes float above the
+  bottom buttons on every screen. F16 and F121 in `launch-review.md`.
+- 2026-12-28: in a browser on an iPhone or iPad, the recap starts a photo's five seconds only once the
+  photo can be shared, so a slow connection makes the recap longer rather than leaving nothing to
+  save. Elsewhere its timing is unchanged. F121 in `launch-review.md`.

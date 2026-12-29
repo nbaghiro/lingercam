@@ -1,9 +1,8 @@
-import { LATE_JOIN_MS } from "@linger/core/events";
+import { LATE_JOIN_MS, takesNewGuests } from "@linger/core/events";
 import { DEFAULT_LOOK, type LookId } from "@linger/core/film";
 import { shootingPhase, type ShootingPhase } from "@linger/core/shots";
 import { useNetInfo } from "@react-native-community/netinfo";
 import { File } from "expo-file-system";
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -49,6 +48,7 @@ import {
     haptic,
     icons,
     useReduceMotion,
+    useStayAwake,
 } from "@/ui";
 import { playShutter, prepareShutter } from "@/sound";
 import { openPhotoSettings } from "@/save";
@@ -122,9 +122,9 @@ export function eventMarks(summary: EventSummary | undefined): number[] {
     ];
 }
 
-const revealsAt = (summary: EventSummary) => Date.parse(summary.revealsAt);
+const revealsAt = (summary: Pick<EventSummary, "revealsAt">) => Date.parse(summary.revealsAt);
 
-export function isRevealed(summary: EventSummary, now: Date): boolean {
+export function isRevealed(summary: Pick<EventSummary, "state" | "revealsAt">, now: Date): boolean {
     return (
         summary.state === "revealed" ||
         summary.state === "archived" ||
@@ -292,18 +292,6 @@ export function useCameraEvent(): CameraEvent {
     };
 }
 
-function useStayAwake(): void {
-    const [visits, setVisits] = useState(0);
-    useOnForeground(() => setVisits((n) => n + 1));
-    useEffect(() => {
-        const tag = `camera-${visits}`;
-        activateKeepAwakeAsync(tag).catch(() => null);
-        return () => {
-            deactivateKeepAwake(tag).catch(() => null);
-        };
-    }, [visits]);
-}
-
 function after(ms: number, run: () => void): void {
     setTimeout(run, ms);
 }
@@ -359,8 +347,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
     }, [failed]);
 
     const leave = () => {
-        if (router.canGoBack()) router.back();
-        else router.replace({ pathname: "/e/[code]", params: { code } });
+        router.dismissTo({ pathname: "/e/[code]", params: { code } });
     };
 
     const cycleFlash = () => {
@@ -566,7 +553,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                     icon={icons.qr}
                     onPress={() => setInviting(true)}
                     accessibilityLabel={t("event.showCode")}
-                    disabled={!summary || gone}
+                    disabled={!summary || gone || !takesNewGuests(summary, now)}
                 />
             </View>
 
@@ -590,7 +577,7 @@ export function CameraFrame({ event, lens }: { event: CameraEvent; lens: Lens })
                 {failed ? (
                     <Animated.View
                         key={failed}
-                        entering={FadeIn.duration(180)}
+                        {...(reduceMotion ? {} : { entering: FadeIn.duration(180) })}
                         exiting={FadeOut.duration(300)}
                         style={styles.failed}
                         pointerEvents="none"

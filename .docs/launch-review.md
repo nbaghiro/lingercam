@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Joined events, recap, saves and invites reviewed in F113 to F127. |
 | 6. Device pass, TestFlight, App Store Connect | In progress. Android passed all 26 hosted journeys on d5d48cb. Hosted iOS passed 24 of 26, with the notification and cover checks pending verification. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -47,7 +47,8 @@ id (B for blockers, F for fixes, D for decisions, S for submission and launch) a
 Today every gallery request signs two one-hour S3 URLs per photo, and nothing sits in front of the
 bucket. On the phone, expo-image caches by photo id, so a fresh signature doesn't download a photo
 again. On the web, expo-image ignores that cache key, so each refresh downloads every visible tile
-again. The recap never renews its URLs, so slides that weren't cached fail after an hour.
+again. The recap never renewed its URLs, so slides that weren't cached failed after an hour (fixed,
+F7).
 
 The recommended setup:
 
@@ -229,6 +230,11 @@ These stop submission or break a promise the product makes.
       2026-12-25: `gallery.yaml` and the new `gallery-error.yaml`, `like-offline.yaml` and
       `people.yaml` pass twice from a fresh seed on the emulator. Android asks nothing before saving,
       so `gallery.yaml` checks a refused Photos permission on iOS only.
+      2026-12-28: the new `joined.yaml` passes twice from a fresh seed on both. `open.yaml` now
+      reopens the link when the development launcher shows its server list, which a cold start on
+      the emulator can leave it on.
+      2026-12-26: `gallery.yaml` (dotted titles) and the new `photo-access.yaml` pass on the
+      emulator, twice each from a fresh seed.
 - [ ] **F36.** Two faults in the F34 work, found in its code review on 2026-12-17 and fixed the
       same day in `home.tsx`. Setup saves a draft once the name step is done, so discarding an event
       after that made the list jump to the draft on its way out; the list now scrolls only to an
@@ -288,6 +294,8 @@ These stop submission or break a promise the product makes.
       manifest also has `READ_MEDIA_IMAGES` and `READ_MEDIA_VISUAL_USER_SELECTED`, which Play's
       photo policy is about: block them too if the system photo picker and saving still work
       without them, or else write Play's photo justification. Found 2026-12-21.
+      2026-12-26: saving no longer needs any `READ_MEDIA_*` permission. On Android 16, Save and Save
+      all worked with all four denied and asked nothing (F121). Choosing a cover is still to check.
 - [x] **F88.** A guest taken off an event lost the app's navigation. The event screen and the
       camera send a guest who isn't joined to the event's sheet, but they did it even while other
       screens sat on top, and a replace swaps the top screen. Coming back to the app reloads every
@@ -346,6 +354,37 @@ These stop submission or break a promise the product makes.
       again: a pick before the earliest end shows "That's too soon" and saves nothing, and a valid
       pick saves. On 2026-12-21 the emulator couldn't start the app under the machine's load (ANR at
       start, Maestro's driver failing); the fix passed `manage.yaml` and the Ends steps on iOS.
+
+### Invite: QR code, link, table cards and link previews
+
+- [x] **F124.** Done 2026-12-28. The invite card, the invite sheet and the table cards. Found on
+      the iOS simulator and the Android emulator: on iOS the logo mark was cut off every printed
+      card, because WebKit enlarged the page's text past the card's fixed height; cards printed
+      from the invite had the code on a cream box; on Android the cards ran to the paper's edge,
+      because `expo-print`'s margins only work on iOS; and at the largest text size with a long
+      name the invite sheet ran off the top of the screen, cutting off the code. Fixed: iOS keeps
+      the text at its set size, every print uses the white code, Android's margin is in the page,
+      the code gives up a little size before anything is cut off, and the sheet scrolls. Code
+      review: Android enlarged the printed text with the phone's font size, which would have
+      squeezed the code; the print call now sets `textZoom`. Checked by `invite.test.ts`, and on
+      iOS and Android by every QA step that runs locally, the largest text size, the new
+      `invite.yaml` twice in a row from a fresh seed, `host.yaml` and `manage.yaml`. Some Android
+      runs were repeated because the emulator was too slow to load the app (F74).
+- [ ] **F125.** On phones and in production: scan the QR on a screen and on a printed card, print on
+      a real printer from iOS and Android, share the link into Messages and WhatsApp and check the
+      preview, and open a join link from Notes with the app installed (needs S1 on iOS and the Play
+      signing fingerprints on Android).
+- [x] **F126.** Done 2026-12-28, from a second code review. After the reveal nobody new can join, but
+      the list menu, Manage and the camera still offered the code, the list's Share link said to
+      join and take photos, and the link preview still said "You're invited to shoot". The code and
+      the table cards now go at the reveal, Share says the photos are on LingerCam, and the preview
+      does too. Copy link stays in Manage for the guests who joined. Two smaller fixes: a card for
+      an event that ends on a later day gives the date, because on the second day "tomorrow" was a
+      day late, and the invite's opening line follows the server's clock. Checked by
+      `events.test.ts`, `invite.test.ts`, `site.e2e.ts`, `host.yaml` and `manage.yaml`.
+- [x] **F127.** 2026-12-28. Invitations close when late joins end, including during a delayed
+      reveal. Guests can still share a return link. Right-away events accept new guests until
+      shooting ends. The server preview and app use the same rule.
 
 ### Before the reveal: event screen, countdown and Live Activity
 
@@ -425,6 +464,111 @@ These stop submission or break a promise the product makes.
       scrolled down. Tests in `gallery.test.ts` and `gallery.e2e.ts`; browsers keep the viewer in
       place by themselves, so that fix was checked by hand on both simulators.
 
+### Coming back: joined events, the email link and the archive
+
+- [x] **F113.** 2026-12-28. The joined events on Welcome, the host's home and the web root, a
+      reinstall, the email link to another device and an archived event, checked on the iOS 26.5
+      simulator, the Android 16 emulator and in Chromium and WebKit against the local stack. Found
+      and fixed: the joined events were one flat list, newest join first, with archived ones among
+      the live; a host's own event that the phone had also joined was listed twice; the list was
+      gone after a launch with no connection; an event just joined could be missing from it for 30
+      seconds; "Find your photos" cut off a longer email address; and on Welcome the list ran into
+      the sign-in button and scrolled through the clock. The code review found that a host waiting
+      on a slow connection didn't see the joined list, and that their own event could show in it
+      while their list couldn't load; `GET /v1/joined` now leaves a signed-in host's own events
+      out. Checked by the new `joined.yaml`, twice from a fresh seed on both platforms,
+      `groups.test.ts`, new tests in `guest.e2e.ts` and `events.test.ts`, and every QA step by hand.
+      A second code review the same day found, all fixed: on iOS a swipe on Welcome left a dark bar
+      over the top of its photo; signing in dropped the kept list before the new one had loaded, so
+      a weak connection lost it; an event stayed listed after the host removed the guest or the
+      email link moved them to another device; and a list that couldn't load didn't come back with
+      the connection, a pull to refresh or Try again. Tests in `api.test.ts` and `guest.e2e.ts`,
+      and `reveal.test.ts` now checks that an address that never joined gets no email. The bar was
+      checked by hand on the simulator.
+      Confirmed removals and transfers now prune the stored list even if the list endpoint is down.
+      A damaged copy is ignored until a fresh list arrives.
+
+- [ ] **F114.** Coming back on a real phone and in production. Still to do by hand: join RVW4PP in
+      Safari on an iPhone and in Chrome on a laptop, and see it listed at
+      `join.lingercam.app/` in each. After a real event's reveal, move from one to the other with
+      the email link. The first part was rehearsed locally with `review-seed` in WebKit and
+      Chromium, 2026-12-28. Safari clearing storage after 7 days is F15.
+### The recap
+
+- [x] **F115.** The recap taken through QA on 2026-12-25, on the iOS simulator, the Android emulator
+      and in Chromium against the local stack. Landscape photos slid off the screen and left black or
+      the previous photo under the wrong name; going back drew a photo twice; the photo on its way
+      out jumped back before it faded; tapping left went forward in a browser; the recap restarted
+      when the photo on screen had been hidden; "Saved to Photos" never showed on iOS, covered the
+      buttons on Android, and sometimes stayed invisible there with animations off; and Pause was
+      offered with Reduce Motion on, where it did nothing. All fixed, with five new cases in
+      `gallery.e2e.ts` and a Maestro flow, `recap.yaml`. The recap's motion on a real phone and
+      RVW8TF in production still need a person.
+- [x] **F116.** A recap slide whose photo hadn't arrived yet showed the previous photo, or a black
+      screen, under the new photographer's name, Save and Share took a photo that wasn't on screen,
+      and the slide moved on after 5 seconds whether or not it had loaded. Fixed 2026-12-25: a slide
+      starts as its photo's own colours, and its 5 seconds start when the photo arrives or fails.
+      Reproduced in Chromium with a held-back photo (`gallery.e2e.ts`), and checked there and on the
+      Android emulator with photos arriving 9 seconds late.
+- [ ] **F117.** With Android's animations off, anything that fades in with Reanimated's `entering`
+      can stay invisible: the fade is cut to a single frame, and Reanimated drops that frame when it
+      arrives before the view is mounted. Seen on the toast (1 save in 8 on a busy emulator) and
+      fixed there on 2026-12-25 by not fading under Reduce Motion. Also seen on the photo viewer,
+      which opened without Back, Save or Share. Entry animations now stay off on the viewer,
+      sheets, join, camera and creation screens when Reduce Motion is enabled. Verify on a phone
+      with animations disabled.
+- [x] **F118.** Three more recap faults, found in review and fixed on 2026-12-25, each with a case in
+      `gallery.e2e.ts`. With Reduce Motion on, the title never showed, because Reanimated skips a
+      delay there. Nothing kept the screen awake, so a phone set to lock after 30 seconds would lock
+      partway through; Expo keeps development builds awake, which hid it. The photo that took over
+      from a hidden one started where the hidden one had got to and could leave within a second.
+      Staying awake on a real phone in a release build still needs a person.
+- [x] **F119.** Six recap faults found in a second review and fixed on 2026-12-28, each with a case
+      in `gallery.e2e.ts` that failed first. A photo that failed once stayed a blur after the signal
+      came back, and Watch again moved past it while it was still loading; now it's tried again each
+      time its slide comes up. The screen could lock while a slide waited for a slow photo. In a
+      browser, a wake lock granted after the recap was paused or closed was never let go. The title
+      came back over the first slide when another photo had been hidden. After a refresh, or from the
+      recap's own link, Close and See every moment went to Home and not to the event. With Reduce
+      Motion turned off while the app was open, slides stood still until a restart, because
+      Reanimated reads the setting only at launch.
+- [x] **F120.** Found 2026-12-28 while reviewing the recap, by reading the code. The camera in a
+      browser lets go of its wake lock the way the recap did, so leaving before the browser grants
+      it can keep the screen awake (`useStayAwake` in `shutter.tsx`). After a refresh, the photo
+      viewer and the camera also close to Home and not to the event, because Home is always beneath
+      them and `canGoBack()` is always true. Fixed 2026-12-28 by dismissing to the event and
+      sharing a focus-aware wake lock with the recap. Both direct links have browser checks.
+### Saving and sharing photos
+
+- [x] **F121.** Saving one photo, Save all, photo access and sharing, checked on the iOS simulator,
+      the Android emulator, desktop Chrome and WebKit as an iPhone. Found and fixed 2026-12-26: on
+      Android, Save all made no album for a title with punctuation ("Emma & Daniel's Wedding day")
+      and asked for music and then photo access it didn't need, where refusing changed nothing; the
+      event redrew for every photo saved, which slowed Android about five times; the 2048 px line
+      was used up by saving a single photo, so Save all never showed it, and it followed "saved to
+      Photos" without a full stop; a share that failed said nothing; browsers said "Saved to Photos"
+      for a download and copied an event's link without a word; notes covered Like and Save; a
+      shared photo's file had a random name and was never cleared; at the largest text size the
+      photos covered "Stop". `photo-access.yaml` checks refused and add-only access on iOS, and
+      saving without access on Android; it and `gallery.yaml` pass on both.
+      The code review found four more, fixed the same day with tests: "Save or share" in the recap
+      worked before its photo had loaded, photos swiped past kept downloading in an iPhone browser, a
+      second share on Android wrote over the first one's file, and an emoji in a title could leave an
+      Android album with no visible name.
+      A second code review on 2026-12-28 found three more, fixed the same day. In an iPhone browser,
+      going back to a photo after leaving the next one before it arrived showed "Save or share" as
+      ready when it wasn't, and Safari refused the tap; and on a slow connection the recap moved on
+      before any photo could be shared, so its only way to save never worked. Both have tests in
+      `gallery.e2e.ts`. `gallery.yaml` and `photo-access.yaml` failed on a new simulator, where the
+      app hasn't asked to add photos yet and Photos hasn't been opened; both now start from there.
+- [ ] **F122.** On a real iPhone: save one photo and all of an event from the app, with access
+      allowed, refused and add-only; share a photo to Messages. In Safari on a slow connection, tap
+      "Save or share" in the viewer and the recap and choose Save Image. Then in production, RVW8TF
+      with the review login and RVW4PP in Safari. Both were rehearsed locally 2026-12-26, on the
+      simulator and in WebKit with a stand-in for the share sheet.
+- [ ] **F123.** At the largest text size the event's "Revealed" stat is cut to "Reveal…". Found
+      2026-12-26 on the iOS simulator. The three values now fit to their columns. Verify at maximum text size on iOS.
+
 ### Remaining launch review
 
 Grouped by area. Each one has a failure that a real event can hit.
@@ -496,6 +640,10 @@ Grouped by area. Each one has a failure that a real event can hit.
       A concurrent replacement or removal invalidates stale confirmations.
 - [x] **F7.** Renew recap links and remove the page limit from Save all.
       The server rechecks visibility on renewal. Downloads follow cursors to exhaustion and reject loops.
+      Checked 2026-12-25: a recap left past its links' expiry loads the slides it hadn't, in Chromium
+      with the clock moved on, and on the iOS simulator and Android emulator with two-minute links.
+      2026-12-26: Save all kept every photo of a 6,100-photo event on the iOS simulator, the Android
+      emulator and desktop Chrome, and `gallery.e2e.ts` now checks one of 6,120.
 
 **Joining and abuse**
 
@@ -604,8 +752,13 @@ Grouped by area. Each one has a failure that a real event can hit.
 - [ ] **F15.** On the web, the guest's place lives in browser storage, which Safari clears after 7 days without
       a visit. A guest returning for a reveal two weeks out is locked out unless they left an email.
       Ask for the email when the reveal is more than a few days away.
-- [ ] **F16.** In iOS Safari, Share starts after a download, which Safari refuses on slow connections, and Save
+- [x] **F16.** In iOS Safari, Share starts after a download, which Safari refuses on slow connections, and Save
       goes to Files. Load the photo when the viewer opens, and make Share the main way to save on iOS.
+      Done 2026-12-26, Playwright tests with an iPhone's user agent and a share sheet that refuses a
+      late tap, and WebKit by script with each photo taking 3 seconds: the viewer and the recap load
+      the photo on screen, then one "Save or share" button opens the sheet straight from the tap.
+      Photos swiped past stop downloading. A real iPhone is F122.
+      2026-12-28: each recap photo's five seconds start once it can be shared (F121).
 - [x] **F17.** In-app browsers (Instagram, Facebook) report no camera. Tell guests to open the link in Safari or
       Chrome.
       Done 2026-12-20, Playwright tests with Instagram's iPhone and Android user agents in Chromium
@@ -1297,3 +1450,30 @@ unchecked.
 
 - 2026-12-25. F96 and F97 cover access changes, direct photo retry, large events in CI and
   Only me notification counts. F98 still needs physical devices and production.
+- 2026-12-28: coming back later (joined events, the email link and the archive) taken through QA on
+  the iOS simulator, the Android emulator and the web against the local stack, fixed and reviewed.
+  F113 done, F114 added, F35 moved on. `joined.yaml` joins the Maestro suite.
+- 2026-12-28: F113 now covers damaged storage and revoked membership during a list outage.
+- 2026-12-25: the recap taken through QA on the iOS simulator and the Android emulator against the
+  local stack, four runs and a code review. F115 done, F116 and F117 added, and F7 checked with links that live two
+  minutes. `gallery.yaml` runs on Android again and `recap.yaml` is new.
+- 2026-12-25: a review of the recap work closed F116 and added and fixed F118.
+  `gallery.yaml` no longer mistakes Home for the event, which made it fail at random on Android.
+- 2026-12-28: a second review of the recap found and fixed F119, and added F120 for the same two
+  faults in the camera and the photo viewer.
+- 2026-12-28: the recap merged with main. Its items, first written as F113 to F116, are now F115 to
+  F118, as LCM-20 has F113 and F114.
+- 2026-12-28: F117 and F120 revisited across the viewer, camera and recap.
+- 2026-12-26: saving and sharing photos taken through QA on the iOS simulator, the Android emulator
+  and in browsers against the local stack, with a code review. F16 done, F7 confirmed with 6,100
+  photos, F121 done, F122 and F123 added, F35 and F87 updated. `photo-access.yaml` joins the Maestro
+  suite. The new items start at F121 because F113 to F120 are taken on the recap and coming-back
+  branches.
+- 2026-12-28: saving and sharing reviewed again. Two faults with "Save or share" on slow connections
+  in iPhone browsers and one in the Maestro flows fixed (F16, F121).
+- 2026-12-28: F121 and F123 updated for overlapping shares and large text in the event header.
+- 2026-12-28: the invite, table cards and link previews taken through QA on the iOS simulator and
+  the Android emulator, with a code review. F124 fixed and checked on both; F125 added for phones
+  and production. `invite.yaml` joins the Maestro suite. A second code review found and fixed F126
+  and added F127.
+- 2026-12-28: F127 aligned the preview, event, camera, home and Manage with the join cutoff.

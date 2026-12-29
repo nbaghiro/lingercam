@@ -51,6 +51,7 @@ function Switch({
             invalidate("joined");
             // A screen still open can have asked as no one, between the two people.
             for (const code of codes) forgetGallery(code);
+            invalidate("joined");
             if (router.canDismiss()) router.dismissAll();
             router.replace("/");
         })().catch((error: unknown) => setProblem(String(error)));

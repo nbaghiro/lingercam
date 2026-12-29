@@ -26,6 +26,8 @@ const helpers = new Set([
     "signin.yaml",
     "pick-photo.yaml",
     "verify-invite.yaml",
+    "invite-link.yaml",
+    "photo-setting.yaml",
     "moderation-confirm.yaml",
     "config.yaml",
 ]);
@@ -43,7 +45,7 @@ assert.deepEqual(
 const device = process.env.E2E_NATIVE;
 const android = device?.startsWith("emulator-");
 const smoke = new Set(["delete-account", "camera", "gallery-error", "join-edges"]);
-const mutations = new Set(["moderation", "guest", "join-edges", "camera", "host"]);
+const mutations = new Set(["joined", "moderation", "guest", "join-edges", "camera", "host"]);
 
 async function restoreFixtures(seatsOnly: boolean) {
     await run(
@@ -96,6 +98,62 @@ async function largeText(serial: string, journey: () => Promise<void>) {
         await journey();
     } finally {
         await setting(previous);
+    }
+}
+
+async function reducedMotion(serial: string, journey: () => Promise<void>) {
+    if (!android) {
+        const defaults = async (command: "read" | "write" | "delete", ...args: string[]) =>
+            run("xcrun", [
+                "simctl",
+                "spawn",
+                serial,
+                "defaults",
+                command,
+                "com.apple.Accessibility",
+                "ReduceMotionEnabled",
+                ...args,
+            ]);
+        const previous = await defaults("read").then(
+            ({ stdout }) => stdout.trim(),
+            (error: unknown) => {
+                if (error instanceof Error && /does not exist/i.test(error.message)) return null;
+                throw error;
+            },
+        );
+        assert(previous === null || previous === "1" || previous === "0");
+        try {
+            await defaults("write", "-bool", "true");
+            assert.equal((await defaults("read")).stdout.trim(), "1");
+            await journey();
+        } finally {
+            if (previous === null) await defaults("delete");
+            else await defaults("write", "-bool", previous === "1" ? "true" : "false");
+        }
+        return;
+    }
+    const setting = async (...args: string[]) =>
+        (await run("adb", ["-s", serial, "shell", "settings", ...args])).stdout.trim();
+    const keys = [
+        "animator_duration_scale",
+        "transition_animation_scale",
+        "window_animation_scale",
+    ];
+    const before = new Map<string, string>();
+    try {
+        for (const key of keys) {
+            const value = await setting("get", "global", key);
+            assert(/^(null|\d+(\.\d+)?)$/.test(value), value);
+            before.set(key, value);
+            await setting("put", "global", key, "0");
+            assert.equal(Number(await setting("get", "global", key)), 0);
+        }
+        await journey();
+    } finally {
+        for (const [key, value] of before) {
+            if (value === "null") await setting("delete", "global", key);
+            else await setting("put", "global", key, value);
+        }
     }
 }
 
@@ -240,6 +298,7 @@ if (device) {
             try {
                 const journey = () => maestro(device, flow, info);
                 if (flow === "events-large") await largeText(device, journey);
+                else if (flow === "recap") await reducedMotion(device, journey);
                 else await journey();
             } finally {
                 if (mutations.has(flow)) await restoreFixtures(false);

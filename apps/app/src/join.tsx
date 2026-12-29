@@ -1,6 +1,7 @@
 import {
     EMAIL_MAX,
     LATE_JOIN_MS,
+    takesNewGuests,
     NAME_MAX,
     firstName,
     normalizeJoinCode,
@@ -63,6 +64,7 @@ import {
     Field,
     Icon,
     IconButton,
+    Input,
     Mark,
     Notice,
     Text,
@@ -85,16 +87,6 @@ function rules(event: EventSummary, now: Date): string {
         return t("join.rulesRightAway", { shots: event.shotsPerGuest });
     }
     return t("join.rules", { shots: event.shotsPerGuest, when });
-}
-
-function takesNewGuests(event: EventSummary, now: Date): boolean {
-    const phase = shootingPhase(event, now);
-    if (phase === "open" || phase === "before") return true;
-    return (
-        phase === "closed" &&
-        !isRevealed(event, now) &&
-        now.getTime() < Date.parse(event.endsAt) + LATE_JOIN_MS
-    );
 }
 
 function isWaiting(event: EventSummary, now: Date): boolean {
@@ -181,6 +173,7 @@ export function JoinScreen() {
         invalidate("joined");
         setShotsLeft(code, result.shotsLeft);
         forgetGallery(code);
+        invalidate("joined");
     };
 
     const restoring = useRef(false);
@@ -406,7 +399,7 @@ export function JoinScreen() {
                 <Line>{sent ? t("join.restoreSent") : t("join.restoreBody")}</Line>
                 {sent ? null : (
                     <>
-                        <Field
+                        <Input
                             value={email}
                             onChangeText={setEmail}
                             placeholder={t("join.restoreEmail")}
@@ -420,7 +413,6 @@ export function JoinScreen() {
                             onSubmitEditing={() => {
                                 sendLink().catch(() => null);
                             }}
-                            style={{ textAlign: "center", marginBottom: 6 }}
                             accessibilityLabel={t("join.restoreEmail")}
                         />
                         {sendRestore.error ? (
@@ -494,7 +486,7 @@ export function JoinScreen() {
                     >
                         <Animated.View
                             key={`${step}-${event ? "ready" : "loading"}`}
-                            entering={FadeIn.duration(220)}
+                            {...(reduceMotion ? {} : { entering: FadeIn.duration(220) })}
                             style={styles.content}
                         >
                             {content}

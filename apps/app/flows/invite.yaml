@@ -1,0 +1,46 @@
+# The invite after an event goes live: its code as text, Copy link and the print preview, then the
+# same from the event's own sheet. The event starts tomorrow and has the longest name allowed.
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- runFlow: open.yaml
+- runFlow:
+    when:
+      visible: "Continue with email"
+    commands:
+      - runFlow: signin.yaml
+- extendedWaitUntil:
+    visible: "Your.events"
+    timeout: 20000
+- runScript:
+    file: event.js
+    env: { STEP: invite }
+- openLink: linger://new?event=${output.id}
+- extendedWaitUntil:
+    visible: "How many.guests\\?"
+    timeout: 20000
+- tapOn: "Up to 10 guests.*"
+- tapOn: "Start my film"
+- extendedWaitUntil:
+    visible: "Your film is.ready"
+    timeout: 20000
+- assertVisible: ".*Scan to join\\. No download needed\\. Code ${output.spaced}"
+- assertVisible: "The camera opens tomorrow at .*"
+- assertVisible: "Share link"
+- runFlow: invite-link.yaml
+- assertVisible: "Your film is.ready"
+- tapOn: "Done"
+
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "Show code"
+    timeout: 20000
+- tapOn: "Show code"
+- extendedWaitUntil:
+    visible: "Print table cards"
+    timeout: 20000
+- assertVisible: ".*Scan to join\\. No download needed\\. Code ${output.spaced}"
+- runFlow: invite-link.yaml

@@ -46,7 +46,7 @@ beforeAll(async () => {
 });
 afterAll(stopQueue);
 
-const MAILPIT = "http://localhost:8176";
+const MAILPIT = process.env.MAILPIT_URL ?? "http://localhost:8176";
 
 async function codeFor(email: string): Promise<string> {
     for (let i = 0; i < 25; i++) {

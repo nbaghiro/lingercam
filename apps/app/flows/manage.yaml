@@ -194,3 +194,7 @@ onFlowComplete:
     element: "Ends, .*The camera has closed, so the end stays where it is."
 - assertVisible: "Reveal, .*The photos are already out."
 - assertVisible: "Who sees the photos, Every guest"
+# Nobody new can join once the photos are out, so there's no code to show or print.
+- assertVisible: "Copy link"
+- assertNotVisible: "Show code"
+- assertNotVisible: "Print table cards"

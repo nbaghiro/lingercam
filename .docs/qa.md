@@ -31,6 +31,17 @@ Names below refer to Maestro flows under `apps/app/flows`, browser specs in `app
 
 Use a fresh signed install and an upgrade retaining a session. With Safari and Chrome as separate guests, create and join, take photos offline, reconnect, edit, moderate, reveal and check visibility. Repeat deletion on a separate disposable event. Record the successful run links and the outstanding observations against the corresponding rows. Keep recap and saving or sharing sign-off with LCM-18 and LCM-19.
 
+## Pull requests in review
+
+These four issues are separate from the 14 in staging. The combined suite requires 234 split browser cases, 32 export cases and 30 journeys on each mobile platform. A green run covers the checks below. Record the remaining observations against a specific build.
+
+| Issue | Repeatable evidence | Remaining acceptance |
+| --- | --- | --- |
+| [LCM-7](https://linear.app/galleo/issue/LCM-7) | `invite`, `host`, `manage`, the two-guest QR journey, browser links and API previews cover invitations through the join cutoff. | Scan a printed card and a phone screen with another phone. Check print alignment and real message previews on the deployed domain. |
+| [LCM-18](https://linear.app/galleo/issue/LCM-18) | `gallery` and `recap` cover playback and Reduce Motion. Browser checks cover delays, failed and hidden photos, renewal, navigation and wake locks. | Check motion, hold gestures and auto-lock on a real phone using a release build. |
+| [LCM-19](https://linear.app/galleo/issue/LCM-19) | `photo-access`, `gallery`, browser downloads, share retries, archive contents and native file tests cover single and bulk saves. | Verify real iOS access levels, album contents, large text, Safari Save Image and delivery into another app. |
+| [LCM-20](https://linear.app/galleo/issue/LCM-20) | `joined`, guest browser tests and API tests cover grouping, offline storage, removal, transfer, reconnect and archived events. | Confirm a real mailbox transfer between devices, installed-app link routing and retention in mobile Safari. |
+
 ## Historical walkthrough
 
 > Historical review. The [app and follow-up captures](https://github.com/nbaghiro/lingercam/tree/4b0f98d/.docs/vision/shots) are preserved with the code they describe. Keep new captures in the ignored scratchpad or a CI artifact.
@@ -96,7 +107,8 @@ Events list
       refresh. Showing what was loaded earlier." under the header; a relaunch shows "Your events
       couldn't be loaded." with Try again, which loads the list once the API is back.
 - [ ] Long-press a live event: Show code, Share link, Manage and Delete event (on Android in a
-      sheet that Back closes). Long-press the draft: Delete draft, which asks "Delete this draft?".
+      sheet that Back closes). On a revealed event there's no Show code, and Share link says the
+      photos are on LingerCam. Long-press the draft: Delete draft, which asks "Delete this draft?".
 - [ ] After creating an event and closing the invite, the new event is on screen, above "New event".
 - [ ] Discarding a half-made event, even after its name step, leaves the list where it was.
 - [ ] At the largest text size, card titles and lines wrap rather than cut off, and the chip sits
@@ -127,8 +139,9 @@ Create an event
 - [ ] A paid tier completes through the development claim and the event goes live.
 - [ ] The invite card reads "Your film is ready" with a scannable QR code. Scan it with a phone
       camera or the simulator's camera; it should open `localhost:8173/j/<code>`.
-- [ ] "Print table cards" opens the print preview with four cards. "Share link" opens the share
-      sheet with the join message.
+- [ ] "Print table cards" opens the print preview with four cards on one page, each with the mark,
+      the code and the rules, and a margin around them. `flows/invite.yaml` checks the page count.
+      "Share link" opens the share sheet with the join message.
 - [ ] "Done" returns to the list with the new event at the top.
 
 Hosting a live event
@@ -163,6 +176,13 @@ Hosting a live event
       device join: "The camera has closed" with Join now. One that ended earlier (JNHSWM) says
       "These photos are for the people who were there" with I joined on another device.
 - [ ] A bad code (`linger://j/AAAAAA`) shows "There's no event with that code."
+- [ ] Welcome lists the events this device joined under "Events you joined", grouped as the host's
+      list is. Delete the app and install it again: they're still there, and each opens as the same
+      guest. Turn the network off and open the app again: the list stays.
+- [ ] Sign in as a host on that device: the joined events sit under the host's own, in the same
+      groups, and an event the host owns isn't listed twice.
+- [ ] With nothing joined, swipe up on Welcome: the page stays put, and the photo still reaches the
+      top of the screen.
 
 - [ ] On an iPhone, leave the camera after a shot, keep the event open and end it early on
       another device. Check the closed card on the Lock Screen and Dynamic Island. Repeat after
@@ -175,15 +195,23 @@ Hosting a live event
 - [ ] The gallery shows 24 photos, pages smoothly, and pull to refresh works.
 - [ ] Tapping a photo opens the viewer with "Photo by ...", the time and the look, and "N of 24".
       Swipe left and right.
-- [ ] Like toggles immediately and the count changes. Save asks for photo access, then "Saved to
-      Photos". Share opens the share sheet.
+- [ ] Like toggles immediately and the count changes. Save asks for photo access (iOS only), then
+      says "Saved to Photos". Share opens the share sheet with the photo itself.
 - [ ] As a guest, "Report photo" asks to confirm and then thanks you. As the host (demo account),
       the same place shows "Hide photo"; a hidden photo reads "Hidden from guests" and disappears
       for guests.
 - [ ] People: tapping a person shows "<name>'s roll"; "Show everyone" goes back.
 - [ ] "Watch the recap" plays up to 12 photos, 5 s each, with progress bars; tap right and left to
       move, hold to pause, "Save photo" and "Share" work, close returns to the event.
-- [ ] "Save all photos" shows "Saving N of 24" and ends with "24 photos saved to Photos".
+      Landscape photos pan from edge to edge. With Reduce Motion on, nothing moves or advances by
+      itself; `apps/app/flows/recap.yaml` steps through it with the setting managed by the native test runner.
+- [ ] "Save all photos" shows "Saving N of 24" and ends with "24 photos saved to Photos", in an
+      album named after the event. Refusing photo access on iOS shows "LingerCam needs access to
+      Photos to save them." with "Open Settings"; adding only saves the photos without an album.
+      Android 13 and later never ask. `flows/photo-access.yaml` checks all three.
+- [ ] In Safari on an iPhone, the viewer and the recap show "Save or share" in place of Save and
+      Share, and it opens the share sheet with the first tap. "Save all photos" says "Save photos
+      one at a time from the viewer."
 - [ ] To watch a live reveal: create an at-end event that ends in a few minutes, join and shoot,
       then wait. The moment appears within a few seconds of the reveal, the local notification fires
       and tapping it opens the event. The Live Activity ends.
@@ -199,7 +227,8 @@ Use Chrome or Safari, ideally at phone width in the device toolbar.
 - [ ] `/e/EMMADN` shows the gallery after the reveal moment; the viewer, likes, save (a download)
       and the recap work.
 - [ ] Reloading the page keeps you joined (the device id is in browser storage).
-- [ ] `/` is the guest home: events this browser joined, "Have a code?" and a link to the site.
+- [ ] `/` is the guest home: events this browser joined, grouped by state, "Have a code?" and a link
+      to the site.
       Host routes (`/new`, `/settings`) show "Hosting happens in the app" with one button per
       store.
 - [ ] The tab shows the Linger favicon and title.
@@ -268,9 +297,9 @@ Android reports a title's last two words joined by a no-break space, so the flow
 with a dot ("Your.events"). `guest.yaml` and `join-edges.yaml` pass there too (2026-12-19, again
 twice each from a fresh seed on 2026-12-21), and `manage.yaml` runs there (2026-12-21, Android 16);
 `moderation.yaml`, `gallery.yaml`, `gallery-error.yaml`, `like-offline.yaml` and `people.yaml` pass there twice from a
-fresh seed (2026-12-25); Android saves photos without asking, so `gallery.yaml` checks a refused Photos
-permission and the album on iOS only. The other flows still match plain spaces and haven't run
-there (F35). On Android `manage.yaml`
+fresh seed (2026-12-25), and so does `photo-access.yaml` (2026-12-26); Android saves photos without
+asking, so `gallery.yaml` checks a refused Photos permission and the album on iOS only. The other
+flows still match plain spaces and haven't run there (F35). On Android `manage.yaml`
 reads the system's preview of the copied link instead of "Link copied", which is gone before
 Maestro looks; that preview needs Android 13 or later. `join-edges.yaml` clears the app's state,
 so the camera prompt shows again. To ask again by hand on Android, revoking the camera isn't
@@ -288,9 +317,26 @@ hides Marco D. at TRVA7M, so reseed before running it again. On Android, `galler
 "Photos access denied" part and the check in the Photos app, which are iOS-only. On iOS, a photo
 menu opened right after "Hide photos from <name>" is empty to Maestro until something is tapped
 (F110 in `launch-review.md`), so a flow that does that taps the row by position.
+`joined.yaml` (2026-12-28) joins two events, reinstalls the app and expects both on Welcome, each
+opening as the same guest, then signs in as the host of one and expects only the other as joined.
+It passes on both platforms twice in a row from a fresh seed. On iOS it clears the state, which
+reinstalls the app and keeps the keychain; on Android the wipe takes what an uninstall does.
+In the first launch after a wipe on Android, Maestro takes seconds over every key it types, though
+the app itself keeps up, so the flow opens the app again before it signs in.
+`linger://dev/guest` lends its places to one device until that device opens `linger://dev/out`, so
+sign the guest out on one platform before testing on the other.
+
+Photo access needs care on both. On iOS, adding photos is a permission of its own that Maestro can't
+change, so `photo-setting.yaml` sets it in the Settings app; by hand,
+`xcrun simctl privacy <udid> reset photos-add app.lingercam` makes the app ask again. Settings lists
+"Add Photos Only" only after the app has asked once, so `photo-access.yaml` asks first. On Android 13
+and later Maestro's `photos` changes nothing, so `open.yaml` names the `READ_MEDIA_*` permissions.
+Run the two devices one after the other: with both busy, Android stops the app before it has started.
+
 The link's `__expo_disable_fab=1` didn't hide the dev client's Tools button there: it sat on top of
-Settings, so a tap meant for Settings opened the dev menu. Turn it off once per emulator (Tools,
-then the "Tools button" switch in the menu) before running flows that open Settings.
+Settings, so a tap meant for Settings opened the dev menu. Turn it off (Tools, then the "Tools
+button" switch in the menu) before running flows that open Settings, and again after a flow that
+clears the app's state (`join-edges.yaml`, `joined.yaml`, `notify.yaml`), which brings it back.
 
 Three things that stopped Android runs on 2026-12-21. A phone plugged in by USB that hadn't
 allowed debugging (`adb devices` lists it as "unauthorized") made Maestro say the emulator "is not
@@ -479,8 +525,9 @@ runs with `POST /v1/dev/limits/reset` or a reseed; a restart no longer clears th
 All 54 tests pass on this branch, run in groups because only two ports were free. Each new screen
 and state from the polish run has a test:
 
-- Guest home on the web root, "Have a code?", the joined list (a deleted event drops out), and
-  one store button per host route.
+- Guest home on the web root, "Have a code?", the joined list (a deleted event drops out, as does
+  one the guest was removed from or moved to another device; an event joined a moment ago is on it;
+  it stays with no connection, and comes back with one), and one store button per host route.
 - Join sheet: live, loading shape, before the start, draft, full, ended, revealed as a member and
   not a member, unknown code with the code prefilled, a pasted link, offline, a returning guest
   ("Join as Sam", "Not Sam?"), a sheet left open as the clock passes, and the email link that

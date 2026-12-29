@@ -1,5 +1,4 @@
-import { dueState, type Event } from "@linger/core/events";
-import { shootingPhase } from "@linger/core/shots";
+import { dueState, takesNewGuests, type Event } from "@linger/core/events";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
@@ -29,6 +28,7 @@ import {
     api,
     asApiError,
     dismissSignedOutNotice,
+    invalidate,
     invalidateHostEvents,
     joinLink,
     serverNow,
@@ -52,7 +52,8 @@ import {
     stateLabel,
     t,
 } from "@/copy";
-import { InviteSheet, shareLink } from "@/invite";
+import { grouped, type Group, type Listed } from "@/groups";
+import { InviteSheet, shareEvent } from "@/invite";
 import { CodeEntry, JoinedEvents } from "@/joined";
 import { hasPendingClaims } from "@/purchase";
 import {
@@ -121,6 +122,10 @@ function Welcome() {
     const [enteringCode, setEnteringCode] = useState(false);
     const signedOut = useSignedOutNotice();
     const [showSignedOut] = useState(signedOut);
+    const [scrolled, setScrolled] = useState(false);
+    // The throttle can drop the last scroll event, so where the scroll settles is read as well.
+    const shade = (e: { nativeEvent: { contentOffset: { y: number } } }) =>
+        setScrolled(e.nativeEvent.contentOffset.y > 1);
     useEffect(() => {
         dismissSignedOutNotice();
     }, []);
@@ -145,6 +150,10 @@ function Welcome() {
                     { paddingBottom: Math.max(insets.bottom, 12) + 10, paddingTop: insets.top },
                 ]}
                 showsVerticalScrollIndicator={false}
+                alwaysBounceVertical={false}
+                scrollEventThrottle={32}
+                onScroll={shade}
+                onMomentumScrollEnd={shade}
             >
                 <View style={styles.welcomeText}>
                     {/* With events joined, the text rises over the photo; this keeps it on dark. */}
@@ -162,6 +171,7 @@ function Welcome() {
                     {showSignedOut ? <Notice>{problem("signed-out")}</Notice> : null}
                     <JoinedEvents
                         onOpen={(code) => router.push({ pathname: "/e/[code]", params: { code } })}
+                        style={{ marginBottom: space.xl }}
                     />
                     <Button
                         label={t("welcome.email")}
@@ -181,6 +191,9 @@ function Welcome() {
                     <LegalLine />
                 </View>
             </ScrollView>
+            {scrolled ? (
+                <View style={[styles.statusShade, { height: insets.top }]} pointerEvents="none" />
+            ) : null}
             <SignInSheet visible={signingIn} onClose={() => setSigningIn(false)} />
             <Sheet visible={enteringCode} onClose={() => setEnteringCode(false)}>
                 <Text variant="heading" align="center" accessibilityRole="header">
@@ -509,62 +522,21 @@ function NameSheet({
     );
 }
 
-type Group = "live" | "upcoming" | "waiting" | "drafts" | "revealed" | "past";
-
-const GROUPS: readonly Group[] = ["live", "upcoming", "waiting", "drafts", "revealed", "past"];
-
-function groupOf(event: Event, now: Date): Group {
-    const state = dueState(
-        event.state,
-        event.settings,
-        event.revealedAt ? new Date(event.revealedAt) : null,
-        now,
-    );
-    switch (state) {
-        case "draft":
-            return "drafts";
-        case "live":
-            return shootingPhase({ state, ...event.settings }, now) === "before"
-                ? "upcoming"
-                : "live";
-        case "ended":
-            return "waiting";
-        case "revealed":
-            return "revealed";
-        case "archived":
-            return "past";
-    }
-}
-
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
-function sortKey(group: Group, event: Event): number {
-    switch (group) {
-        case "live":
-            return time(event.settings.endsAt);
-        case "upcoming":
-            return time(event.settings.startsAt);
-        case "waiting":
-            return time(event.revealsAt);
-        case "drafts":
-            return -time(event.createdAt);
-        case "revealed":
-        case "past":
-            return -time(event.revealedAt ?? event.revealsAt);
-    }
-}
-
-function grouped(list: readonly Event[], now: Date): { group: Group; events: Event[] }[] {
-    const byGroup = new Map<Group, Event[]>();
-    for (const event of list) {
-        const group = groupOf(event, now);
-        byGroup.set(group, [...(byGroup.get(group) ?? []), event]);
-    }
-    return GROUPS.flatMap((group) => {
-        const events = byGroup.get(group);
-        if (!events) return [];
-        events.sort((a, b) => sortKey(group, a) - sortKey(group, b));
-        return [{ group, events }];
+function listed(now: Date) {
+    return (event: Event): Listed => ({
+        state: dueState(
+            event.state,
+            event.settings,
+            event.revealedAt ? new Date(event.revealedAt) : null,
+            now,
+        ),
+        startsAt: event.settings.startsAt,
+        endsAt: event.settings.endsAt,
+        revealsAt: event.revealsAt,
+        revealedAt: event.revealedAt,
+        createdAt: event.createdAt,
     });
 }
 
@@ -632,6 +604,11 @@ function Events({
 
     if (pulling && !events.loading) setPulling(false);
 
+    const reload = () => {
+        events.reload();
+        invalidate("joined");
+    };
+
     const [focused, setFocused] = useState(false);
     useFocusEffect(
         useCallback(() => {
@@ -658,7 +635,7 @@ function Events({
     }, [fresh, freshReady, focused, insets.top, still, router]);
 
     const now = serverNow();
-    const groups = list ? grouped(list, now) : [];
+    const groups = list ? grouped(list, listed(now), now) : [];
 
     const open = (event: Event) =>
         router.push(
@@ -696,19 +673,27 @@ function Events({
         const del = { label: t("home.menu.delete"), run: () => remove(event), destructive: true };
         const url = joinLink(event.code);
         const title = event.settings.title;
+        const closed = !takesNewGuests({ ...event, endsAt: event.settings.endsAt }, now);
+        const revealed =
+            closed &&
+            (event.state === "revealed" ||
+                event.state === "archived" ||
+                Date.parse(event.revealsAt) <= now.getTime());
         return [
-            { label: t("home.menu.showCode"), icon: icons.qr, run: () => setInviting(event) },
+            ...(closed
+                ? []
+                : [
+                      {
+                          label: t("home.menu.showCode"),
+                          icon: icons.qr,
+                          run: () => setInviting(event),
+                      },
+                  ]),
             {
                 label: t("home.menu.shareLink"),
                 icon: icons.share,
-                run: () => {
-                    shareLink(
-                        title,
-                        url,
-                        t("create.invite.shareMessage", { title, url }),
-                        t("invite.shareText", { title }),
-                    ).catch(() => null);
-                },
+                run: () =>
+                    shareEvent(title, url, revealed ? "revealed" : closed ? "waiting" : "invite"),
             },
             {
                 label: t("home.menu.manage"),
@@ -770,7 +755,7 @@ function Events({
                             refreshing={pulling}
                             onRefresh={() => {
                                 setPulling(true);
-                                events.reload();
+                                reload();
                             }}
                             tintColor={color.ash}
                         />
@@ -788,11 +773,7 @@ function Events({
                         events.error ? (
                             <View style={styles.empty}>
                                 <Notice>{t("home.loadFailed")}</Notice>
-                                <Button
-                                    label={t("common.retry")}
-                                    variant="dark"
-                                    onPress={events.reload}
-                                />
+                                <Button label={t("common.retry")} variant="dark" onPress={reload} />
                             </View>
                         ) : (
                             <Placeholders />
@@ -843,13 +824,11 @@ function Events({
                             ))}
                         </View>
                     )}
-                    <View style={{ paddingHorizontal: 12, marginTop: space.xl }}>
-                        <JoinedEvents
-                            onOpen={(code) =>
-                                router.push({ pathname: "/e/[code]", params: { code } })
-                            }
-                        />
-                    </View>
+                    <JoinedEvents
+                        onOpen={(code) => router.push({ pathname: "/e/[code]", params: { code } })}
+                        except={(list ?? []).map((event) => event.code)}
+                        style={{ paddingHorizontal: gutter, marginTop: space.xl }}
+                    />
                 </ScrollView>
             </Screen>
             {scrolled ? (

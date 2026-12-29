@@ -1,4 +1,4 @@
-import type { Event } from "@linger/core/events";
+import { joinDeadline, takesNewGuests, type Event } from "@linger/core/events";
 import { Asset } from "expo-asset";
 import * as Clipboard from "expo-clipboard";
 import { File } from "expo-file-system";
@@ -7,16 +7,19 @@ import { useEffect, useRef, useState } from "react";
 import {
     Platform,
     Pressable,
+    ScrollView,
     Share,
     StyleSheet,
     View,
+    useWindowDimensions,
     type StyleProp,
     type ViewStyle,
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, joinLink, useLoad, type EventSummary } from "@/api";
+import { api, joinLink, serverNow, useLoad, type EventSummary } from "@/api";
 import { formatDay, formatTime, formatWhen, t } from "@/copy";
 import { NotifyCard } from "@/notify";
 import {
@@ -44,14 +47,13 @@ export interface InviteCardProps {
     caption: string;
     code?: string;
     size?: number;
-    qrRef?: (ref: QrHandle | null) => void;
 }
 
 function spelled(code: string): string {
     return code.split("").join(" ");
 }
 
-export function InviteCard({ title, url, caption, code, size = 220, qrRef }: InviteCardProps) {
+export function InviteCard({ title, url, caption, code, size = 220 }: InviteCardProps) {
     const label = [title, caption, code ? t("invite.code", { code: spelled(code) }) : null]
         .filter((part): part is string => Boolean(part))
         .map((part) => part.replace(/\.$/, ""))
@@ -60,13 +62,7 @@ export function InviteCard({ title, url, caption, code, size = 220, qrRef }: Inv
         <View style={styles.inviteCard} accessible accessibilityLabel={label}>
             <Mark size={26} tint={color.ink} />
             <View style={{ marginTop: 18, marginBottom: code ? 12 : 16 }}>
-                <QRCode
-                    value={url}
-                    size={size}
-                    color={color.ink}
-                    backgroundColor={color.cream}
-                    {...(qrRef ? { getRef: (ref: QrHandle | null) => qrRef(ref) } : {})}
-                />
+                <QRCode value={url} size={size} color={color.ink} backgroundColor={color.cream} />
             </View>
             {code ? (
                 <Text weight="semibold" align="center" style={styles.code}>
@@ -90,8 +86,14 @@ export async function shareLink(
     text?: string,
 ): Promise<void> {
     if (Platform.OS === "web") {
-        if (navigator.share) await navigator.share({ title, url });
-        else await navigator.clipboard?.writeText(url);
+        if (navigator.share) {
+            await navigator.share({ title, url });
+            return;
+        }
+        await copyLink(url).then(
+            () => showToast(t("common.copied")),
+            () => showToast(t("invite.linkFailed")),
+        );
         return;
     }
     if (Platform.OS === "ios") {
@@ -154,12 +156,30 @@ export function CopyLinkButton({ url, style }: { url: string; style?: StyleProp<
     );
 }
 
-function share(title: string, url: string): void {
+export function shareEvent(
+    title: string,
+    url: string,
+    mode: "invite" | "waiting" | "revealed" = "invite",
+): void {
     shareLink(
         title,
         url,
-        t("create.invite.shareMessage", { title, url }),
-        t("invite.shareText", { title }),
+        t(
+            mode === "invite"
+                ? "create.invite.shareMessage"
+                : mode === "waiting"
+                  ? "invite.returnMessage"
+                  : "recap.shareMessage",
+            { title, url },
+        ),
+        t(
+            mode === "invite"
+                ? "invite.shareText"
+                : mode === "waiting"
+                  ? "invite.returnText"
+                  : "recap.shareText",
+            { title },
+        ),
     ).catch(() => null);
 }
 
@@ -168,6 +188,7 @@ export interface CardFacts {
     code: string;
     revealMode: Event["settings"]["revealMode"];
     startsAt: string;
+    endsAt: string;
     revealsAt: string;
     timeZone: string;
     shotsPerGuest: number | null;
@@ -180,6 +201,7 @@ export function factsOfEvent(event: Event): CardFacts {
         code: event.code,
         revealMode: s.revealMode,
         startsAt: s.startsAt,
+        endsAt: s.endsAt,
         revealsAt: event.revealsAt,
         timeZone: s.timeZone,
         shotsPerGuest: s.shotsPerGuest,
@@ -192,6 +214,7 @@ export function factsOfSummary(summary: EventSummary): CardFacts {
         code: summary.code,
         revealMode: summary.revealMode,
         startsAt: summary.startsAt,
+        endsAt: summary.endsAt,
         revealsAt: summary.revealsAt,
         timeZone: summary.timeZone,
         shotsPerGuest: summary.shotsPerGuest,
@@ -208,10 +231,7 @@ export function useTableCards(facts: CardFacts | null) {
         if (!ref || !facts) return;
         setPrinting(true);
         ref.toDataURL((png) => {
-            fontCss()
-                .then((css) =>
-                    Print.printAsync({ html: tableCards(facts, png, css), margins: PAGE_MARGINS }),
-                )
+            printCards(facts, png)
                 .catch(() => null)
                 .finally(() => setPrinting(false));
         });
@@ -273,7 +293,9 @@ function cardWhen(facts: CardFacts): string {
     const time = formatTime(reveals, zone);
     const day = formatDay(reveals, zone);
     if (day === formatDay(starts, zone)) return t("revealWhen.today", { time });
-    if (day === formatDay(new Date(starts.getTime() + 86_400_000), zone)) {
+    // Guests read the card until the event ends, and on its second day "tomorrow" is a day late.
+    const oneDay = formatDay(new Date(facts.endsAt), zone) === formatDay(starts, zone);
+    if (oneDay && day === formatDay(new Date(starts.getTime() + 86_400_000), zone)) {
         return t("revealWhen.tomorrow", { time });
     }
     return t("revealWhen.date", { date: day, time });
@@ -290,7 +312,10 @@ export function cardRules(facts: CardFacts): string {
     return shots === null ? t("print.rulesUnlimited", { when }) : t("print.rules", { shots, when });
 }
 
+// iOS takes the margin from the print call, in points. Android ignores that and reads the page's.
+// iOS also prints a CSS millimetre about 6% large, so two rows have to leave room for that.
 const PAGE_MARGINS = { top: 34, right: 34, bottom: 34, left: 34 };
+const pageMargin = () => (Platform.OS === "android" ? "12mm" : "0");
 
 export function tableCards(facts: CardFacts, qrPng: string, fontFace = ""): string {
     const titleSize = facts.title.length > 40 ? 14 : facts.title.length > 24 ? 16 : 20;
@@ -306,18 +331,34 @@ export function tableCards(facts: CardFacts, qrPng: string, fontFace = ""): stri
     return `<!doctype html><html><head><meta charset="utf-8"><title>${escape(t("print.title", { title: facts.title }))}</title>
     <style>
         ${fontFace}
-        @page { margin: 0; }
+        @page { margin: ${pageMargin()}; }
+        html { -webkit-text-size-adjust: 100%; }
         body { margin: 0; font-family: -apple-system, "Helvetica Neue", sans-serif; color: #121210; }
-        .sheet { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 110mm; gap: 6mm; }
-        .card { box-sizing: border-box; height: 110mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed #c9c6bf; border-radius: 6mm; padding: 6mm 7mm; text-align: center; break-inside: avoid; }
-        .scan { font-size: 11pt; color: #6D6B65; margin: 4mm 0; }
-        img { width: 44mm; height: 44mm; }
+        .sheet { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 115mm; gap: 6mm; }
+        .card { box-sizing: border-box; height: 115mm; overflow: hidden; overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed #c9c6bf; border-radius: 6mm; padding: 4mm 6mm; text-align: center; break-inside: avoid; }
+        .scan { font-size: 11pt; color: #6D6B65; margin: 2.5mm 0; }
+        .card > * { flex: none; max-width: 100%; }
+        .card > img { flex: 0 1 44mm; width: 44mm; min-height: 30mm; object-fit: contain; }
         .code { font-size: 13pt; font-weight: 600; letter-spacing: 0.3em; margin: 2mm 0 0; padding-left: 0.3em; }
         h2 { font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: ${titleSize}pt; margin: 3mm 0 2mm; }
         .rules { font-size: 10pt; margin: 0 0 1.5mm; }
         .how { font-size: 9pt; color: #6D6B65; margin: 0; }
     </style></head><body><div class="sheet">${card.repeat(4)}</div></body></html>`;
 }
+
+export async function printCards(facts: CardFacts, qrPng: string): Promise<void> {
+    // Android enlarges the page's text with the phone's font size unless told not to, which would
+    // squeeze the code. expo-print's types leave textZoom out of this call.
+    const job: Print.PrintOptions & { textZoom: number } = {
+        html: tableCards(facts, qrPng, await fontCss()),
+        margins: PAGE_MARGINS,
+        textZoom: 100,
+    };
+    await Print.printAsync(job);
+}
+
+// What the sheet draws around its content: the handle, its padding and the gap under the status bar.
+const SHEET_CHROME = 90;
 
 export function InviteSheet({
     visible,
@@ -333,36 +374,57 @@ export function InviteSheet({
     const url = joinLink(code);
     const summary = useLoad(`summary:${code}`, () => api.guest.summary(code));
     const host = summary.data?.viewer.role === "host";
+    const event = summary.data;
+    useEffect(() => {
+        if (!visible || !event) return;
+        const now = serverNow();
+        if (!takesNewGuests(event, now)) {
+            onClose();
+            return;
+        }
+        const delay = joinDeadline(event) - now.getTime();
+        if (delay > 2_147_483_647) return;
+        const timer = setTimeout(onClose, delay);
+        return () => clearTimeout(timer);
+    }, [visible, event, onClose]);
     const cards = useTableCards(summary.data ? factsOfSummary(summary.data) : null);
+    const { height } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
     return (
         <Sheet visible={visible} onClose={onClose}>
-            <InviteCard
-                title={title}
-                url={url}
-                code={code}
-                caption={t("create.invite.scan")}
-                size={200}
-                qrRef={cards.setQr}
-            />
-            <View style={styles.pair}>
-                <CopyLinkButton url={url} style={{ flex: 1 }} />
-                <Button
-                    label={t("create.invite.share")}
-                    icon={icons.share}
-                    variant="dark"
-                    style={{ flex: 1 }}
-                    onPress={() => share(title, url)}
+            <ScrollView
+                style={{ maxHeight: height - insets.top - insets.bottom - SHEET_CHROME }}
+                contentContainerStyle={styles.sheetBody}
+                alwaysBounceVertical={false}
+            >
+                <InviteCard
+                    title={title}
+                    url={url}
+                    code={code}
+                    caption={t("create.invite.scan")}
+                    size={200}
                 />
-            </View>
-            {host && canPrint ? (
-                <Button
-                    label={t("create.invite.print")}
-                    icon={icons.print}
-                    variant="dark"
-                    loading={cards.printing}
-                    onPress={cards.print}
-                />
-            ) : null}
+                <View style={styles.pair}>
+                    <CopyLinkButton url={url} style={{ flex: 1 }} />
+                    <Button
+                        label={t("create.invite.share")}
+                        icon={icons.share}
+                        variant="dark"
+                        style={{ flex: 1 }}
+                        onPress={() => shareEvent(title, url)}
+                    />
+                </View>
+                {host && canPrint ? (
+                    <Button
+                        label={t("create.invite.print")}
+                        icon={icons.print}
+                        variant="dark"
+                        loading={cards.printing}
+                        onPress={cards.print}
+                    />
+                ) : null}
+            </ScrollView>
+            {visible && host && canPrint ? <PrintQr url={url} onRef={cards.setQr} /> : null}
         </Sheet>
     );
 }
@@ -372,7 +434,7 @@ export function Invite({ event, onDone }: { event: Event; onDone: () => void }) 
     const title = event.settings.title;
     const cards = useTableCards(factsOfEvent(event));
     const still = useReduceMotion();
-    const [now] = useState(() => new Date());
+    const [now] = useState(serverNow);
     const startsAt = new Date(event.settings.startsAt);
     const scheduled = startsAt.getTime() > now.getTime();
 
@@ -406,7 +468,7 @@ export function Invite({ event, onDone }: { event: Event; onDone: () => void }) 
                             icon={icons.share}
                             variant="dark"
                             style={{ flex: 1 }}
-                            onPress={() => share(title, url)}
+                            onPress={() => shareEvent(title, url)}
                         />
                     </View>
                 </View>
@@ -426,9 +488,9 @@ export function Invite({ event, onDone }: { event: Event; onDone: () => void }) 
                     url={url}
                     code={event.code}
                     caption={t("create.invite.scan")}
-                    qrRef={cards.setQr}
                 />
             </Animated.View>
+            <PrintQr url={url} onRef={cards.setQr} />
             {scheduled ? (
                 <Text variant="small" tone="ash" align="center" style={{ marginBottom: space.l }}>
                     {t("invite.opens", {
@@ -468,6 +530,7 @@ const styles = StyleSheet.create({
         marginBottom: 10,
     },
     doneRow: { flexDirection: "row", justifyContent: "flex-end", marginBottom: space.m },
+    sheetBody: { gap: 14 },
     pair: { flexDirection: "row", gap: space.s },
     hiddenQr: { position: "absolute", top: 0, left: 0, opacity: 0 },
 });

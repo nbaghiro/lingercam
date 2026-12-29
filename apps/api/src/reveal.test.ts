@@ -452,10 +452,18 @@ describe("telling people", () => {
         const send = (email: string) =>
             call("POST", `/v1/e/${event.code}/restore/send`, { json: { email } });
         expect((await send(address)).body.sent).toBe(true);
-        expect((await send(`nobody-${event.code}@example.com`)).body.sent).toBe(true);
+        const nobody = `nobody-${event.code.toLowerCase()}@example.com`;
+        expect((await send(nobody)).body.sent).toBe(true);
         const email = await mailTo(address);
         expect(email.subject).toBe("Open Book club on this device");
         expect(email.text).toMatch(/\?restore=[A-Za-z0-9_-]{40,}/);
+        await new Promise((r) => setTimeout(r, 500));
+        const query = encodeURIComponent(`to:"${nobody}"`);
+        const mailpit = process.env.MAILPIT_URL ?? "http://localhost:8176";
+        const found = (await (await fetch(`${mailpit}/api/v1/search?query=${query}`)).json()) as {
+            messages?: unknown[];
+        };
+        expect(found.messages).toEqual([]);
     });
 
     test("a restore link works once, for a week, and never for the host's own row", async () => {

@@ -32,13 +32,19 @@ import {
     refreshGallery,
     removePhoto,
     showRoll,
-    sizeNoteOnce,
     useFreshGallery,
     useGallery,
     forgetGallery,
     hidePerson,
 } from "@/gallery";
-import { openPhotoSettings, PhotosDenied, savePhoto, sharePhoto } from "@/save";
+import {
+    openPhotoSettings,
+    PhotosDenied,
+    savePhoto,
+    sharePhoto,
+    sharesToSave,
+    useShareReady,
+} from "@/save";
 import {
     Button,
     Icon,
@@ -115,6 +121,7 @@ export function PhotoScreen() {
     const items = gallery.items;
     const index = items.findIndex((item) => item.id === current);
     const item = items[index];
+    const shareReady = useShareReady(item?.url);
 
     // Photos that arrive or go before this one move it along the strip, so the strip follows.
     const page = useRef(-1);
@@ -133,8 +140,7 @@ export function PhotoScreen() {
     }, [code, guest, gallery.first, gallery.loading, gallery.error, gallery.cursor, index]);
 
     const leave = () => {
-        if (router.canGoBack()) router.back();
-        else router.replace({ pathname: "/e/[code]", params: { code } });
+        router.dismissTo({ pathname: "/e/[code]", params: { code } });
     };
 
     const waitingForNext = useRef<string | null>(null);
@@ -240,8 +246,7 @@ export function PhotoScreen() {
         try {
             await savePhoto(item.url);
             haptic("success");
-            const note = sizeNoteOnce();
-            showToast(note ? `${t("photo.saved")}. ${note}` : t("photo.saved"));
+            showToast(t(Platform.OS === "web" ? "photo.downloaded" : "photo.saved"));
         } catch (error) {
             if (error instanceof PhotosDenied) {
                 showToast(t("save.denied"), {
@@ -261,7 +266,7 @@ export function PhotoScreen() {
         try {
             await sharePhoto(item.url);
         } catch {
-            // Closing the share sheet rejects on the web; nothing to tell.
+            showToast(t("photo.shareFailed"));
         } finally {
             setSharing(false);
         }
@@ -351,8 +356,7 @@ export function PhotoScreen() {
 
     const openRoll = () => {
         showRoll(code, item.photographer);
-        if (router.canGoBack()) router.back();
-        else router.replace({ pathname: "/e/[code]", params: { code } });
+        router.dismissTo({ pathname: "/e/[code]", params: { code } });
     };
 
     return (
@@ -396,7 +400,7 @@ export function PhotoScreen() {
 
             {controls ? (
                 <Animated.View
-                    entering={FadeIn.duration(180)}
+                    {...(still ? {} : { entering: FadeIn.duration(180) })}
                     exiting={FadeOut.duration(180)}
                     style={StyleSheet.absoluteFill}
                     pointerEvents="box-none"
@@ -422,7 +426,7 @@ export function PhotoScreen() {
                                 onPress={() => setMore(true)}
                                 accessibilityLabel={t("photo.more")}
                             />
-                            {sharing ? (
+                            {sharesToSave() ? null : sharing ? (
                                 <View
                                     style={styles.busy}
                                     accessible
@@ -480,15 +484,27 @@ export function PhotoScreen() {
                                     like().catch(() => null);
                                 }}
                             />
-                            <Button
-                                icon={icons.download}
-                                label={t("photo.save")}
-                                loading={saving}
-                                onPress={() => {
-                                    save().catch(() => setSaving(false));
-                                }}
-                                style={{ flex: 2 }}
-                            />
+                            {sharesToSave() ? (
+                                <Button
+                                    icon={icons.share}
+                                    label={t("photo.saveOrShare")}
+                                    loading={sharing || !shareReady}
+                                    onPress={() => {
+                                        share().catch(() => setSharing(false));
+                                    }}
+                                    style={{ flex: 2 }}
+                                />
+                            ) : (
+                                <Button
+                                    icon={icons.download}
+                                    label={t("photo.save")}
+                                    loading={saving}
+                                    onPress={() => {
+                                        save().catch(() => setSaving(false));
+                                    }}
+                                    style={{ flex: 2 }}
+                                />
+                            )}
                         </View>
                     </View>
                 </Animated.View>

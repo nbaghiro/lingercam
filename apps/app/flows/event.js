@@ -165,6 +165,24 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
         productId: "linger.addon.unlimited",
     });
     output.id = draft.id;
+} else if (STEP === "invite") {
+    // A draft for tomorrow with the longest name allowed, for the flow to take live.
+    output.token = send("POST", "/v1/auth/demo").session;
+    var opens = Date.now() + 86400000;
+    var invite = send("POST", "/v1/events", {
+        occasion: "wedding",
+        title: "Alexandra & Christopher's Midsummer Wedding, Willowbrook Inn",
+        startsAt: new Date(opens).toISOString(),
+        endsAt: new Date(opens + 3600000).toISOString(),
+        timeZone: "Asia/Tokyo",
+        revealMode: "next-morning",
+        shotsPerGuest: 24,
+        visibility: "everyone",
+        look: "mono@1",
+    }).event;
+    output.id = invite.id;
+    output.code = invite.code;
+    output.spaced = invite.code.split("").join(" ");
 } else if (STEP === "cleanup") {
     if (output.id) send("DELETE", "/v1/events/" + output.id);
     output.id = "";

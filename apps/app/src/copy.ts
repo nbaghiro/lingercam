@@ -365,7 +365,10 @@ const en = {
     "photo.meta": "{time}, {look}",
     "photo.save": "Save",
     "photo.saved": "Saved to Photos",
+    "photo.downloaded": "Photo downloaded",
     "photo.share": "Share",
+    "photo.saveOrShare": "Save or share",
+    "photo.shareFailed": "The photo couldn't be shared. Please try again.",
     "photo.like": "Like",
     "photo.report": "Report photo",
     "photo.reportTitle": "Report this photo?",
@@ -516,9 +519,12 @@ const en = {
 
     "a11y.step": "Step {step} of {total}",
 
+    "invite.linkFailed": "The link didn't copy. Please try again.",
     "invite.copyLink": "Copy link",
     "invite.opens": "The camera opens {when}.",
     "invite.code": "Code {code}",
+    "invite.returnMessage": "Come back to {title} on LingerCam: {url}",
+    "invite.returnText": "Come back to {title} on LingerCam.",
     "invite.shareText": "Join {title} on LingerCam and take photos with everyone.",
 
     "host.makeRoom": "Make room",

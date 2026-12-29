@@ -245,6 +245,11 @@ describe("joinsOpen", () => {
         expect(joinsOpen("ended", valid, null, new Date(ends + LATE_JOIN_MS))).toBe(false);
         expect(joinsOpen("draft", valid, null, new Date(ends - 60_000))).toBe(false);
     });
+    test("right-away photos stay open to new guests until the camera closes", () => {
+        const instant = { ...valid, revealMode: "right-away" as const };
+        expect(joinsOpen("live", instant, null, new Date(ends - 1))).toBe(true);
+        expect(joinsOpen("live", instant, null, new Date(ends))).toBe(false);
+    });
     test("closed once the photos are out, even inside the hour", () => {
         const atEnd = { ...valid, revealMode: "at-end" as const };
         expect(joinsOpen("live", atEnd, null, new Date(ends + 60_000))).toBe(false);

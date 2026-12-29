@@ -12,18 +12,23 @@ env:
       camera: ${CAMERA}
       notifications: ${NOTIFICATIONS}
       photos: ${PHOTOS}
+      # Maestro's own name for photos changes nothing on Android 13 and later.
+      android.permission.READ_MEDIA_IMAGES: ${PHOTOS}
+      android.permission.READ_MEDIA_VIDEO: ${PHOTOS}
+      android.permission.READ_MEDIA_AUDIO: ${PHOTOS}
+      android.permission.READ_MEDIA_VISUAL_USER_SELECTED: ${PHOTOS}
 - runFlow: load-bundle.yaml
 - runFlow:
     when:
       platform: Android
     commands:
       - extendedWaitUntil:
-          visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email|Events you joined|Connect|.*isn't responding"
+          visible: "Open|This is the developer menu.*|Toggle performance monitor|Your.events|No events.yet|Continue with email|Events you joined|Connect|New development server|.*isn't responding"
           timeout: 120000
       - repeat:
           times: 3
           while:
-            visible: "Connect|.*isn't responding"
+            visible: "Connect|New development server|.*isn't responding"
           commands:
             - runFlow:
                 when:
@@ -37,7 +42,7 @@ env:
                   - tapOn: "Wait"
             - runFlow:
                 when:
-                  visible: "Connect"
+                  visible: "Connect|New development server"
                 commands:
                   - openLink: exp+linger://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO_PORT}&__expo_disable_fab=1
             - extendedWaitUntil:

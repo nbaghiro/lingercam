@@ -78,7 +78,7 @@ function RootLayout() {
                     <Stack.Screen name="e/[code]/[photo]" options={{ animation: "fade" }} />
                     <Stack.Screen
                         name="e/[code]/recap"
-                        options={{ presentation: "fullScreenModal", animation: "fade" }}
+                        options={{ animation: "fade", gestureEnabled: false }}
                     />
                 </Stack>
                 <ToastHost />

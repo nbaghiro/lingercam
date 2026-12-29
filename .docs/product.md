@@ -110,8 +110,8 @@ headline and one primary button.
   (`app/src/home.tsx:50-111`, `app/src/copy.ts:19-24`). "Continue as demo host" appears only in
   development (`home.tsx:80-96`).
 - **[yes]** A second, quieter entry for guests: "Have a code?" opens the code entry (section 4.1).
-- **[yes]** If this device has joined events, they're listed above the sign-in as "Your events"
-  (section 11.1).
+- **[yes]** If this device has joined events, they're listed above the sign-in as "Events you
+  joined", grouped like 1.3 (section 11.1).
 - **[yes]** The legal line links both "Terms" and "Privacy Policy" as separate tap targets.
 - **[yes]** If the session was dropped by the server, Welcome says "You've been signed out. Sign in
   to continue." once.
@@ -159,7 +159,7 @@ line under it.
 - **[yes]** The live chip carries the Candle dot; no other state uses Candle
   (`home.tsx:376-428`).
 - **[yes]** Tap: draft reopens setup, anything else opens `/e/<code>` (`home.tsx:317-322`).
-- **[yes]** Long-press menu: Show code, Share link, Manage (live and later), Delete (drafts, and any
+- **[yes]** Long-press menu: Show code (until the reveal), Share link, Manage (live and later), Delete (drafts, and any
   event with a strong confirm, section 3.4).
 - **[yes]** Loading: two card-shaped Surface placeholders.
 - **[yes]** First-load error: "Your events couldn't be loaded." with "Try again".
@@ -286,12 +286,14 @@ needed.", then "Print table cards" and "Share link" (scratchpad:418-420).
 - **[yes]** Four cards on one page through the print sheet (`create.tsx:829-854`).
 - **[yes]** Fonts embedded so cards print correctly offline.
 - **[yes]** Each card carries the code as text and one line of rules: "24 shots each. Photos appear
-  tomorrow at 10:00."
+  tomorrow at 10:00." An event that ends on a later day than it starts gets the date instead.
 
 ### 2.4 The shared link
 
 - **[yes]** `join.lingercam.app/<code>` serves Open Graph tags per event: title "You're invited to
-  shoot Maya turns thirty", the cover as the image, and "Scan to join. No download needed."
+  shoot Maya turns thirty", the cover as the image, and "Scan to join. No download needed." After
+  the reveal: "The photos from Maya turns thirty are on LingerCam" and "These photos are for the
+  people who were there."
 - **[partly]** Universal links (iOS) and App Links (Android) for the join domain, so the link opens
   the app when it's installed. The join domain serves `apple-app-site-association` and
   `assetlinks.json`, and the app declares the domain. The association file's app id still carries
@@ -332,7 +334,7 @@ shown disabled with one line of why. The rules are in `core/src/events.ts:142-18
 - **[yes]** **Reveal**: can only move later once live. Disabled options read "Can't move the reveal
   earlier once guests are shooting."
 - **[yes]** **Who sees the photos**: can go from Every guest to Only me, not back.
-- **[yes]** **Show code**, **Copy link**, **Print table cards**.
+- **[yes]** **Show code**, **Copy link**, **Print table cards**. After the reveal only Copy link stays.
 - **[yes]** **End now** (live only): confirm "End the event now?" with "The camera closes for
   everyone. Photos appear {when}." and "End now". Calls `POST /v1/events/:id/end`, refreshes the
   summary, and shows the moment if it reveals at once.
@@ -759,23 +761,30 @@ photographer in serif italic, "11:42 pm, Warm '98"; like with count and Save.
 - **[yes]** Top bar: back, position centred, share. Report (guests) and Hide (host) move to a "More"
   button beside share or a long-press.
 - **[yes]** Like has a selected state for VoiceOver and a small scale bounce with a light haptic.
-- **[yes]** Share shows a busy state while the photo downloads.
-- **[yes]** Notes ("Saved to Photos", "Thanks. The photo has been reported.") float over the photo
-  and are announced.
+- **[yes]** Share shows a busy state while the photo downloads, and says so when it can't be shared.
+- **[yes]** On an iPhone in the browser one "Save or share" button takes the place of Save and
+  Share, here and in the recap: a browser's download lands in Files, while the share sheet's Save
+  Image adds to Photos. The photo loads first, because Safari opens the sheet only straight from
+  the tap; the recap holds each photo until then.
+- **[yes]** Notes ("Saved to Photos", "Thanks. The photo has been reported.") float over the photo,
+  above the buttons, and are announced. A browser says "Photo downloaded".
 - **[yes]** The photographer's name opens their roll.
 - **[yes]** Hide is immediate and undoable ("Hidden from guests. Undo").
 - **[yes]** A guest can remove their own photo after the reveal, from the viewer's More menu (Q12).
 
 ### 9.4 Download all
 
-- **[yes]** "Saving 12 of 212", then "212 photos saved to Photos" (`event.tsx:410-426,480-497`).
-- **[yes]** Saves into an album named after the event.
-- **[yes]** Asks for photo access once at the start, not per photo.
+- **[yes]** "Saving 12 of 212", then "212 photos saved to Photos" (`SaveLine` in `event.tsx`).
+- **[yes]** Saves into an album named after the event. Android leaves punctuation and emoji out of
+  the album's name, because an album there is a folder ("Emma and Daniels Wedding day").
+- **[yes]** Asks for photo access at the start, not per photo. iOS asks for full access, which the
+  album needs, and after a refusal asks once more to add photos only. Android 13 and later ask
+  nothing, because an app there may always add photos of its own.
 - **[yes]** Continues past a single failure and ends with "210 of 212 saved. 2 couldn't be saved." A
-  refused permission says "Linger needs access to Photos to save them." with "Open Settings".
+  refused permission says "LingerCam needs access to Photos to save them." with "Open Settings".
 - **[yes]** "Stop" while saving; leaving the screen keeps it going with the status on the event.
 - **[yes]** Signed URLs are refreshed before saving starts.
-- **[yes]** One line, once, says photos are kept at 2048 px.
+- **[yes]** One line, once, says photos are kept at 2048 px, after the first Save all.
 - **[yes]** Desktop browsers group JPEGs into ZIP downloads with up to 256 MiB of photo data
   per archive. Phone browsers direct guests to save one photo at a time from the viewer.
 
@@ -791,8 +800,8 @@ photographer in serif italic, "11:42 pm, Warm '98"; like with count and Save.
 As drawn (scratchpad:449-452): full-screen photos, story bars, the title, "The whole night in 60
 seconds", Save and Share.
 
-- **[yes]** Up to 12 photos, 5 s each, slow zoom, bars, tap left or right, hold to pause, full-screen
-  modal with a fade (`recap.tsx:31-218`, `app/app/_layout.tsx:56-59`).
+- **[yes]** Up to 12 photos, 5 s each, slow zoom, bars, tap left or right, hold to pause, full screen
+  with a fade (`recap.tsx`, `app/app/_layout.tsx`).
 - **[yes]** The server picks the slides in one call: on reveal day, when nobody has liked anything,
   one or two per photographer spread over the night; later, the most liked.
 - **[yes]** The slide set doesn't change while it plays.
@@ -813,8 +822,9 @@ seconds", Save and Share.
 
 ### 11.1 Finding the event again
 
-- **[yes]** The app home lists events this device joined, beside the host's own, grouped like 1.3.
-  Joined codes are kept on the device and refreshed with a device-scoped call.
+- **[yes]** The app home lists events this device joined under "Events you joined", below the host's
+  own and grouped like 1.3. An event the host owns stays in their own list only. The list is kept
+  on the device, so it opens with no connection, and refreshed with a device-scoped call.
 - **[yes]** The web root (`join.lingercam.app/`) is a guest home: events this browser joined, "Have
   a code?", one paragraph on what Linger is and a link to the site.
 - **[yes]** The guest's device id is kept in the keychain on iOS, so a reinstall is the same guest.

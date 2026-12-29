@@ -78,6 +78,19 @@ onFlowComplete:
     element: "Revealed"
 - scrollUntilVisible:
     element: "Emma & Daniel's Wedding day, Revealed.*photos.*"
+- longPressOn: "Emma & Daniel's Wedding day, Revealed.*photos.*"
+- assertVisible: "Share link"
+- assertNotVisible: "Show code"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Cancel"
 - scrollUntilVisible:
     element: "Past"
     timeout: 60000

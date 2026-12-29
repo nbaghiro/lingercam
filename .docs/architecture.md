@@ -83,6 +83,7 @@ linger/
 │   │   │   ├── invite.tsx       invite card, invite sheet, table cards, share link
 │   │   │   ├── manage.tsx       the host row and the Manage sheet
 │   │   │   ├── joined.tsx       events this device joined, code entry
+│   │   │   ├── groups.ts        the groups both lists use: live, coming up, waiting, past
 │   │   │   ├── notify.tsx       permission card, reminders, push token, notification taps
 │   │   │   ├── photo.tsx        viewer: photographer, save, like, report
 │   │   │   ├── save.ts          saving to Photos, one or every photo (.web.ts in the browser)

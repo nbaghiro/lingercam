@@ -801,11 +801,20 @@ eventRoutes.get("/v1/e/:code", async (c) => {
 eventRoutes.get("/v1/joined", async (c) => {
     const device = deviceOf(c);
     if (!device) throw new ApiError(401, "no-device", "This request needs a device id.");
+    const host = await currentHost(c);
     const rows = await db
         .select({ event: events, guest: guests })
         .from(guests)
         .innerJoin(events, eq(events.id, guests.eventId))
-        .where(and(eq(guests.device, device), eq(guests.isHost, false), isNull(events.suspendedAt)))
+        .where(
+            and(
+                eq(guests.device, device),
+                eq(guests.isHost, false),
+                isNull(events.suspendedAt),
+                // A signed-in host has their own events in GET /v1/events.
+                host ? ne(events.hostId, host.id) : undefined,
+            ),
+        )
         .orderBy(desc(guests.joinedAt))
         .limit(100);
     const out: EventSummary[] = [];
@@ -841,12 +850,21 @@ eventRoutes.get("/v1/e/:code/page", async (c) => {
         }
         throw error;
     }
-    const title = `You're invited to shoot ${event.settings.title}`;
+    const now = new Date();
+    const state = dueState(event.state, event.settings, event.revealedAt, now);
+    const inviting = joinsOpen(event.state, event.settings, event.revealedAt, now);
+    const title = inviting
+        ? `You're invited to shoot ${event.settings.title}`
+        : state === "ended"
+          ? `Come back to ${event.settings.title} on LingerCam`
+          : `The photos from ${event.settings.title} are on LingerCam`;
     const tags: Record<string, string> = {
         "og:type": "website",
         "og:site_name": "LingerCam",
         "og:title": title,
-        "og:description": "Scan to join. No download needed.",
+        "og:description": !inviting
+            ? "These photos are for the people who were there."
+            : "Scan to join. No download needed.",
         "og:url": `${joinUrl}/${event.code}`,
         "twitter:card": event.hasCover ? "summary_large_image" : "summary",
     };

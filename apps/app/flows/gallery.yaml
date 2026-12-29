@@ -23,12 +23,17 @@ appId: app.lingercam
 - extendedWaitUntil:
     visible: "Photo by .*"
     timeout: 20000
-# Android saves to the shared Pictures folder without asking, so only iOS can be turned away.
+# Android saves to the shared Pictures folder without asking, so only iOS can be turned away
+# (see photo-access.yaml).
 - runFlow:
     when:
       platform: iOS
     commands:
       - tapOn: "Save all photos"
+      # iOS asks about adding photos only once per install.
+      - extendedWaitUntil:
+          visible: "Don.t Allow|LingerCam needs access to Photos to save them."
+          timeout: 10000
       - runFlow:
           when:
             visible: "Don.t Allow"
@@ -78,9 +83,15 @@ appId: app.lingercam
     commands:
       - pressKey: Back
 - extendedWaitUntil:
-    visible: "Emma & Daniel's Wedding.day"
+    notVisible: ".* of 24"
     timeout: 10000
 
+- scrollUntilVisible:
+    element: "Emma & Daniel's Wedding.day"
+    direction: UP
+- scrollUntilVisible:
+    element: "Watch the recap"
+    direction: UP
 - waitForAnimationToEnd
 - tapOn:
     text: "Watch the recap"
@@ -132,12 +143,21 @@ appId: app.lingercam
             visible: "What.s New in Photos"
           commands:
             - tapOn: "Continue"
+            - extendedWaitUntil:
+                visible: ".*Would Like to Send.*"
+                timeout: 8000
+                optional: true
+            - runFlow:
+                when:
+                  visible: ".*Would Like to Send.*"
+                commands:
+                  - tapOn: "Don.t Allow"
       - runFlow:
           when:
             visible: "Collections"
           commands:
             - tapOn: "Collections"
       - scrollUntilVisible:
-          element: "Emma & Daniel's Wedding day"
+          element: "Emma & Daniel's Wedding.day"
           direction: DOWN
-      - assertVisible: "Emma & Daniel's Wedding day"
+      - assertVisible: "Emma & Daniel's Wedding.day"
