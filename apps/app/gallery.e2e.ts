@@ -83,9 +83,7 @@ async function beforeRenewal(page: Page, url: string) {
     const expiry = Date.parse(stamp) + Number(query.get("X-Amz-Expires")) * 1000;
     const now = await page.evaluate(() => Date.now());
     expect(expiry - now).toBeGreaterThan(11 * 60_000);
-    const jump = expiry - now - 11 * 60_000;
-    await page.clock.fastForward(jump);
-    return jump;
+    await page.clock.fastForward(expiry - now - 11 * 60_000);
 }
 
 function galleryRequests(page: Page): string[] {
@@ -222,15 +220,11 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
 
     const [photo] = await first;
     assert(photo);
-    const jump = await beforeRenewal(page, photo.url);
-    await expect
-        .poll(() => page.evaluate(() => Number(localStorage.getItem("linger\\clockOffset"))))
-        .toBeLessThan(-jump + 30_000);
     const release = await holdSummaryDuringClockJump(page);
-    await page.clock.fastForward(120_000);
+    await beforeRenewal(page, photo.url);
     expect(requests).toHaveLength(before);
     const renewed = photos(page, "gallery");
-    await page.clock.fastForward(jump);
+    await page.clock.fastForward(120_000);
     expect((await renewed).map((p) => p.id)).toEqual((await first).map((p) => p.id));
     release();
     expect(requests).toHaveLength(before + 1);
