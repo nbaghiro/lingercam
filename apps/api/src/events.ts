@@ -850,12 +850,21 @@ eventRoutes.get("/v1/e/:code/page", async (c) => {
         }
         throw error;
     }
-    const title = `You're invited to shoot ${event.settings.title}`;
+    const now = new Date();
+    const state = dueState(event.state, event.settings, event.revealedAt, now);
+    const inviting = joinsOpen(event.state, event.settings, event.revealedAt, now);
+    const title = inviting
+        ? `You're invited to shoot ${event.settings.title}`
+        : state === "ended"
+          ? `Come back to ${event.settings.title} on LingerCam`
+          : `The photos from ${event.settings.title} are on LingerCam`;
     const tags: Record<string, string> = {
         "og:type": "website",
         "og:site_name": "LingerCam",
         "og:title": title,
-        "og:description": "Scan to join. No download needed.",
+        "og:description": !inviting
+            ? "These photos are for the people who were there."
+            : "Scan to join. No download needed.",
         "og:url": `${joinUrl}/${event.code}`,
         "twitter:card": event.hasCover ? "summary_large_image" : "summary",
     };

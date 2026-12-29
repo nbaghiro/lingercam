@@ -1,0 +1,22 @@
+appId: app.lingercam
+---
+- scrollUntilVisible:
+    element: "Name, ${EVENT_NAME}"
+    direction: UP
+- tapOn: "Name, ${EVENT_NAME}"
+- extendedWaitUntil: { visible: "Save", timeout: 10000 }
+- waitForAnimationToEnd
+- eraseText: 60
+- longPressOn:
+    text: "Name"
+    below: "Name"
+- tapOn: "Paste"
+- assertVisible: "http://localhost:8173/j/${output.code}"
+- pressKey: Back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Save"
+    commands:
+      - tapOn: "Back"
+- assertVisible: "Name, ${EVENT_NAME}"

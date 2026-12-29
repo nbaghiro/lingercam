@@ -1,4 +1,4 @@
-import { dueState, type Event } from "@linger/core/events";
+import { dueState, takesNewGuests, type Event } from "@linger/core/events";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
@@ -53,7 +53,7 @@ import {
     t,
 } from "@/copy";
 import { grouped, type Group, type Listed } from "@/groups";
-import { InviteSheet, shareLink } from "@/invite";
+import { InviteSheet, shareEvent } from "@/invite";
 import { CodeEntry, JoinedEvents } from "@/joined";
 import { hasPendingClaims } from "@/purchase";
 import {
@@ -673,19 +673,27 @@ function Events({
         const del = { label: t("home.menu.delete"), run: () => remove(event), destructive: true };
         const url = joinLink(event.code);
         const title = event.settings.title;
+        const closed = !takesNewGuests({ ...event, endsAt: event.settings.endsAt }, now);
+        const revealed =
+            closed &&
+            (event.state === "revealed" ||
+                event.state === "archived" ||
+                Date.parse(event.revealsAt) <= now.getTime());
         return [
-            { label: t("home.menu.showCode"), icon: icons.qr, run: () => setInviting(event) },
+            ...(closed
+                ? []
+                : [
+                      {
+                          label: t("home.menu.showCode"),
+                          icon: icons.qr,
+                          run: () => setInviting(event),
+                      },
+                  ]),
             {
                 label: t("home.menu.shareLink"),
                 icon: icons.share,
-                run: () => {
-                    shareLink(
-                        title,
-                        url,
-                        t("create.invite.shareMessage", { title, url }),
-                        t("invite.shareText", { title }),
-                    ).catch(() => null);
-                },
+                run: () =>
+                    shareEvent(title, url, revealed ? "revealed" : closed ? "waiting" : "invite"),
             },
             {
                 label: t("home.menu.manage"),

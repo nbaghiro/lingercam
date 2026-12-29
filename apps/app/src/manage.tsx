@@ -1,5 +1,5 @@
 import {
-    LATE_JOIN_MS,
+    takesNewGuests,
     TITLE_MAX,
     endLimits,
     lockedSettings,
@@ -95,9 +95,7 @@ export function HostRow(props: HostToolsProps) {
 
     const count = summary.guestCount;
     const filled = limit > 0 ? Math.min(1, count / limit) : 1;
-    const open =
-        (summary.state === "live" || summary.state === "ended") &&
-        Date.parse(summary.now) < Date.parse(summary.endsAt) + LATE_JOIN_MS;
+    const open = takesNewGuests(summary, serverNow());
     const canGrow = open && filled >= MAKE_ROOM_AT && TIERS.some((tier) => tier.guests > limit);
     const line = t("guests.ofLimit", { count, limit });
 
@@ -379,6 +377,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     const settings = event?.settings;
     const editable = state === "draft" || state === "live" || state === "ended";
     const past = state === "archived";
+    const inviting = takesNewGuests(summary, serverNow());
 
     const revealFirst = (latest: Date) =>
         setError(t("manage.endsAfterReveal", { when: formatWhen(serverNow(), latest, zone) }));
@@ -393,7 +392,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
     };
 
     let body: ReactNode;
-    if (page === "rows" || !event || !settings) {
+    if (page === "rows" || (page === "code" && !inviting) || !event || !settings) {
         body = (
             <>
                 <RowGroup>
@@ -505,7 +504,13 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                     )}
                 </RowGroup>
                 <RowGroup>
-                    <Row label={t("manage.showCode")} icon={icons.qr} onPress={() => go("code")} />
+                    {inviting ? (
+                        <Row
+                            label={t("manage.showCode")}
+                            icon={icons.qr}
+                            onPress={() => go("code")}
+                        />
+                    ) : null}
                     <Row
                         label={copied ? t("common.copied") : t("manage.copyLink")}
                         icon={copied ? icons.check : icons.share}
@@ -518,7 +523,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                                 .catch(() => null);
                         }}
                     />
-                    {canPrint ? (
+                    {inviting && canPrint ? (
                         <Row
                             label={t("manage.print")}
                             icon={icons.print}
@@ -736,7 +741,7 @@ function ManageSheet(props: HostToolsProps & { visible: boolean; onClose: () => 
                     </>
                 ) : null}
             </View>
-            {visible && canPrint ? <PrintQr url={url} onRef={cards.setQr} /> : null}
+            {visible && inviting && canPrint ? <PrintQr url={url} onRef={cards.setQr} /> : null}
         </Sheet>
     );
 }

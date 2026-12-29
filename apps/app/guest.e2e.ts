@@ -481,6 +481,27 @@ test.describe("the camera", () => {
         await expect(page.getByText("1 more developing", { exact: true })).toBeVisible();
     });
 
+    test("a right-away event can still invite from the camera and the event", async ({ page }) => {
+        const event = await makeEvent({ revealMode: "right-away" });
+        await joinInBrowser(page, event.code, "Jo");
+        const showCode = page.getByRole("button", { name: "Show code" });
+        await expect(showCode).toBeEnabled();
+        await showCode.click();
+        await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible();
+        await page.goto(`/e/${event.code}`);
+        await showCode.click();
+        await expect(page.getByRole("button", { name: "Share link" })).toBeVisible();
+    });
+
+    test("a member can share a return link once late joins close", async ({ page }) => {
+        await page.addInitScript(() =>
+            localStorage.setItem("linger\\device", "seed-jnhswm-guest-1"),
+        );
+        await page.goto("/e/JNHSWM");
+        await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Show code" })).toHaveCount(0);
+    });
+
     test("a right-away event with no photos yet asks for the first one", async ({ page }) => {
         const event = await makeEvent({ revealMode: "right-away" });
         await joinInBrowser(page, event.code, "Ivy");
@@ -982,9 +1003,43 @@ test.describe("the guest home", () => {
         const row = page.getByRole("button", { name: /^Back online\./ });
         await expect(row).toHaveCount(0);
         await context.setOffline(true);
+        await page.waitForFunction(() => !navigator.onLine);
         await page.unroute(`${API}/v1/joined`, refuse);
         await context.setOffline(false);
         await expect(row).toBeVisible();
+    });
+
+    test("reconnecting replaces a pending joined list request", async ({ page, context }) => {
+        const event = await makeEvent({ title: "Still waiting" });
+        const member = await joinByApi(event.code, "Cy");
+        await page.addInitScript((id) => localStorage.setItem("linger\\device", id), member);
+        const url = `${API}/v1/joined`;
+        const pending = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        let reconnecting = false;
+        await page.route(url, async (route) => {
+            if (reconnecting) return route.continue();
+            pending.resolve();
+            await release.promise;
+            await route.abort();
+        });
+        try {
+            await page.goto("/");
+            await pending.promise;
+            await context.setOffline(true);
+            await page.waitForFunction(() => !navigator.onLine);
+            const row = page.getByRole("button", { name: /^Still waiting\./ });
+            await expect(row).toHaveCount(0);
+            reconnecting = true;
+            await context.setOffline(false);
+            await expect(row).toBeVisible();
+            const failed = page.waitForEvent("requestfailed", (r) => r.url() === url);
+            release.resolve();
+            await failed;
+            await expect(row).toBeVisible();
+        } finally {
+            release.resolve();
+        }
     });
 
     test("Have a code? takes a typed code to its join sheet", async ({ page }) => {

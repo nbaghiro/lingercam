@@ -13,7 +13,7 @@ import {
     type ViewStyle,
 } from "react-native";
 
-import { api, useLoad, type EventSummary } from "@/api";
+import { api, invalidate, useLoad, type EventSummary } from "@/api";
 import { formatWhen, revealWhen, t } from "@/copy";
 import { grouped, type Group } from "@/groups";
 import { useOnReconnect } from "@/network";
@@ -46,7 +46,7 @@ function statusLine(event: EventSummary, group: Group, now: Date): string {
 export function JoinedEvents({ onOpen, except = [], style }: JoinedEventsProps) {
     const router = useRouter();
     const joined = useLoad("joined", () => api.guest.joined());
-    useOnReconnect(joined.reload);
+    useOnReconnect(() => invalidate("joined"));
     const events = (joined.data ?? []).filter((event) => !except.includes(event.code));
     const now = useEventClock(
         events.flatMap((event) =>

@@ -20,8 +20,8 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. The recap (F7, F115, F116, F118, F119) updated 2026-12-28, with F117 awaiting device verification. Saving and sharing reviewed in F121 to F123. |
-| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). Saving and sharing reviewed in F121 to F123. |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Joined events, recap, saves and invites reviewed in F113 to F127. |
+| 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
 Support runbook drafted, with the moderation commands rehearsed locally on 2026-12-22. Operator
@@ -354,6 +354,37 @@ These stop submission or break a promise the product makes.
       again: a pick before the earliest end shows "That's too soon" and saves nothing, and a valid
       pick saves. On 2026-12-21 the emulator couldn't start the app under the machine's load (ANR at
       start, Maestro's driver failing); the fix passed `manage.yaml` and the Ends steps on iOS.
+
+### Invite: QR code, link, table cards and link previews
+
+- [x] **F124.** Done 2026-12-28. The invite card, the invite sheet and the table cards. Found on
+      the iOS simulator and the Android emulator: on iOS the logo mark was cut off every printed
+      card, because WebKit enlarged the page's text past the card's fixed height; cards printed
+      from the invite had the code on a cream box; on Android the cards ran to the paper's edge,
+      because `expo-print`'s margins only work on iOS; and at the largest text size with a long
+      name the invite sheet ran off the top of the screen, cutting off the code. Fixed: iOS keeps
+      the text at its set size, every print uses the white code, Android's margin is in the page,
+      the code gives up a little size before anything is cut off, and the sheet scrolls. Code
+      review: Android enlarged the printed text with the phone's font size, which would have
+      squeezed the code; the print call now sets `textZoom`. Checked by `invite.test.ts`, and on
+      iOS and Android by every QA step that runs locally, the largest text size, the new
+      `invite.yaml` twice in a row from a fresh seed, `host.yaml` and `manage.yaml`. Some Android
+      runs were repeated because the emulator was too slow to load the app (F74).
+- [ ] **F125.** On phones and in production: scan the QR on a screen and on a printed card, print on
+      a real printer from iOS and Android, share the link into Messages and WhatsApp and check the
+      preview, and open a join link from Notes with the app installed (needs S1 on iOS and the Play
+      signing fingerprints on Android).
+- [x] **F126.** Done 2026-12-28, from a second code review. After the reveal nobody new can join, but
+      the list menu, Manage and the camera still offered the code, the list's Share link said to
+      join and take photos, and the link preview still said "You're invited to shoot". The code and
+      the table cards now go at the reveal, Share says the photos are on LingerCam, and the preview
+      does too. Copy link stays in Manage for the guests who joined. Two smaller fixes: a card for
+      an event that ends on a later day gives the date, because on the second day "tomorrow" was a
+      day late, and the invite's opening line follows the server's clock. Checked by
+      `events.test.ts`, `invite.test.ts`, `site.e2e.ts`, `host.yaml` and `manage.yaml`.
+- [x] **F127.** 2026-12-28. Invitations close when late joins end, including during a delayed
+      reveal. Guests can still share a return link. Right-away events accept new guests until
+      shooting ends. The server preview and app use the same rule.
 
 ### Before the reveal: event screen, countdown and Live Activity
 
@@ -1434,4 +1465,9 @@ unchecked.
 - 2026-12-28: saving and sharing reviewed again. Two faults with "Save or share" on slow connections
   in iPhone browsers and one in the Maestro flows fixed (F16, F121).
 - 2026-12-28: F121 and F123 updated for overlapping shares and large text in the event header.
+- 2026-12-28: the invite, table cards and link previews taken through QA on the iOS simulator and
+  the Android emulator, with a code review. F124 fixed and checked on both; F125 added for phones
+  and production. `invite.yaml` joins the Maestro suite. A second code review found and fixed F126
+  and added F127.
 - 2026-12-28: F121 now holds the selected recap photo until saving or sharing finishes.
+- 2026-12-28: F127 aligned the preview, event, camera, home and Manage with the join cutoff.
