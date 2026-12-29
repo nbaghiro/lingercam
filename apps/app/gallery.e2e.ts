@@ -1379,31 +1379,48 @@ test("a direct photo link stops at a failed page and retries on request", async 
     await expect(page.getByText("100 of 3,012")).toBeVisible();
 });
 
-test("a next page that fails can be loaded from the end of the grid", async ({ browser }) => {
-    const page = await festival(browser);
-    const next = (url: URL) => galleryOf("FSTV28")(url) && url.searchParams.has("cursor");
-    let asks = 0;
-    await page.route(next, (route) => {
-        asks++;
-        return route.abort();
-    });
-    await page.goto("/e/FSTV28");
-    await expect(page.getByText("3,012")).toBeVisible();
-    const retry = page.getByRole("button", { name: "Try again" }).last();
-    await page.mouse.move(200, 600);
-    await expect(async () => {
-        await page.mouse.wheel(0, 4000);
-        await expect(retry).toBeInViewport({ timeout: 300 });
-    }).toPass({ timeout: 20_000 });
-    const asked = asks;
-    await page.waitForTimeout(1500);
-    expect(asks).toBe(asked);
-    await page.unroute(next);
-    const loaded = page.waitForResponse((r) => next(new URL(r.url())) && r.ok());
-    await retry.click();
-    await loaded;
-    await expect(retry).not.toBeInViewport();
-});
+test(
+    "a next page that fails can be loaded from the end of the grid",
+    { tag: "@webkit" },
+    async ({ browser }) => {
+        const page = await festival(browser);
+        const next = (url: URL) => galleryOf("FSTV28")(url) && url.searchParams.has("cursor");
+        let asks = 0;
+        await page.route(next, (route) => {
+            asks++;
+            return route.abort();
+        });
+        await page.goto("/e/FSTV28");
+        await expect(page.getByText("3,012")).toBeVisible();
+        await page
+            .getByLabel(/^Photo by /)
+            .first()
+            .hover();
+        await expect
+            .poll(
+                async () => {
+                    if (!asks) await page.mouse.wheel(0, 900);
+                    return asks;
+                },
+                { intervals: [250] },
+            )
+            .toBe(1);
+        const message = page.getByText("The next photos couldn't be loaded.");
+        await expect(message).toBeVisible();
+        const retry = page.getByRole("button", { name: "Try again" }).last();
+        await retry.scrollIntoViewIfNeeded();
+        await expect(retry).toBeInViewport();
+        await page.mouse.wheel(0, 900);
+        await expect(message).toBeInViewport();
+        expect(asks).toBe(1);
+        await page.unroute(next);
+        const loaded = page.waitForResponse((r) => next(new URL(r.url())) && r.ok());
+        await retry.click();
+        await loaded;
+        await expect(message).toHaveCount(0);
+        await expect(retry).toHaveCount(0);
+    },
+);
 
 test("closing a photo far down the grid leaves the grid where it was", async ({ browser }) => {
     const page = await festival(browser);
