@@ -16,8 +16,19 @@ appId: app.lingercam
           visible: "Choose|Choose Photo|Use Photo"
           timeout: 30000
       - waitForAnimationToEnd
-      - tapOn: "Choose|Choose Photo|Use Photo"
-      - extendedWaitUntil: { notVisible: "Choose|Choose Photo|Use Photo", timeout: 20000 }
+      - tapOn:
+          text: "Choose|Choose Photo|Use Photo"
+          retryTapIfNoChange: true
+      - repeat:
+          times: 2
+          while:
+            visible: "Choose|Choose Photo|Use Photo"
+          commands:
+            - waitForAnimationToEnd
+            - tapOn:
+                text: "Choose|Choose Photo|Use Photo"
+                optional: true
+      - extendedWaitUntil: { notVisible: "Choose|Choose Photo|Use Photo", timeout: 30000 }
 - runFlow:
     when:
       platform: Android

@@ -453,7 +453,7 @@ test.describe("the join sheet", () => {
             ).toMatchObject({ state: "live" });
         } finally {
             await startApi();
-            startWorker();
+            await startWorker();
         }
         const message = await mail(email, /the photos are ready$/);
         const match = message.match(/https?:\/\/\S+\?restore=[A-Za-z0-9_-]+/);

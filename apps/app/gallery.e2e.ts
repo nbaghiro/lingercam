@@ -76,12 +76,14 @@ function photos(page: Page, route: string) {
         .then(async (r) => ((await r.json()) as { items: { id: string; url: string }[] }).items);
 }
 
-async function holdSummaryDuringClockJump(page: Page) {
+async function holdClockUpdates(page: Page) {
     const { promise, resolve } = Promise.withResolvers<void>();
-    await page.route(`${API}/v1/e/${code}`, async (route) => {
-        await promise;
-        await route.continue();
-    });
+    for (const url of [`${API}/v1/e/${code}`, `${API}/v1/joined`]) {
+        await page.route(url, async (route) => {
+            await promise;
+            await route.continue();
+        });
+    }
     return resolve;
 }
 
@@ -240,7 +242,7 @@ test("signed URLs are renewed before they lapse", async ({ browser }) => {
     await expect
         .poll(() => page.evaluate(() => Number(localStorage.getItem("linger\\clockOffset"))))
         .toBeLessThan(-jump + 30_000);
-    const release = await holdSummaryDuringClockJump(page);
+    const release = await holdClockUpdates(page);
     await page.clock.fastForward(120_000);
     expect(requests).toHaveLength(before);
     const renewed = photos(page, "gallery");
@@ -409,7 +411,7 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
     const [photo] = await first;
     assert(photo);
-    const release = await holdSummaryDuringClockJump(page);
+    const release = await holdClockUpdates(page);
     await beforeRenewal(page, photo.url);
     await page.context().setOffline(true);
     const failed = page.waitForEvent("requestfailed", {
@@ -418,19 +420,26 @@ test("a failed renewal retries without moving the viewer", async ({ browser }) =
     });
     await page.clock.fastForward(120000);
     await failed;
-    await page.context().setOffline(false);
     let galleryLoaded = false;
-    const renewed = photos(page, "gallery").then(() => {
-        galleryLoaded = true;
+    page.on("response", (response) => {
+        if (
+            response.url() === `${API}/v1/e/${code}/gallery` &&
+            response.request().method() === "GET" &&
+            response.ok()
+        )
+            galleryLoaded = true;
     });
-    await expect
-        .poll(async () => {
-            await page.clock.fastForward(31000);
-            return galleryLoaded;
-        })
-        .toBe(true);
-    await renewed;
-    release();
+    try {
+        await page.context().setOffline(false);
+        await expect
+            .poll(async () => {
+                await page.clock.fastForward(31000);
+                return galleryLoaded;
+            })
+            .toBe(true);
+    } finally {
+        release();
+    }
     await expect(page.getByText(`2 of ${TOTAL}`)).toBeVisible();
 });
 

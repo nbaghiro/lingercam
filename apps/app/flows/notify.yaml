@@ -73,9 +73,19 @@ appId: app.lingercam
       platform: iOS
     commands:
       - waitForAnimationToEnd
-      - tapOn: "Notifications, Off"
-      - extendedWaitUntil: { notVisible: "Sign out", timeout: 15000 }
-      - waitForAnimationToEnd
+      - tapOn:
+          text: "Notifications, Off"
+          retryTapIfNoChange: true
+      - extendedWaitUntil: { notVisible: "Sign out", timeout: 20000 }
+      - launchApp: { appId: com.apple.Preferences, stopApp: true }
+      - scrollUntilVisible:
+          element: "Apps"
+          direction: DOWN
+      - tapOn: "Apps"
+      - scrollUntilVisible:
+          element: "LingerCam"
+          direction: DOWN
+      - tapOn: "LingerCam"
       - extendedWaitUntil: { visible: "Notifications.*|Allow Notifications.*", timeout: 30000 }
       - runFlow:
           when:
