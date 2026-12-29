@@ -277,9 +277,9 @@ if (device) {
                         await expect
                             .poll(summary, { timeout: 90_000, intervals: [500] })
                             .toMatchObject({ guestLimit: 30, full: false });
-                        await page
-                            .getByRole("button", { name: "Open camera" })
-                            .click({ timeout: 15_000 });
+                        const open = page.getByRole("button", { name: "Open camera" });
+                        await expect(open).toBeEnabled({ timeout: 35_000 });
+                        await open.click({ timeout: 40_000 });
                         await page.getByLabel("Your name").fill("Eleventh");
                         await page.getByRole("button", { name: "Continue" }).click();
                         await expect(

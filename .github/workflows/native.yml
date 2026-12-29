@@ -126,6 +126,9 @@ jobs:
             jq -c '
               [.. | objects | .attributes? | objects | .text, .accessibilityText, .value | strings] | join(" ") as $screen |
               ["Notifications", "Allow", "Alerts", "Sounds", "Open Settings", "Sign out", "Camera",
+               "Apps", "LingerCam", "Settings", "General", "Privacy", "Siri", "Allow Notifications",
+               "Add Photos Only", "Full Access", "None", "Collections", "Print", "Page 1 of 1",
+               "Sign in with", "Your events", "Send code", "Your name", "Live now", "Sign-in code",
                "Albums", "Photos", "Choose", "Cancel", "Move and Scale", "Use Photo", "Done",
                "Choose a cover photo", "Change cover photo", "Remove photo", "Try another photo",
                "Open camera", "Make room", "Save", "Load embedded bundle", "Continue with email"] |

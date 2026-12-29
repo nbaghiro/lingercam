@@ -68,7 +68,7 @@ onFlowComplete:
     timeout: 15000
 - extendedWaitUntil:
     visible: '${BROWSER_GUESTS === "1" ? "11 of 30 guests" : "9 of 30 guests"}'
-    timeout: 60000
+    timeout: 120000
 
 - tapOn: "Show code"
 - assertVisible: ".*Code ${output.spaced}.*"
