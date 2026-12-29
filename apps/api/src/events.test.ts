@@ -573,6 +573,23 @@ describe("the summary and lists", () => {
         expect((await call("GET", "/v1/joined")).status).toBe(401);
         expect((await call("GET", "/v1/joined", { device: newDevice() })).body.events).toEqual([]);
     });
+
+    test("a signed-in host's own events are left out of the joined list", async () => {
+        const [me, friend] = [await newHost(), await newHost()];
+        const mine = await newEvent(me.token, { live: true });
+        const theirs = await newEvent(friend.token, { live: true });
+        const device = newDevice();
+        for (const e of [mine, theirs]) {
+            await call("POST", `/v1/e/${e.code}/join`, { json: { name: "Sam", device } });
+        }
+        const codes = async (token?: string) => {
+            const joined = await call("GET", "/v1/joined", { device, ...(token ? { token } : {}) });
+            return Object.values(joined.body.events ?? {}).map((e) => e.code);
+        };
+        expect(await codes()).toEqual([theirs.code, mine.code]);
+        expect(await codes(me.token)).toEqual([theirs.code]);
+        expect(await codes(friend.token)).toEqual([mine.code]);
+    });
 });
 
 describe("scheduled events", () => {

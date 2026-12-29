@@ -130,6 +130,13 @@ Hosting a live event
       device join: "The camera has closed" with Join now. One that ended earlier (JNHSWM) says
       "These photos are for the people who were there" with I joined on another device.
 - [ ] A bad code (`linger://j/AAAAAA`) shows "There's no event with that code."
+- [ ] Welcome lists the events this device joined under "Events you joined", grouped as the host's
+      list is. Delete the app and install it again: they're still there, and each opens as the same
+      guest. Turn the network off and open the app again: the list stays.
+- [ ] Sign in as a host on that device: the joined events sit under the host's own, in the same
+      groups, and an event the host owns isn't listed twice.
+- [ ] With nothing joined, swipe up on Welcome: the page stays put, and the photo still reaches the
+      top of the screen.
 
 - [ ] On an iPhone, leave the camera after a shot, keep the event open and end it early on
       another device. Check the closed card on the Lock Screen and Dynamic Island. Repeat after
@@ -166,7 +173,8 @@ Use Chrome or Safari, ideally at phone width in the device toolbar.
 - [ ] `/e/EMMADN` shows the gallery after the reveal moment; the viewer, likes, save (a download)
       and the recap work.
 - [ ] Reloading the page keeps you joined (the device id is in browser storage).
-- [ ] `/` is the guest home: events this browser joined, "Have a code?" and a link to the site.
+- [ ] `/` is the guest home: events this browser joined, grouped by state, "Have a code?" and a link
+      to the site.
       Host routes (`/new`, `/settings`) show "Hosting happens in the app" with one button per
       store.
 - [ ] The tab shows the Linger favicon and title.
@@ -255,9 +263,18 @@ hides Marco D. at TRVA7M, so reseed before running it again. On Android, `galler
 "Photos access denied" part and the check in the Photos app, which are iOS-only. On iOS, a photo
 menu opened right after "Hide photos from <name>" is empty to Maestro until something is tapped
 (F110 in `launch-review.md`), so a flow that does that taps the row by position.
+`joined.yaml` (2026-12-28) joins two events, reinstalls the app and expects both on Welcome, each
+opening as the same guest, then signs in as the host of one and expects only the other as joined.
+It passes on both platforms twice in a row from a fresh seed. On iOS it clears the state, which
+reinstalls the app and keeps the keychain; on Android the wipe takes what an uninstall does.
+In the first launch after a wipe on Android, Maestro takes seconds over every key it types, though
+the app itself keeps up, so the flow opens the app again before it signs in.
+`linger://dev/guest` lends its places to one device until that device opens `linger://dev/out`, so
+sign the guest out on one platform before testing on the other.
 The link's `__expo_disable_fab=1` didn't hide the dev client's Tools button there: it sat on top of
-Settings, so a tap meant for Settings opened the dev menu. Turn it off once per emulator (Tools,
-then the "Tools button" switch in the menu) before running flows that open Settings.
+Settings, so a tap meant for Settings opened the dev menu. Turn it off (Tools, then the "Tools
+button" switch in the menu) before running flows that open Settings, and again after a flow that
+clears the app's state (`join-edges.yaml`, `joined.yaml`, `notify.yaml`), which brings it back.
 
 Three things that stopped Android runs on 2026-12-21. A phone plugged in by USB that hadn't
 allowed debugging (`adb devices` lists it as "unauthorized") made Maestro say the emulator "is not
@@ -446,8 +463,9 @@ runs with `POST /v1/dev/limits/reset` or a reseed; a restart no longer clears th
 All 54 tests pass on this branch, run in groups because only two ports were free. Each new screen
 and state from the polish run has a test:
 
-- Guest home on the web root, "Have a code?", the joined list (a deleted event drops out), and
-  one store button per host route.
+- Guest home on the web root, "Have a code?", the joined list (a deleted event drops out, as does
+  one the guest was removed from or moved to another device; an event joined a moment ago is on it;
+  it stays with no connection, and comes back with one), and one store button per host route.
 - Join sheet: live, loading shape, before the start, draft, full, ended, revealed as a member and
   not a member, unknown code with the code prefilled, a pasted link, offline, a returning guest
   ("Join as Sam", "Not Sam?"), a sheet left open as the clock passes, and the email link that

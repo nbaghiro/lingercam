@@ -5,6 +5,7 @@ flows:
   - create-included.yaml
   - guest.yaml
   - join-edges.yaml
+  - joined.yaml
   - camera.yaml
   - uploads.yaml
   - gallery.yaml
@@ -29,6 +30,7 @@ executionOrder:
     - create-included
     - guest
     - join-edges
+    - joined
     - camera
     - uploads
     - gallery

@@ -132,7 +132,7 @@ JSON `{ code, message }` with codes from the concept that raised them.
 | `POST /v1/events/:id/end` | host | Ends early |
 | `DELETE /v1/events/:id` | host | Deletes the event, its stored files and queued jobs; 204 |
 | `GET /v1/e/:code` | anyone | `EventSummary`, with `viewer` for whoever is asking |
-| `GET /v1/joined` | device | `{ events: EventSummary[] }` this device joined as a guest, newest first |
+| `GET /v1/joined` | device | `{ events: EventSummary[] }` this device joined as a guest, newest first; with a session, without the events that host owns |
 | `GET /v1/e/:code/page` | anyone | The join app's `index.html` with the event's link preview tags |
 | `GET /v1/e/:code/calendar.ics` | anyone | One calendar entry at the reveal with the event link |
 | `POST /v1/e/:code/join` | guest or host | Creates or returns the guest for this device; the host gets their own row |
@@ -809,3 +809,8 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   F24 and F96 in `launch-review.md`.
 - 2026-12-25. Only me guests receive reveal notices without event totals. CI uses the full
   local seed to verify paging and return to the same place in the 3,012-photo gallery.
+- 2026-12-28: events joined on a device are grouped by state like the host's own (`groups.ts`), in
+  their own "Events you joined" section everywhere they appear. The list is kept on the device, so
+  it opens with no connection. With a session, `GET /v1/joined` leaves out the events that host
+  owns, which are already in their list. Signing in keeps the list until the new one arrives, and
+  the app hides the host's own events from it meanwhile. F113 in `launch-review.md`.

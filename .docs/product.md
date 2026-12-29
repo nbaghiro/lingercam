@@ -110,8 +110,8 @@ headline and one primary button.
   (`app/src/home.tsx:50-111`, `app/src/copy.ts:19-24`). "Continue as demo host" appears only in
   development (`home.tsx:80-96`).
 - **[yes]** A second, quieter entry for guests: "Have a code?" opens the code entry (section 4.1).
-- **[yes]** If this device has joined events, they're listed above the sign-in as "Your events"
-  (section 11.1).
+- **[yes]** If this device has joined events, they're listed above the sign-in as "Events you
+  joined", grouped like 1.3 (section 11.1).
 - **[yes]** The legal line links both "Terms" and "Privacy Policy" as separate tap targets.
 - **[yes]** If the session was dropped by the server, Welcome says "You've been signed out. Sign in
   to continue." once.
@@ -813,8 +813,9 @@ seconds", Save and Share.
 
 ### 11.1 Finding the event again
 
-- **[yes]** The app home lists events this device joined, beside the host's own, grouped like 1.3.
-  Joined codes are kept on the device and refreshed with a device-scoped call.
+- **[yes]** The app home lists events this device joined under "Events you joined", below the host's
+  own and grouped like 1.3. An event the host owns stays in their own list only. The list is kept
+  on the device, so it opens with no connection, and refreshed with a device-scoped call.
 - **[yes]** The web root (`join.lingercam.app/`) is a guest home: events this browser joined, "Have
   a code?", one paragraph on what Linger is and a link to the site.
 - **[yes]** The guest's device id is kept in the keychain on iOS, so a reinstall is the same guest.

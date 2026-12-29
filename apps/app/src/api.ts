@@ -208,6 +208,8 @@ export function loadSession(): Promise<void> {
         .then((raw) => {
             const parsed = raw ? SessionResponse.safeParse(JSON.parse(raw)) : null;
             publish(parsed?.success ? parsed.data : null);
+            // The splash can give up waiting, and the list was then asked for as no one.
+            if (current) invalidate("joined");
         })
         .catch(() => publish(null));
     return loading;
@@ -220,7 +222,8 @@ async function saveSession(next: Session | null): Promise<void> {
     if (changed) {
         // What an event shows depends on who is looking.
         for (const listener of accountListeners) listener();
-        for (const prefix of ["summary:", "me:", "people:", "highlights:"]) invalidate(prefix);
+        for (const prefix of ["summary:", "me:", "people:", "highlights:", "joined"])
+            invalidate(prefix);
     }
     if (next) await secret.set(JSON.stringify(next));
     else await secret.remove();
@@ -623,11 +626,22 @@ async function forgetEvents(codes: readonly string[], gone = false): Promise<voi
             );
         }
     }
+    forgetJoined(codes);
     for (const forget of forgetters) forget(codes, gone);
 }
 
+function forgetJoined(codes: readonly string[]): void {
+    const events = cached<EventSummary[]>("joined");
+    if (events) {
+        const remaining = events.filter((event) => !codes.includes(event.code));
+        if (remaining.length === events.length) return;
+        setCached("joined", remaining);
+    }
+    invalidate("joined");
+}
+
 const FRESH_MS = 30_000;
-const PERSISTED = /^(summary|me):/;
+const PERSISTED = /^(summary:|me:|joined$)/;
 const persistKey = (key: string) => `cache:${key}`;
 
 interface Entry {
@@ -651,7 +665,11 @@ function entryOf(key: string): Entry {
     if (PERSISTED.test(key)) {
         try {
             const raw = storage.getString(persistKey(key));
-            if (raw) entry = { ...EMPTY_ENTRY, data: JSON.parse(raw), loadedAt: 1 };
+            if (raw) {
+                const value: unknown = JSON.parse(raw);
+                const data = key === "joined" ? SummariesEnvelope.parse({ events: value }) : value;
+                entry = { ...EMPTY_ENTRY, data, loadedAt: 1 };
+            }
         } catch {
             entry = EMPTY_ENTRY;
         }
@@ -690,8 +708,12 @@ function fetchKey(key: string): Promise<void> {
     const run: Promise<void> = load()
         .then(
             (data) => {
-                if (inFlight.get(key) === run)
-                    setEntry(key, { data, loadedAt: asked, error: null, loading: false });
+                if (inFlight.get(key) !== run) return;
+                setEntry(key, { data, loadedAt: asked, error: null, loading: false });
+                if (key.startsWith("summary:")) {
+                    const event = cached<EventSummary>(key);
+                    if (event?.viewer.role === "none") forgetJoined([event.code]);
+                }
             },
             (error: unknown) => {
                 if (inFlight.get(key) === run)

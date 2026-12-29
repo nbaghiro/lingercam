@@ -62,6 +62,7 @@ import {
     Field,
     Icon,
     IconButton,
+    Input,
     Mark,
     Notice,
     Text,
@@ -172,6 +173,7 @@ export function JoinScreen() {
         setCached(`me:${code}`, result);
         setShotsLeft(code, result.shotsLeft);
         forgetGallery(code);
+        invalidate("joined");
     };
 
     const restoring = useRef(false);
@@ -393,7 +395,7 @@ export function JoinScreen() {
                 <Line>{sent ? t("join.restoreSent") : t("join.restoreBody")}</Line>
                 {sent ? null : (
                     <>
-                        <Field
+                        <Input
                             value={email}
                             onChangeText={setEmail}
                             placeholder={t("join.restoreEmail")}
@@ -407,7 +409,6 @@ export function JoinScreen() {
                             onSubmitEditing={() => {
                                 sendLink().catch(() => null);
                             }}
-                            style={{ textAlign: "center", marginBottom: 6 }}
                             accessibilityLabel={t("join.restoreEmail")}
                         />
                         {sendRestore.error ? (

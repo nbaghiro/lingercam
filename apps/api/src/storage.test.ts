@@ -84,11 +84,13 @@ describe("storage", () => {
 
     test("S3_PUBLIC_ENDPOINT moves signed URLs to an address devices can reach", async () => {
         expect(signerFor({})).toBe(s3);
-        const lan = signerFor({ S3_PUBLIC_ENDPOINT: "http://127.0.0.1:8174" });
+        const local = new URL(process.env.S3_ENDPOINT ?? "http://localhost:8174");
+        const address = `http://127.0.0.1:${local.port}`;
+        const lan = signerFor({ S3_PUBLIC_ENDPOINT: address });
         const key = "events/storage-test/public.jpg";
         await put(key, Buffer.from("public"));
         const url = await downloadUrl(key, 60, lan);
-        expect(url.startsWith("http://127.0.0.1:8174/")).toBe(true);
+        expect(url.startsWith(`${address}/`)).toBe(true);
         const res = await fetch(url);
         expect(res.status).toBe(200);
         expect(await res.text()).toBe("public");

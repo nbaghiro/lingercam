@@ -1,5 +1,4 @@
 import { JOIN_ALPHABET, JOIN_CODE_LENGTH, normalizeJoinCode } from "@linger/core/events";
-import { shootingPhase } from "@linger/core/shots";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -9,38 +8,51 @@ import {
     StyleSheet,
     TextInput,
     View,
+    type StyleProp,
     type TextInputInstance,
+    type ViewStyle,
 } from "react-native";
 
 import { api, useLoad, type EventSummary } from "@/api";
 import { formatWhen, revealWhen, t } from "@/copy";
-import { isRevealed, useEventClock } from "@/shutter";
+import { grouped, type Group } from "@/groups";
+import { useOnReconnect } from "@/network";
+import { useEventClock } from "@/shutter";
 import { Button, Icon, Mark, Text, color, haptic, icons, radius, space } from "@/ui";
 
 export interface JoinedEventsProps {
     onOpen?: (code: string) => void;
+    /** Codes already in the host's own list: a copy kept from before signing in can hold them. */
+    except?: readonly string[];
+    style?: StyleProp<ViewStyle>;
 }
 
-function statusLine(event: EventSummary, now: Date): string {
-    if (event.state === "draft") return t("joined.draft");
-    const phase = shootingPhase(event, now);
-    if (phase === "open") return t("joined.open");
-    if (isRevealed(event, now)) return t("joined.ready");
-    if (phase === "before") {
-        return t("joined.before", {
-            when: formatWhen(now, new Date(event.startsAt)),
-        });
+function statusLine(event: EventSummary, group: Group, now: Date): string {
+    switch (group) {
+        case "drafts":
+            return t("joined.draft");
+        case "live":
+            return t("joined.open");
+        case "upcoming":
+            return t("joined.before", { when: formatWhen(now, new Date(event.startsAt)) });
+        case "waiting":
+            return t("joined.waiting", { when: revealWhen(now, new Date(event.revealsAt)) });
+        case "revealed":
+        case "past":
+            return t("joined.ready");
     }
-    return t("joined.waiting", {
-        when: revealWhen(now, new Date(event.revealsAt)),
-    });
 }
 
-export function JoinedEvents({ onOpen }: JoinedEventsProps) {
+export function JoinedEvents({ onOpen, except = [], style }: JoinedEventsProps) {
     const router = useRouter();
     const joined = useLoad("joined", () => api.guest.joined());
-    const now = useEventClock([]);
-    const events = joined.data ?? [];
+    useOnReconnect(joined.reload);
+    const events = (joined.data ?? []).filter((event) => !except.includes(event.code));
+    const now = useEventClock(
+        events.flatMap((event) =>
+            [event.startsAt, event.endsAt, event.revealsAt].map((at) => Date.parse(at)),
+        ),
+    );
     if (events.length === 0) return null;
 
     const open = (code: string) => {
@@ -49,47 +61,60 @@ export function JoinedEvents({ onOpen }: JoinedEventsProps) {
     };
 
     return (
-        <View style={styles.list}>
+        <View style={[styles.list, style]}>
             <Text variant="caption" tone="ash" accessibilityRole="header" style={styles.heading}>
                 {t("joined.title")}
             </Text>
-            {events.map((event) => {
-                const line = statusLine(event, now);
-                const live =
-                    event.state !== "draft" &&
-                    !isRevealed(event, now) &&
-                    shootingPhase(event, now) === "open";
-                return (
-                    <Pressable
-                        key={event.code}
-                        onPress={() => open(event.code)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${event.title}. ${line}`}
-                        style={({ pressed }) => [styles.row, pressed ? { opacity: 0.8 } : null]}
+            {grouped(events, (event) => event, now).map(({ group, events: inGroup }) => (
+                <View key={group} style={styles.list}>
+                    <Text
+                        variant="small"
+                        tone="ash"
+                        weight="medium"
+                        accessibilityRole="header"
+                        style={styles.group}
                     >
-                        <View style={styles.thumb}>
-                            {event.coverUrl ? (
-                                <Image
-                                    source={event.coverUrl}
-                                    style={StyleSheet.absoluteFill}
-                                    contentFit="cover"
-                                />
-                            ) : (
-                                <Mark size={22} tint={color.faint} />
-                            )}
-                        </View>
-                        <View style={styles.rowText}>
-                            <Text variant="name" numberOfLines={2}>
-                                {event.title}
-                            </Text>
-                            <Text variant="small" tone={live ? "candle" : "ash"} numberOfLines={2}>
-                                {line}
-                            </Text>
-                        </View>
-                        <Icon icon={icons.chevron} size={16} color={color.ash} />
-                    </Pressable>
-                );
-            })}
+                        {t(`home.group.${group}`)}
+                    </Text>
+                    {inGroup.map((event) => {
+                        const line = statusLine(event, group, now);
+                        return (
+                            <Pressable
+                                key={event.code}
+                                onPress={() => open(event.code)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${event.title}. ${line}`}
+                                style={({ pressed }) => [
+                                    styles.row,
+                                    pressed ? { opacity: 0.8 } : null,
+                                ]}
+                            >
+                                <View style={styles.thumb}>
+                                    {event.coverUrl ? (
+                                        <Image
+                                            source={event.coverUrl}
+                                            style={StyleSheet.absoluteFill}
+                                            contentFit="cover"
+                                        />
+                                    ) : (
+                                        <Mark size={22} tint={color.faint} />
+                                    )}
+                                </View>
+                                <View style={styles.rowText}>
+                                    <Text variant="name">{event.title}</Text>
+                                    <Text
+                                        variant="small"
+                                        tone={group === "live" ? "candle" : "ash"}
+                                    >
+                                        {line}
+                                    </Text>
+                                </View>
+                                <Icon icon={icons.chevron} size={16} color={color.ash} />
+                            </Pressable>
+                        );
+                    })}
+                </View>
+            ))}
         </View>
     );
 }
@@ -179,6 +204,7 @@ export function CodeEntry({ initialCode, onSubmit }: CodeEntryProps) {
 const styles = StyleSheet.create({
     list: { gap: space.s },
     heading: { textTransform: "uppercase", letterSpacing: 0.6, marginBottom: space.xs },
+    group: { marginTop: space.xs },
     row: {
         flexDirection: "row",
         alignItems: "center",
