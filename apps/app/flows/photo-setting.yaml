@@ -1,0 +1,16 @@
+# iOS keeps adding photos apart from seeing them, and Maestro can only change the second.
+appId: com.apple.Preferences
+---
+- launchApp:
+    appId: com.apple.Preferences
+    stopApp: true
+- scrollUntilVisible:
+    element: "Apps"
+    direction: DOWN
+- tapOn: "Apps"
+- scrollUntilVisible:
+    element: "LingerCam"
+    direction: DOWN
+- tapOn: "LingerCam"
+- tapOn: "Photos.*"
+- tapOn: ${ACCESS}

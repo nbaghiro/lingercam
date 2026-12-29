@@ -255,6 +255,7 @@ export interface TextProps {
     weight?: keyof typeof SANS;
     align?: "left" | "center" | "right";
     numberOfLines?: number;
+    adjustsFontSizeToFit?: boolean;
     style?: StyleProp<TextStyle>;
     accessibilityRole?: "header" | "text" | "link" | "alert";
     maxScale?: number;
@@ -270,6 +271,7 @@ export function Text({
     weight = "regular",
     align,
     numberOfLines,
+    adjustsFontSizeToFit,
     style,
     accessibilityRole,
     accessibilityLiveRegion,
@@ -289,6 +291,7 @@ export function Text({
             : children;
     return (
         <RNText
+            {...(adjustsFontSizeToFit ? { adjustsFontSizeToFit: true } : {})}
             {...(numberOfLines !== undefined ? { numberOfLines } : {})}
             {...(accessibilityRole ? { accessibilityRole } : {})}
             {...(accessibilityLiveRegion ? { accessibilityLiveRegion } : {})}
@@ -1230,7 +1233,13 @@ export function Stats({ items }: { items: readonly Stat[] }) {
                     accessibilityLabel={`${item.value} ${item.label}`}
                     style={{ flex: 1, alignItems: "center" }}
                 >
-                    <Text variant="number" align="center" numberOfLines={1}>
+                    <Text
+                        variant="number"
+                        align="center"
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        style={{ maxWidth: "100%" }}
+                    >
                         {item.value}
                     </Text>
                     <View style={styles.statLabel}>

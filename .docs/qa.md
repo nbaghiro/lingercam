@@ -149,8 +149,8 @@ Hosting a live event
 - [ ] The gallery shows 24 photos, pages smoothly, and pull to refresh works.
 - [ ] Tapping a photo opens the viewer with "Photo by ...", the time and the look, and "N of 24".
       Swipe left and right.
-- [ ] Like toggles immediately and the count changes. Save asks for photo access, then "Saved to
-      Photos". Share opens the share sheet.
+- [ ] Like toggles immediately and the count changes. Save asks for photo access (iOS only), then
+      says "Saved to Photos". Share opens the share sheet with the photo itself.
 - [ ] As a guest, "Report photo" asks to confirm and then thanks you. As the host (demo account),
       the same place shows "Hide photo"; a hidden photo reads "Hidden from guests" and disappears
       for guests.
@@ -160,6 +160,13 @@ Hosting a live event
       Landscape photos pan from edge to edge. With Reduce Motion on, nothing moves or advances by
       itself; `apps/app/flows/recap.yaml` steps through it that way and says how to turn it on.
 - [ ] "Save all photos" shows "Saving N of 24" and ends with "24 photos saved to Photos".
+- [ ] "Save all photos" shows "Saving N of 24" and ends with "24 photos saved to Photos", in an
+      album named after the event. Refusing photo access on iOS shows "LingerCam needs access to
+      Photos to save them." with "Open Settings"; adding only saves the photos without an album.
+      Android 13 and later never ask. `flows/photo-access.yaml` checks all three.
+- [ ] In Safari on an iPhone, the viewer and the recap show "Save or share" in place of Save and
+      Share, and it opens the share sheet with the first tap. "Save all photos" says "Save photos
+      one at a time from the viewer."
 - [ ] To watch a live reveal: create an at-end event that ends in a few minutes, join and shoot,
       then wait. The moment appears within a few seconds of the reveal, the local notification fires
       and tapping it opens the event. The Live Activity ends.
@@ -245,9 +252,9 @@ Android reports a title's last two words joined by a no-break space, so the flow
 with a dot ("Your.events"). `guest.yaml` and `join-edges.yaml` pass there too (2026-12-19, again
 twice each from a fresh seed on 2026-12-21), and `manage.yaml` runs there (2026-12-21, Android 16);
 `moderation.yaml`, `gallery.yaml`, `gallery-error.yaml`, `like-offline.yaml` and `people.yaml` pass there twice from a
-fresh seed (2026-12-25); Android saves photos without asking, so `gallery.yaml` checks a refused Photos
-permission and the album on iOS only. The other flows still match plain spaces and haven't run
-there (F35). On Android `manage.yaml`
+fresh seed (2026-12-25), and so does `photo-access.yaml` (2026-12-26); Android saves photos without
+asking, so `gallery.yaml` checks a refused Photos permission and the album on iOS only. The other
+flows still match plain spaces and haven't run there (F35). On Android `manage.yaml`
 reads the system's preview of the copied link instead of "Link copied", which is gone before
 Maestro looks; that preview needs Android 13 or later. `join-edges.yaml` clears the app's state,
 so the camera prompt shows again. To ask again by hand on Android, revoking the camera isn't
@@ -273,6 +280,14 @@ In the first launch after a wipe on Android, Maestro takes seconds over every ke
 the app itself keeps up, so the flow opens the app again before it signs in.
 `linger://dev/guest` lends its places to one device until that device opens `linger://dev/out`, so
 sign the guest out on one platform before testing on the other.
+
+Photo access needs care on both. On iOS, adding photos is a permission of its own that Maestro can't
+change, so `photo-setting.yaml` sets it in the Settings app; by hand,
+`xcrun simctl privacy <udid> reset photos-add app.lingercam` makes the app ask again. Settings lists
+"Add Photos Only" only after the app has asked once, so `photo-access.yaml` asks first. On Android 13
+and later Maestro's `photos` changes nothing, so `open.yaml` names the `READ_MEDIA_*` permissions.
+Run the two devices one after the other: with both busy, Android stops the app before it has started.
+
 The link's `__expo_disable_fab=1` didn't hide the dev client's Tools button there: it sat on top of
 Settings, so a tap meant for Settings opened the dev menu. Turn it off (Tools, then the "Tools
 button" switch in the menu) before running flows that open Settings, and again after a flow that

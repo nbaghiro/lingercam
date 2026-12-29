@@ -52,6 +52,7 @@ import {
     useGallery,
     useRoll,
     useSaveAll,
+    useSaveAllState,
 } from "@/gallery";
 import { InviteSheet, shareLink } from "@/invite";
 import { HostRow, ManageButton } from "@/manage";
@@ -128,6 +129,46 @@ type Cell =
     | { kind: "developing"; key: string; index: number; name: string | undefined }
     | { kind: "photo"; item: GalleryItem };
 
+interface Status {
+    text: string;
+    onPress?: () => void;
+    action?: { label: string; run: () => void };
+}
+
+function StatusLine({ text, onPress, action }: Status) {
+    return (
+        <>
+            <Pressable
+                onPress={onPress}
+                disabled={!onPress}
+                accessibilityRole={onPress ? "button" : "text"}
+            >
+                <Text variant="caption" tone="ash" align="center" accessibilityLiveRegion="polite">
+                    {text}
+                </Text>
+            </Pressable>
+            {action ? (
+                <Pressable onPress={action.run} accessibilityRole="button" hitSlop={8}>
+                    <Text variant="caption" weight="medium" align="center">
+                        {action.label}
+                    </Text>
+                </Pressable>
+            ) : null}
+        </>
+    );
+}
+
+function SaveLine({ code }: { code: string }) {
+    const run = useSaveAll(code);
+    const action =
+        run.state === "saving"
+            ? { label: t("common.stop"), run: () => stopSaving(code) }
+            : run.state === "denied"
+              ? { label: t("common.openSettings"), run: openPhotoSettings }
+              : null;
+    return <StatusLine text={saveAllLine(run) ?? ""} {...(action ? { action } : {})} />;
+}
+
 export function EventScreen() {
     const code = useCode();
     const { manage: manageParam } = useLocalSearchParams<{ manage?: string }>();
@@ -150,7 +191,7 @@ export function EventScreen() {
     const broken = useRef(new Set<string>());
     const [photosFailed, setPhotosFailed] = useState(false);
     const hostId = useSession()?.host.id;
-    const saveRun = useSaveAll(code);
+    const saveState = useSaveAllState(code);
     const [refreshing, setRefreshing] = useState(false);
     const [headerHeight, setHeaderHeight] = useState(0);
     const list = useRef<FlatList<Cell[]>>(null);
@@ -446,8 +487,7 @@ export function EventScreen() {
     const rows: Cell[][] = [];
     for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
 
-    const saving = saveRun.state === "saving";
-    const saveLine = saveAllLine(saveRun);
+    const saving = saveState === "saving";
 
     const serverLeft = viewer.shotsLeft;
     const left = shots.left === undefined ? serverLeft : shots.left;
@@ -464,21 +504,8 @@ export function EventScreen() {
         setReturnedSeen(returned);
     };
 
-    let status: {
-        text: string;
-        onPress?: () => void;
-        action?: { label: string; run: () => void };
-    } | null = null;
-    if (saveLine !== null) {
-        status = {
-            text: saveLine,
-            ...(saving
-                ? { action: { label: t("common.stop"), run: () => stopSaving(code) } }
-                : saveRun.state === "denied"
-                  ? { action: { label: t("common.openSettings"), run: openPhotoSettings } }
-                  : {}),
-        };
-    } else if (shots.refused > 0 && refusedDenied) {
+    let status: Status | null = null;
+    if (shots.refused > 0 && refusedDenied) {
         status = {
             text: t("save.denied"),
             action: { label: t("common.openSettings"), run: openPhotoSettings },
@@ -527,7 +554,7 @@ export function EventScreen() {
     } else if (spell.allIn !== null) {
         status = { text: t("uploads.allIn", { count: spell.allIn }) };
     }
-    const statusSlot = member || saveLine !== null;
+    const statusSlot = member || saveState !== "idle";
 
     const primary: {
         icon: typeof icons.camera;
@@ -675,33 +702,10 @@ export function EventScreen() {
             ) : null}
             {statusSlot ? (
                 <View style={styles.status}>
-                    {status ? (
-                        <Pressable
-                            onPress={status.onPress}
-                            disabled={!status.onPress}
-                            accessibilityRole={status.onPress ? "button" : "text"}
-                        >
-                            <Text
-                                variant="caption"
-                                tone="ash"
-                                align="center"
-                                numberOfLines={2}
-                                accessibilityLiveRegion="polite"
-                            >
-                                {status.text}
-                            </Text>
-                        </Pressable>
-                    ) : null}
-                    {status?.action ? (
-                        <Pressable
-                            onPress={status.action.run}
-                            accessibilityRole="button"
-                            hitSlop={8}
-                        >
-                            <Text variant="caption" weight="medium" align="center">
-                                {status.action.label}
-                            </Text>
-                        </Pressable>
+                    {saveState !== "idle" ? (
+                        <SaveLine code={code} />
+                    ) : status ? (
+                        <StatusLine {...status} />
                     ) : null}
                 </View>
             ) : null}
@@ -1092,7 +1096,7 @@ const styles = StyleSheet.create({
     },
     rollLine: { paddingHorizontal: gutter, marginBottom: space.xs },
     status: {
-        height: STATUS_HEIGHT,
+        minHeight: STATUS_HEIGHT,
         justifyContent: "center",
         paddingHorizontal: gutter,
     },
