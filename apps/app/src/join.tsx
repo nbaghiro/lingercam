@@ -482,7 +482,7 @@ export function JoinScreen() {
                     >
                         <Animated.View
                             key={`${step}-${event ? "ready" : "loading"}`}
-                            entering={FadeIn.duration(220)}
+                            {...(reduceMotion ? {} : { entering: FadeIn.duration(220) })}
                             style={styles.content}
                         >
                             {content}

@@ -13,7 +13,7 @@ appId: app.lingercam
     timeout: 20000
 - openLink: linger://e/EMMADN
 - extendedWaitUntil:
-    visible: "See every moment|Emma & Daniel's Wedding.day"
+    visible: "See every moment|Watch the recap"
     timeout: 20000
 - runFlow:
     when:

@@ -157,6 +157,8 @@ Hosting a live event
 - [ ] People: tapping a person shows "<name>'s roll"; "Show everyone" goes back.
 - [ ] "Watch the recap" plays up to 12 photos, 5 s each, with progress bars; tap right and left to
       move, hold to pause, "Save photo" and "Share" work, close returns to the event.
+      Landscape photos pan from edge to edge. With Reduce Motion on, nothing moves or advances by
+      itself; `apps/app/flows/recap.yaml` steps through it that way and says how to turn it on.
 - [ ] "Save all photos" shows "Saving N of 24" and ends with "24 photos saved to Photos".
 - [ ] To watch a live reveal: create an at-end event that ends in a few minutes, join and shoot,
       then wait. The moment appears within a few seconds of the reveal, the local notification fires

@@ -791,8 +791,8 @@ photographer in serif italic, "11:42 pm, Warm '98"; like with count and Save.
 As drawn (scratchpad:449-452): full-screen photos, story bars, the title, "The whole night in 60
 seconds", Save and Share.
 
-- **[yes]** Up to 12 photos, 5 s each, slow zoom, bars, tap left or right, hold to pause, full-screen
-  modal with a fade (`recap.tsx:31-218`, `app/app/_layout.tsx:56-59`).
+- **[yes]** Up to 12 photos, 5 s each, slow zoom, bars, tap left or right, hold to pause, full screen
+  with a fade (`recap.tsx`, `app/app/_layout.tsx`).
 - **[yes]** The server picks the slides in one call: on reveal day, when nobody has liked anything,
   one or two per photographer spread over the night; later, the most liked.
 - **[yes]** The slide set doesn't change while it plays.

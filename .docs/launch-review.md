@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Coming back to joined events (F113) done 2026-12-28, with F114 left for a phone and production. The recap (F7, F115, F116, F118, F119) updated 2026-12-28, with F117 awaiting device verification. |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -47,7 +47,8 @@ id (B for blockers, F for fixes, D for decisions, S for submission and launch) a
 Today every gallery request signs two one-hour S3 URLs per photo, and nothing sits in front of the
 bucket. On the phone, expo-image caches by photo id, so a fresh signature doesn't download a photo
 again. On the web, expo-image ignores that cache key, so each refresh downloads every visible tile
-again. The recap never renews its URLs, so slides that weren't cached fail after an hour.
+again. The recap never renewed its URLs, so slides that weren't cached failed after an hour (fixed,
+F7).
 
 The recommended setup:
 
@@ -457,6 +458,51 @@ These stop submission or break a promise the product makes.
       `join.lingercam.app/` in each. After a real event's reveal, move from one to the other with
       the email link. The first part was rehearsed locally with `review-seed` in WebKit and
       Chromium, 2026-12-28. Safari clearing storage after 7 days is F15.
+### The recap
+
+- [x] **F115.** The recap taken through QA on 2026-12-25, on the iOS simulator, the Android emulator
+      and in Chromium against the local stack. Landscape photos slid off the screen and left black or
+      the previous photo under the wrong name; going back drew a photo twice; the photo on its way
+      out jumped back before it faded; tapping left went forward in a browser; the recap restarted
+      when the photo on screen had been hidden; "Saved to Photos" never showed on iOS, covered the
+      buttons on Android, and sometimes stayed invisible there with animations off; and Pause was
+      offered with Reduce Motion on, where it did nothing. All fixed, with five new cases in
+      `gallery.e2e.ts` and a Maestro flow, `recap.yaml`. The recap's motion on a real phone and
+      RVW8TF in production still need a person.
+- [x] **F116.** A recap slide whose photo hadn't arrived yet showed the previous photo, or a black
+      screen, under the new photographer's name, Save and Share took a photo that wasn't on screen,
+      and the slide moved on after 5 seconds whether or not it had loaded. Fixed 2026-12-25: a slide
+      starts as its photo's own colours, and its 5 seconds start when the photo arrives or fails.
+      Reproduced in Chromium with a held-back photo (`gallery.e2e.ts`), and checked there and on the
+      Android emulator with photos arriving 9 seconds late.
+- [ ] **F117.** With Android's animations off, anything that fades in with Reanimated's `entering`
+      can stay invisible: the fade is cut to a single frame, and Reanimated drops that frame when it
+      arrives before the view is mounted. Seen on the toast (1 save in 8 on a busy emulator) and
+      fixed there on 2026-12-25 by not fading under Reduce Motion. Also seen on the photo viewer,
+      which opened without Back, Save or Share. Entry animations now stay off on the viewer,
+      sheets, join, camera and creation screens when Reduce Motion is enabled. Verify on a phone
+      with animations disabled.
+- [x] **F118.** Three more recap faults, found in review and fixed on 2026-12-25, each with a case in
+      `gallery.e2e.ts`. With Reduce Motion on, the title never showed, because Reanimated skips a
+      delay there. Nothing kept the screen awake, so a phone set to lock after 30 seconds would lock
+      partway through; Expo keeps development builds awake, which hid it. The photo that took over
+      from a hidden one started where the hidden one had got to and could leave within a second.
+      Staying awake on a real phone in a release build still needs a person.
+- [x] **F119.** Six recap faults found in a second review and fixed on 2026-12-28, each with a case
+      in `gallery.e2e.ts` that failed first. A photo that failed once stayed a blur after the signal
+      came back, and Watch again moved past it while it was still loading; now it's tried again each
+      time its slide comes up. The screen could lock while a slide waited for a slow photo. In a
+      browser, a wake lock granted after the recap was paused or closed was never let go. The title
+      came back over the first slide when another photo had been hidden. After a refresh, or from the
+      recap's own link, Close and See every moment went to Home and not to the event. With Reduce
+      Motion turned off while the app was open, slides stood still until a restart, because
+      Reanimated reads the setting only at launch.
+- [x] **F120.** Found 2026-12-28 while reviewing the recap, by reading the code. The camera in a
+      browser lets go of its wake lock the way the recap did, so leaving before the browser grants
+      it can keep the screen awake (`useStayAwake` in `shutter.tsx`). After a refresh, the photo
+      viewer and the camera also close to Home and not to the event, because Home is always beneath
+      them and `canGoBack()` is always true. Fixed 2026-12-28 by dismissing to the event and
+      sharing a focus-aware wake lock with the recap. Both direct links have browser checks.
 
 ### Remaining launch review
 
@@ -529,6 +575,8 @@ Grouped by area. Each one has a failure that a real event can hit.
       A concurrent replacement or removal invalidates stale confirmations.
 - [x] **F7.** Renew recap links and remove the page limit from Save all.
       The server rechecks visibility on renewal. Downloads follow cursors to exhaustion and reject loops.
+      Checked 2026-12-25: a recap left past its links' expiry loads the slides it hadn't, in Chromium
+      with the clock moved on, and on the iOS simulator and Android emulator with two-minute links.
 
 **Joining and abuse**
 
@@ -1327,3 +1375,13 @@ unchecked.
   the iOS simulator, the Android emulator and the web against the local stack, fixed and reviewed.
   F113 done, F114 added, F35 moved on. `joined.yaml` joins the Maestro suite.
 - 2026-12-28: F113 now covers damaged storage and revoked membership during a list outage.
+- 2026-12-25: the recap taken through QA on the iOS simulator and the Android emulator against the
+  local stack, four runs and a code review. F115 done, F116 and F117 added, and F7 checked with links that live two
+  minutes. `gallery.yaml` runs on Android again and `recap.yaml` is new.
+- 2026-12-25: a review of the recap work closed F116 and added and fixed F118.
+  `gallery.yaml` no longer mistakes Home for the event, which made it fail at random on Android.
+- 2026-12-28: a second review of the recap found and fixed F119, and added F120 for the same two
+  faults in the camera and the photo viewer.
+- 2026-12-28: the recap merged with main. Its items, first written as F113 to F116, are now F115 to
+  F118, as LCM-20 has F113 and F114.
+- 2026-12-28: F117 and F120 revisited across the viewer, camera and recap.

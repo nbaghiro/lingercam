@@ -814,3 +814,14 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
   it opens with no connection. With a session, `GET /v1/joined` leaves out the events that host
   owns, which are already in their list. Signing in keeps the list until the new one arrives, and
   the app hides the host's own events from it meanwhile. F113 in `launch-review.md`.
+- 2026-12-25. The recap is a full-screen page with a fade, like the viewer and the camera, no longer
+  an iOS modal. A modal covers toasts, and iOS keeps VoiceOver inside it, so "Saved to Photos" and
+  the Photos permission line never reached anyone there. Swiping back stays off, so a finger that
+  drifts while holding a slide doesn't close it. Toasts sit higher on every screen, clear
+  of a photo's name and buttons. With Reduce Motion on, the recap offers no Pause, because nothing
+  plays. F115 in `launch-review.md`. A slide's 5 seconds start when its photo has
+  loaded or failed, so a slow network makes the recap longer rather than skipping photos, and the
+  screen stays awake only while it plays. F116 and F118.
+- 2026-12-28. Waiting for a photo counts as playing, so the screen stays awake through it. A photo
+  that failed is tried again each time its slide comes up, and leaving the recap always opens the
+  event. F119 in `launch-review.md`.

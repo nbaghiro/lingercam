@@ -1,7 +1,8 @@
 import { FontDisplay, type FontSource } from "expo-font";
 import * as Haptics from "expo-haptics";
 import { Image, type ImageProps, type ImageSource } from "expo-image";
-import { useFocusEffect } from "expo-router";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
+import { useFocusEffect, useIsFocused } from "expo-router";
 import type { Occasion } from "@linger/core/events";
 import { AirplaneTiltIcon } from "phosphor-react-native/src/icons/AirplaneTilt";
 import { ArrowLeftIcon } from "phosphor-react-native/src/icons/ArrowLeft";
@@ -48,6 +49,7 @@ import {
 } from "react";
 import {
     AccessibilityInfo,
+    AppState,
     ActivityIndicator,
     Alert,
     Keyboard,
@@ -348,6 +350,31 @@ AccessibilityInfo.addEventListener("reduceMotionChanged", (on) => {
     reduceMotion = on;
     for (const listener of motionListeners) listener();
 });
+
+let wakeId = 0;
+
+export function useStayAwake(enabled = true): boolean {
+    const focused = useIsFocused();
+    const [active, setActive] = useState(AppState.currentState !== "background");
+    const watching = enabled && focused && active;
+    useEffect(() => {
+        const subscription = AppState.addEventListener("change", (state) =>
+            setActive(state === "active"),
+        );
+        return () => subscription.remove();
+    }, []);
+    useEffect(() => {
+        if (!watching) return;
+        const tag = `screen-${++wakeId}`;
+        const held = activateKeepAwakeAsync(tag);
+        held.catch(() => null);
+        return () => {
+            // The browser may grant the lock after this screen closes.
+            held.then(() => deactivateKeepAwake(tag)).catch(() => null);
+        };
+    }, [watching]);
+    return watching;
+}
 
 export function useReduceMotion(): boolean {
     return useSyncExternalStore(
@@ -1035,7 +1062,7 @@ function ModalSheet({ visible, onClose, onBack, onShow, children }: SheetProps) 
                         keyboard; padding lifts the sheet on both platforms. */}
                     <KeyboardAvoidingView style={styles.sheetPlace} behavior="padding">
                         <Animated.View
-                            entering={FadeIn.duration(200)}
+                            {...(still ? {} : { entering: FadeIn.duration(200) })}
                             exiting={FadeOut.duration(150)}
                             style={StyleSheet.absoluteFill}
                         >
@@ -1048,7 +1075,7 @@ function ModalSheet({ visible, onClose, onBack, onShow, children }: SheetProps) 
                         </Animated.View>
                         <Animated.View style={follow}>
                             <Animated.View
-                                entering={still ? FadeIn.duration(200) : SlideInDown.duration(280)}
+                                {...(still ? {} : { entering: SlideInDown.duration(280) })}
                                 exiting={still ? FadeOut.duration(150) : SlideOutDown.duration(200)}
                                 style={[
                                     styles.sheet,
@@ -1459,16 +1486,16 @@ export function ToastHost() {
         shown,
         shown,
     );
+    const still = useReduceMotion();
     useAnnounce(current?.text);
     if (!current) return null;
+    // High enough to leave a photo's name and buttons clear.
+    const bottom = Math.max(insets.bottom, space.m) + space.xxxl * 4;
     return (
-        <View
-            pointerEvents="box-none"
-            style={[styles.toastWrap, { bottom: Math.max(insets.bottom, space.m) + space.xxxl }]}
-        >
+        <View pointerEvents="box-none" style={[styles.toastWrap, { bottom }]}>
             <Animated.View
                 key={current.id}
-                entering={FadeIn.duration(180)}
+                {...(still ? {} : { entering: FadeIn.duration(180) })}
                 exiting={FadeOut.duration(180)}
                 style={styles.toast}
             >
