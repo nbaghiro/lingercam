@@ -1434,3 +1434,4 @@ unchecked.
 - 2026-12-28: saving and sharing reviewed again. Two faults with "Save or share" on slow connections
   in iPhone browsers and one in the Maestro flows fixed (F16, F121).
 - 2026-12-28: F121 and F123 updated for overlapping shares and large text in the event header.
+- 2026-12-28: F121 now holds the selected recap photo until saving or sharing finishes.

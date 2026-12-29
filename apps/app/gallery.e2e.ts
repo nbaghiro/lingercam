@@ -1061,6 +1061,32 @@ test("on an iPhone, the recap stays on a slow photo until it can be shared", asy
     await expect(page.getByText(/^The whole night in/)).toBeAttached();
 });
 
+test("the recap waits on the selected photo while the share sheet is open", async ({ browser }) => {
+    const page = await asGuest(browser, ben);
+    await page.clock.install();
+    await page.addInitScript(() => {
+        Object.assign(navigator, {
+            canShare: () => true,
+            share: () =>
+                new Promise<void>((resolve) => {
+                    document.body.dataset.sharing = "yes";
+                    window.addEventListener("finish-share", () => resolve(), { once: true });
+                }),
+        });
+    });
+    await page.goto(`/e/${code}/recap`);
+    const title = page.getByText(/^The whole night in/);
+    const share = page.getByRole("button", { name: "Share", exact: true });
+    await share.click();
+    await expect(page.locator("body")).toHaveAttribute("data-sharing", "yes");
+    await page.clock.fastForward(7000);
+    await expect(title).toBeAttached();
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-share")));
+    await expect(share).toBeEnabled();
+    await page.clock.fastForward(7000);
+    await expect(title).toHaveCount(0);
+});
+
 test("a photo that couldn't be shared says so, and the next tap shares it", async ({ browser }) => {
     const page = await asIPhone(browser);
     await onDownload(page, async (n) => {
