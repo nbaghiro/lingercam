@@ -9,7 +9,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { resumeActivities } from "@/activity";
 import { api, loadSession, useOnForeground } from "@/api";
 import { withTracking } from "@/monitoring";
-import { resyncReminders, useNotificationTaps, usePushOwner } from "@/notify";
+import { useAccountReminders, useNotificationTaps } from "@/notify";
 import { claimPending } from "@/purchase";
 import { ConfirmHost, FONTS, ToastHost, color } from "@/ui";
 import { resumeUploads } from "@/uploads";
@@ -42,7 +42,6 @@ function RootLayout() {
             .catch(() => null)
             .finally(() => setSessionLoaded(true));
         resumeUploads();
-        resyncReminders().catch(() => null);
         return () => clearTimeout(timer);
     }, []);
 
@@ -57,7 +56,7 @@ function RootLayout() {
         if (sessionLoaded) resumeActivities(api.guest.summary).catch(() => null);
     });
     useNotificationTaps(ready);
-    usePushOwner();
+    useAccountReminders();
 
     if (!ready) return null;
     return (

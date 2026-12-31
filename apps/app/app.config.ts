@@ -110,7 +110,7 @@ const config: ExpoConfig = {
             monochromeImage: "./assets/adaptive-monochrome.png",
             backgroundColor: NIGHT,
         },
-        permissions: ["android.permission.CAMERA"],
+        permissions: ["android.permission.CAMERA", "android.permission.SCHEDULE_EXACT_ALARM"],
         intentFilters: [
             {
                 action: "VIEW",

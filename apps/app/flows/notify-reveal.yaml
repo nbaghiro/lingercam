@@ -1,0 +1,82 @@
+appId: app.lingercam
+onFlowComplete:
+  - runScript:
+      file: event.js
+      env: { STEP: cleanup }
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: open.yaml
+    env: { NOTIFICATIONS: unset }
+- runFlow:
+    when:
+      notVisible: "Your.events"
+    commands:
+      - runFlow: signin.yaml
+
+# Named after the platform, since a host signed in on two phones hears about both events.
+# The phone hears about a reveal from its own reminder, set when the host turns notifications on.
+- runScript:
+    file: event.js
+    env: { STEP: reveal, TITLE: "Nudge on ${maestro.platform}", REVEAL_IN: "120" }
+- openLink: linger://e/${output.code}
+- extendedWaitUntil:
+    visible: "We'll tell you when the photos are ready\\."
+    timeout: 20000
+- tapOn: "Turn on"
+- tapOn: "Allow"
+- extendedWaitUntil:
+    notVisible: "We'll tell you when the photos are ready\\."
+    timeout: 10000
+
+# Android holds a reminder back unless exact alarms are allowed, which only Settings can do. The
+# answer outlives a cleared app; "adb shell appops reset app.lingercam" brings the card back.
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+      visible: "Your phone can hold this back by up to an hour\\..*"
+    commands:
+      - tapOn: "Open Settings"
+      - tapOn: "Allow setting alarms and reminders"
+      - pressKey: Back
+      - extendedWaitUntil:
+          notVisible: "Your phone can hold this back by up to an hour\\..*"
+          timeout: 10000
+
+- pressKey: Home
+- extendedWaitUntil:
+    visible: ".*Nudge on.${maestro.platform}: the photos are ready\\..*"
+    timeout: 150000
+- runScript:
+    file: event.js
+    env: { STEP: onTime, WITHIN: "15" }
+# On iOS a tap taken while the banner slides in counts as a drag and opens nothing.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - waitForAnimationToEnd
+# A slow emulator can tap after the banner has gone, so Android opens it from the shade.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - swipe: { start: "50%,0%", end: "50%,70%" }
+      - waitForAnimationToEnd
+- tapOn: ".*Nudge on.${maestro.platform}: the photos are ready\\..*"
+- extendedWaitUntil:
+    visible: "It.s all.here\\."
+    timeout: 20000
+- tapOn: "See every moment"
+- extendedWaitUntil:
+    visible: "Watch the recap"
+    timeout: 20000
+- waitForAnimationToEnd
+
+# The event was already open, so the tap must not leave a second copy under it.
+- tapOn: "Back|Back to your events"
+- extendedWaitUntil:
+    visible: "Your.events"
+    timeout: 10000

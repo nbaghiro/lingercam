@@ -621,7 +621,10 @@ People ›), the camera button with QR and download, then the developing grid.
 
 - **[yes]** A guest is asked from a card on the event screen the first time they leave the camera,
   or on "That's your roll": "Get a nudge at 10:00 when the photos are ready." with "Turn on" and
-  "Not now". "Not now" hides it for this event.
+  "Not now". "Not now" hides it for this event. A reveal more than a day away names the day. After
+  a refusal the card stays, and says to turn notifications on in Settings.
+- **[yes]** On Android, once notifications are on, a card offers "Alarms & reminders" in Settings, since
+  a reminder can otherwise be an hour late. It's asked once.
 - **[partly]** Granted: a local reminder at `revealsAt` with id `reveal-<code>`, and the push token
   is registered with the EAS project. Remote delivery is built, not verified on a physical iPhone
   (Q16); it also needs `EXPO_ACCESS_TOKEN` on the API.
@@ -632,17 +635,20 @@ People ›), the camera button with QR and download, then the developing grid.
   field and "Email me", plus "Add to calendar" (an `.ics` with the reveal time and the event link).
   The address is stored against the guest, used once for the reveal email and for identity recovery,
   and deleted when the event is deleted (D2).
+- **[yes]** When the reveal is more than three days away, the card shows before any photo and says the
+  browser may forget the guest by then. It isn't shown to a guest whose address is already known.
 - **[yes]** A one-line "Add to Home Screen to come back later" hint on iOS Safari after the reveal
   email card, shown once.
 
 ### 7.6 Keeping reminders right
 
 - **[partly]** When the host changes the reveal or ends early, each device's reminder is
-  rescheduled: the server sends a silent push to registered devices, and every app launch
-  reschedules reminders for joined events from fresh summaries. The launch path works now; the
+  rescheduled: the server sends a silent push to registered devices, and every app launch,
+  return to the app, sign-in and sign-out reschedules reminders for joined and hosted events from
+  fresh summaries. That path works now; the
   silent push is built, not verified on a physical iPhone (Q16).
-- **[yes]** One banner per reveal: a device whose push token is registered for the event cancels its
-  local reminder.
+- **[yes]** One banner per reveal: a device cancels its local reminders once the server says its pushes
+  will be sent, and keeps them until then.
 
 ### 7.7 Live Activity (iOS, app guests)
 

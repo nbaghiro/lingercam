@@ -56,7 +56,11 @@ async function receiptsFromExpo(ids: string[]): Promise<Record<string, ExpoPushR
     return out;
 }
 
-export const push = { send: sendWithExpo, receipts: receiptsFromExpo };
+export const push = {
+    send: sendWithExpo,
+    receipts: receiptsFromExpo,
+    ready: () => accessToken !== undefined,
+};
 
 export const mail = {
     async send(message: { to: string; subject: string; text: string }): Promise<void> {
@@ -79,33 +83,48 @@ async function prune(tokens: string[]): Promise<void> {
     log("info", "push tokens pruned", { count: tokens.length });
 }
 
-export async function sendPush(messages: ExpoPushMessage[], retry = false): Promise<number> {
+export async function sendPush(
+    messages: ExpoPushMessage[],
+    retry = false,
+    retrySubset?: (tokens: string[]) => Promise<void>,
+): Promise<number> {
     const valid = messages.filter((m) => typeof m.to === "string" && Expo.isExpoPushToken(m.to));
     if (valid.length === 0) return 0;
     let accepted = 0;
+    const failed: string[] = [];
     try {
         const tickets = await push.send(valid);
         const dead: string[] = [];
         const sent: SentTicket[] = [];
-        tickets.forEach((ticket, i) => {
-            const token = valid[i]?.to;
+        valid.forEach(({ to: token }, i) => {
+            const ticket = tickets[i];
             if (typeof token !== "string") return;
-            if (ticket.status === "ok") sent.push({ id: ticket.id, token });
+            if (!ticket) {
+                if (tickets.length || push.ready()) failed.push(token);
+            } else if (ticket.status === "ok") sent.push({ id: ticket.id, token });
             else if (isDead(ticket)) dead.push(token);
-            else log("warn", "push ticket error", { detail: ticket.message });
+            else {
+                failed.push(token);
+                log("warn", "push ticket error", { detail: ticket.message });
+            }
         });
         accepted = sent.length;
         await prune(dead);
-        if (retry && tickets.length > dead.length && !accepted)
-            throw new Error("Expo refused the push");
+        if (retry && failed.length && !accepted) throw new Error("Expo refused the push");
         if (sent.length > 0) {
             const at = new Date(Date.now() + RECEIPT_MINUTES * 60_000);
-            await boss.sendAfter("push-receipts", { tickets: sent }, null, at);
+            await boss.sendAfter(
+                "push-receipts",
+                { tickets: sent },
+                { deleteAfterSeconds: 3600 },
+                at,
+            );
         }
     } catch (error) {
-        if (retry && !accepted) throw error;
         log("warn", "push failed", { error: errorDetail(error) });
+        if (retry && !accepted) throw error;
     }
+    if (accepted && failed.length && retrySubset) await retrySubset(failed);
     return retry ? accepted : valid.length;
 }
 
@@ -131,9 +150,10 @@ export async function startNotifyWorkers(): Promise<void> {
 export async function eventTokens(
     event: { id: string; hostId: string },
     options: { guests: boolean },
+    on: Pick<typeof db, "select" | "selectDistinct"> = db,
 ): Promise<string[]> {
     const rows = options.guests
-        ? await db
+        ? await on
               .selectDistinct({ token: pushTokens.token })
               .from(pushTokens)
               .leftJoin(
@@ -141,7 +161,7 @@ export async function eventTokens(
                   and(eq(guests.device, pushTokens.device), eq(guests.eventId, event.id)),
               )
               .where(or(eq(pushTokens.hostId, event.hostId), isNotNull(guests.id)))
-        : await db
+        : await on
               .select({ token: pushTokens.token })
               .from(pushTokens)
               .where(eq(pushTokens.hostId, event.hostId));
@@ -331,8 +351,8 @@ export async function emailReveal(
         text:
             `${message}\n\nOpen the event to see them:\n${link}\n\n` +
             "The link opens the event as you, in any browser. It works once, for " +
-            `${RESTORE_DAYS} days. You asked for this email when you joined ${title}, and it's ` +
-            "the only one we send about it.\n",
+            `${RESTORE_DAYS} days. You asked for this email at ${title}, and it's the only ` +
+            "one we send about it.\n",
     });
 }
 

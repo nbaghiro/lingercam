@@ -11,7 +11,7 @@ Render or Cloudflare is an estimate until it runs there.
 
 ## Status
 
-Last updated 2026-12-28. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
+Last updated 2026-12-31. Stage: 3 of 7, storage, with the deploy setup (stage 4) and the store
 preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md`.
 
 | Stage | State |
@@ -20,7 +20,7 @@ preparation (stage 6) alongside. The steps to deploy are in `.docs/deployment.md
 | 2. Reveal correctness (B4 to B7) | Done 2026-11-08 |
 | 3. Storage on R2 (B8, B9, F1 to F7) | B8, B9 and F1 through F7 implemented |
 | 4. Deploy on Render and Neon (B10, B11, F18 to F21) | In progress: B10, B11, F18, F19 done; F21's sign-in codes done, its purchase records wait on D5 |
-| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Joined events, recap, saves and invites reviewed in F113 to F127. |
+| 5. Remaining fixes | In progress. Event screen and Live Activity (F92, F95), reveal (F99) and moderation (F11, F102 to F112) updated 2026-12-25. Device and production checks remain in F42, F93, F100, F101 and F110. Gallery and People checks cover F96 and F97, with F98 left for devices and production. Joined events, recap, saves and invites reviewed in F113 to F127. Reveal reminders, email and push reviewed in F128 to F133. Device checks remain in F49. |
 | 6. Device pass, TestFlight, App Store Connect | In progress. S4 done, S7 and S8 drafted. Device gaps are tracked with each flow below (the Live Activity on a phone: F93). |
 | 7. Submission, launch and live users | Not started |
 
@@ -749,9 +749,12 @@ Grouped by area. Each one has a failure that a real event can hit.
 
 **Web guests**
 
-- [ ] **F15.** On the web, the guest's place lives in browser storage, which Safari clears after 7 days without
+- [x] **F15.** On the web, the guest's place lives in browser storage, which Safari clears after 7 days without
       a visit. A guest returning for a reveal two weeks out is locked out unless they left an email.
       Ask for the email when the reveal is more than a few days away.
+      Done 2026-12-29, Playwright in Chromium and WebKit and Safari on the iOS simulator: when the
+      reveal is more than three days off, the event screen asks before any photo and says why. A
+      guest whose address is known isn't asked again. F131 is what's left.
 - [x] **F16.** In iOS Safari, Share starts after a download, which Safari refuses on slow connections, and Save
       goes to Files. Load the photo when the viewer opens, and make Share the main way to save on iOS.
       Done 2026-12-26, Playwright tests with an iPhone's user agent and a share sheet that refuses a
@@ -899,6 +902,36 @@ Grouped by area. Each one has a failure that a real event can hit.
 - [ ] **F49.** Android phones get no push token: the app has no `google-services.json` and EAS has
       no FCM V1 key, so hosts on Android never hear that an event is full or revealed. Found
       2026-12-18. Needs a Firebase project for `app.lingercam`.
+      2026-12-29: until then an Android phone relies on its own reminder, for hosted and joined
+      events, on time once exact alarms are allowed (F130). A reveal moved while the app is closed
+      still reaches it only at the next launch.
+- [x] **F128.** A phone that registered for push dropped its own reveal reminder even though the API
+      had no `EXPO_ACCESS_TOKEN` and skipped the push, so nobody on an iPhone heard about a reveal.
+      Found 2026-12-29. Done the same day, API and unit tests and both simulators: `POST /v1/push`
+      says whether pushes will come (`sends`), and the phone keeps its reminders until they do. It
+      registers again on each launch, since a pruned token never came back. Reminders also follow
+      a new event name, and cover a host's own events without opening them first. A review the same
+      day found four gaps, fixed and checked on both simulators and by a unit test: signing in
+      again left a host without reminders, a reveal already opened was announced again at its old
+      time, coming back to an open app didn't move them, and a rename waited for the next launch.
+- [x] **F129.** One failed call to Expo, or a crash right after the reveal, lost the reveal push for
+      good. Found 2026-12-29. Done the same day, API tests and a local rehearsal with a fake Expo
+      service: pushes and emails are queued in the reveal's own transaction (`reveal-push`, 100
+      phones a job) and retried for about an hour. A suspended event's push waits until it's back.
+      A finished job is deleted after an hour, since it holds the event's name and push tokens.
+- [x] **F130.** Android could deliver the reveal reminder up to an hour late, because the app never
+      asked for exact alarms. Found 2026-12-29 (58 seconds late on a two-minute wait). Done the
+      same day on the emulator, within seconds: after Turn on, a card offers Settings once. See D13.
+- [ ] **F131.** A browser guest who loses their place while the event is still live can't use "I
+      joined on another device": the join sheet offers it only once the event has been over for an
+      hour or has revealed, so they join again as someone new. It takes an event longer than a week
+      in Safari. Found 2026-12-29.
+- [x] **F132.** Finished `push-receipts` jobs keep push tokens for seven days (pg-boss's default),
+      though the privacy policy says a deleted host's tokens go with the account. Give them the same
+      one-hour limit as the reveal jobs (F129). Fixed 2026-12-31 and verified in the queue.
+- [x] **F133.** Refusing the system's notification prompt hid the card for that event, so a guest with
+      one event was never pointed to Settings (G249). Found and done 2026-12-29: the card stays and
+      says how to turn notifications on. `notify.yaml` checks it on the same event.
 - [ ] **F50.** Console warnings on every launch: expo-notifications says push token listeners don't
       work on the web, and Expo Router says `navigation.isFocused()` was called while rendering
       `__root`. Found 2026-12-18. Harmless today, but they hide real warnings.
@@ -1192,6 +1225,11 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
       tests allow the title), though the product notes said "editable until revealed". Past events
       lock it.
 
+- [ ] **D13.** Built as proposed 2026-12-29, waiting for Naib to confirm. **Asking about reveals:**
+      the early email question starts at three days, in every browser, on the event screen after
+      joining. On Android, a card asks for "Alarms & reminders" until push exists there (F49); it
+      needs `SCHEDULE_EXACT_ALARM`, which Google Play may ask about. After one refusal Android still
+      allows a second ask, so the card offers Turn on again and points to Settings after that.
 - [ ] **D12.** Built as proposed 2026-12-22, waiting for Naib to confirm. **LingerCam's moderation
       tools:** a suspended event disappears for its host too, not only its guests, and its reveal
       waits until it's given back; `show-photo` leaves the photo hidden for the host to decide; a
@@ -1214,6 +1252,8 @@ upgrades charging the full tier price; and a few RevenueCat webhook edge cases.
 - [ ] **S2.** Render: `REVIEW_EMAIL` and `REVIEW_CODE`, then `pnpm --filter api review-seed` after the
       first deploy. EAS secrets: the RevenueCat public key, the Expo access token; Render secrets: the
       RevenueCat webhook secret, Stripe, R2, email.
+      2026-12-29: upload the APNs key to EAS before setting `EXPO_ACCESS_TOKEN` on Render. Once the
+      token is set, iPhones drop their own reminders and count on the push (F128).
       2026-12-20: `review-seed` had stopped working, because RVW4PP used a photo removed from
       `brand/photos`; it uses `p-couch.jpg` now, an API test seeds all three events, and the seed
       was rehearsed locally. The join site's `EXPO_PUBLIC_APP_STORE_URL` and
@@ -1471,3 +1511,11 @@ unchecked.
   and added F127.
 - 2026-12-28: F121 now holds the selected recap photo until saving or sharing finishes.
 - 2026-12-28: F127 aligned the preview, event, camera, home and Manage with the join cutoff.
+- 2026-12-29: reveal notifications taken through QA on the iOS simulator, the Android emulator and the
+  web against the local stack, three runs and a code review. F15, F128 to F130 and F133 done; F131,
+  F132 and D13 added; F49 and S2 updated. `notify-reveal.yaml` joins the Maestro suite, and `notify.yaml` runs on
+  Android. Remote and silent pushes on a real iPhone wait for S1 and S2.
+
+- 2026-12-31. LCM-15 was rebased after the invite changes. Its findings now use F128 through F133.
+  Reveal retries recheck recipients and visibility. Partial Expo failures retry only the missing
+  phones. Receipt jobs expire one hour after completion. Sign-out also covers late responses.

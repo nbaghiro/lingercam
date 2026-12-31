@@ -59,7 +59,14 @@ import { InviteSheet, shareEvent } from "@/invite";
 import { HostRow, ManageButton } from "@/manage";
 import { Moment, type TileTarget } from "@/moment";
 import { useOffline, useOnReconnect } from "@/network";
-import { EmailCard, NotifyCard, cancelReminder, remindAtReveal, useEventOnScreen } from "@/notify";
+import {
+    EmailCard,
+    NotifyCard,
+    cancelReminder,
+    farReveal,
+    remindAtReveal,
+    useEventOnScreen,
+} from "@/notify";
 import { PeopleSheet } from "@/people";
 import { openPhotoSettings } from "@/save";
 import {
@@ -392,11 +399,12 @@ export function EventScreen() {
 
     useLiveActivity(summary, now, focused);
     const remind = useEffectEvent(() => {
-        if (event && developing) remindAtReveal(event).catch(() => null);
+        if (photos) cancelReminder(code).catch(() => null);
+        else if (event && developing) remindAtReveal(event).catch(() => null);
     });
     useEffect(() => {
         remind();
-    }, [event?.revealsAt, developing]);
+    }, [event?.revealsAt, event?.title, developing, photos]);
 
     const unreachable = showing.error?.code === "network" || showing.error?.code === "timeout";
     const gone =
@@ -706,11 +714,11 @@ export function EventScreen() {
                     ) : null}
                 </View>
             ) : null}
-            {!revealed && (role === "guest" || host) && (hasPhoto || host) ? (
-                <>
-                    <NotifyCard event={event} audience={host ? "host" : "guest"} />
-                    {role === "guest" && hasPhoto ? <EmailCard event={event} /> : null}
-                </>
+            {!revealed && (host || (role === "guest" && hasPhoto)) ? (
+                <NotifyCard event={event} audience={host ? "host" : "guest"} />
+            ) : null}
+            {!revealed && role === "guest" && (hasPhoto || farReveal(event, now)) ? (
+                <EmailCard event={event} far={farReveal(event, now)} />
             ) : null}
             {roll ? (
                 <View style={styles.roll}>

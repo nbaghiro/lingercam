@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { db, events, pushTokens, shots, startQueue, stopQueue } from "./db.ts";
+import { push } from "./notify.ts";
 import { startDeletionWorkers } from "./deletion.ts";
 import { joinPage, withPreview } from "./events.ts";
 import { advance } from "./reveal.ts";
@@ -485,6 +486,22 @@ describe("auth", () => {
         expect(still).toMatchObject({ device: a, hostId: null });
     });
 
+    test("a phone is told whether pushes will reach it, so it knows to keep its own reminder", async () => {
+        const json = { token: "ExponentPushToken[will-it-send]" };
+        const device = newDevice();
+        const register = async (from: string) =>
+            (await call("POST", "/v1/push", { device: from, json })).body;
+        expect(await register(device)).toEqual({ stored: true, sends: false });
+        const ready = push.ready;
+        push.ready = () => true;
+        try {
+            expect(await register(device)).toEqual({ stored: true, sends: true });
+            expect(await register(newDevice())).toEqual({ stored: true, sends: false });
+        } finally {
+            push.ready = ready;
+        }
+    });
+
     test("push tokens need a host or a device", async () => {
         const json = { token: "ExponentPushToken[abc]" };
         expect((await call("POST", "/v1/push", { json })).status).toBe(401);
@@ -523,7 +540,14 @@ describe("the summary and lists", () => {
             shotsTaken: 2,
             shotsLeft: 10,
             removed: false,
+            hasEmail: false,
         });
+        await call("POST", `/v1/e/${event.code}/email`, {
+            device: priya.device,
+            json: { email: `priya-${event.code}@example.com` },
+        });
+        const known = await call("GET", `/v1/e/${event.code}`, { device: priya.device });
+        expect(known.body.event?.viewer?.hasEmail).toBe(true);
 
         const host = (await call("GET", `/v1/e/${event.code}`, { token })).body.event;
         expect(host?.viewer?.role).toBe("host");

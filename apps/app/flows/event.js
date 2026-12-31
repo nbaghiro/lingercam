@@ -71,7 +71,7 @@ if (["create", "manage", "closed", "closing", "draft", "other"].includes(STEP)) 
     var at = Date.now() + parseInt(typeof REVEAL_IN !== "undefined" ? REVEAL_IN : "100", 10) * 1000;
     var reveal = send("POST", "/v1/events", {
         occasion: "party",
-        title: "Reveal check",
+        title: typeof TITLE !== "undefined" && TITLE ? TITLE : "Reveal check",
         startsAt: new Date(Date.now() - 60000).toISOString(),
         endsAt: new Date(at).toISOString(),
         timeZone: "America/Vancouver",
