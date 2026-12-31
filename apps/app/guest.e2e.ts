@@ -430,7 +430,7 @@ test.describe("the email question", () => {
         const link = new URL(/https?:\/\/\S+\?restore=[A-Za-z0-9_-]+/.exec(text)?.[0] ?? "");
         await back.goto(link.pathname + link.search);
         await expect(back).toHaveURL(new RegExp(`/e/${event.code}$`));
-        await expect(back.getByText("Long wait").first()).toBeVisible();
+        await expect(back.getByRole("heading", { level: 1, name: "Long wait" })).toBeVisible();
         await expect(back.getByText(/^Your roll:/)).toBeVisible();
         await expect(back.getByText(question)).toBeHidden();
         await second.close();
