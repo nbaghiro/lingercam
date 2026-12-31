@@ -178,6 +178,30 @@ test("signing out drops the reminders for hosted events and keeps a guest's", as
     expect([...phone.scheduled.keys()]).toEqual(["reveal-JNHSWM"]);
 });
 
+test("a late push registration cannot clear a different account's reminder", async () => {
+    phone.push.mockImplementationOnce(async () => {
+        phone.host = "new-owner";
+        await remindAtReveal(event("JNHSWM", { viewer: { role: "host" } }));
+        return { sends: true };
+    });
+    await remindAtReveal(event("MAYA3X", { viewer: { role: "host" } }));
+    expect(phone.kept.has("push")).toBe(false);
+    expect([...phone.scheduled.keys()]).toEqual(["reveal-JNHSWM"]);
+});
+
+test("a delayed event list cannot restore a host's reminders after sign-out", async () => {
+    phone.joined.mockResolvedValue([]);
+    phone.hosted.mockImplementationOnce(async () => {
+        phone.host = null;
+        await followAccount();
+        const { title, revealMode, timeZone, ...own } = event("MAYA3X");
+        return [{ ...own, state: "live", settings: { title, revealMode, timeZone } }];
+    });
+    await resyncReminders();
+    expect(phone.hosted).toHaveBeenCalledOnce();
+    expect(phone.scheduled.size).toBe(0);
+});
+
 test("signing out and in again brings a host's reminders back", async () => {
     const { title, revealMode, timeZone, ...own } = event("MAYA3X");
     const settings = { title, revealMode, timeZone };

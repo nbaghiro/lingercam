@@ -83,33 +83,48 @@ async function prune(tokens: string[]): Promise<void> {
     log("info", "push tokens pruned", { count: tokens.length });
 }
 
-export async function sendPush(messages: ExpoPushMessage[], retry = false): Promise<number> {
+export async function sendPush(
+    messages: ExpoPushMessage[],
+    retry = false,
+    retrySubset?: (tokens: string[]) => Promise<void>,
+): Promise<number> {
     const valid = messages.filter((m) => typeof m.to === "string" && Expo.isExpoPushToken(m.to));
     if (valid.length === 0) return 0;
     let accepted = 0;
+    const failed: string[] = [];
     try {
         const tickets = await push.send(valid);
         const dead: string[] = [];
         const sent: SentTicket[] = [];
-        tickets.forEach((ticket, i) => {
-            const token = valid[i]?.to;
+        valid.forEach(({ to: token }, i) => {
+            const ticket = tickets[i];
             if (typeof token !== "string") return;
-            if (ticket.status === "ok") sent.push({ id: ticket.id, token });
+            if (!ticket) {
+                if (tickets.length || push.ready()) failed.push(token);
+            } else if (ticket.status === "ok") sent.push({ id: ticket.id, token });
             else if (isDead(ticket)) dead.push(token);
-            else log("warn", "push ticket error", { detail: ticket.message });
+            else {
+                failed.push(token);
+                log("warn", "push ticket error", { detail: ticket.message });
+            }
         });
         accepted = sent.length;
         await prune(dead);
-        if (retry && tickets.length > dead.length && !accepted)
-            throw new Error("Expo refused the push");
+        if (retry && failed.length && !accepted) throw new Error("Expo refused the push");
         if (sent.length > 0) {
             const at = new Date(Date.now() + RECEIPT_MINUTES * 60_000);
-            await boss.sendAfter("push-receipts", { tickets: sent }, null, at);
+            await boss.sendAfter(
+                "push-receipts",
+                { tickets: sent },
+                { deleteAfterSeconds: 3600 },
+                at,
+            );
         }
     } catch (error) {
         log("warn", "push failed", { error: errorDetail(error) });
         if (retry && !accepted) throw error;
     }
+    if (accepted && failed.length && retrySubset) await retrySubset(failed);
     return retry ? accepted : valid.length;
 }
 

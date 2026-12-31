@@ -378,6 +378,50 @@ describe("advancing events", () => {
         await expect.poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 }).toBe(1);
     });
 
+    test("a partial Expo failure retries only eligible phones and limits receipt retention", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const host = "ExponentPushToken[old-owner]";
+        const accepted = "ExponentPushToken[already-sent]";
+        const retry = "ExponentPushToken[try-again]";
+        await call("POST", "/v1/push", { token, json: { token: host } });
+        for (const phone of [accepted, retry]) {
+            const guest = await join(event.code, phone === accepted ? "Ana" : "Lee");
+            await call("POST", "/v1/push", { device: guest.device, json: { token: phone } });
+        }
+        const send = push.send;
+        const attempts: string[][] = [];
+        push.send = async (messages) => {
+            if (messages[0]?.data?.code !== event.code) return send(messages);
+            attempts.push(messages.map((m) => String(m.to)).sort());
+            return messages.map((m) =>
+                attempts.length === 1 && m.to !== accepted
+                    ? {
+                          status: "error" as const,
+                          message: "retry later",
+                          details: { error: "MessageRateExceeded" as const },
+                      }
+                    : { status: "ok" as const, id: "receipt-" + event.code },
+            );
+        };
+        try {
+            await call("POST", `/v1/events/${event.id}/end`, { token });
+            const pending = sql`select id from pgboss.job where name='reveal-push' and state='created' and data->>'code'=${event.code} and jsonb_array_length(data->'to')=2`;
+            await waitFor(async () => (await db.execute(pending)).length > 0);
+            await db.delete(pushTokens).where(eq(pushTokens.token, host));
+            await db.execute(sql`update pgboss.job set start_after=now() where id in (${pending})`);
+            await expect.poll(() => attempts.length, { timeout: 10000 }).toBe(2);
+            expect(attempts).toEqual([[host, accepted, retry].sort(), [retry]]);
+            const rows = await db.execute(
+                sql`select deletion_seconds from pgboss.job where name='push-receipts' and data->'tickets'->0->>'id'=${"receipt-" + event.code}`,
+            );
+            expect(rows.length).toBeGreaterThan(0);
+            expect(rows.every((row) => row.deletion_seconds === 3600)).toBe(true);
+        } finally {
+            push.send = send;
+        }
+    });
+
     test("a crowd larger than one push request is told once each", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true });

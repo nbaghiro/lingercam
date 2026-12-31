@@ -139,8 +139,8 @@ let registration: { owner: string; done: Promise<boolean> } | null = null;
 function registerPush(): Promise<boolean> {
     const owner = currentHostId() ?? "";
     if (registration?.owner !== owner) {
-        const done = sendPushToken().catch(() => {
-            if (registration?.owner === owner) registration = null;
+        const done = sendPushToken(owner).catch(() => {
+            if (registration?.done === done) registration = null;
             // Offline, a phone the server could reach last time still gets its pushes.
             return storage.getString(PUSH_KEY)?.endsWith(`|${owner}`) ?? false;
         });
@@ -149,7 +149,7 @@ function registerPush(): Promise<boolean> {
     return registration.done;
 }
 
-async function sendPushToken(): Promise<boolean> {
+async function sendPushToken(host: string): Promise<boolean> {
     const projectId: unknown =
         Constants.easConfig?.projectId ??
         z
@@ -157,15 +157,20 @@ async function sendPushToken(): Promise<boolean> {
             .safeParse(Constants.expoConfig?.extra).data?.eas.projectId;
     if (typeof projectId !== "string") return false;
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
-    const owner = `${data}|${currentHostId() ?? ""}`;
+    if ((currentHostId() ?? "") !== host) return false;
+    const owner = `${data}|${host}`;
     // Sent on every launch, since the server drops a token Expo once called dead.
     const { sends } = await api.push(data);
+    if ((currentHostId() ?? "") !== host) return false;
     if (!sends) {
         storage.remove(PUSH_KEY);
         return false;
     }
     storage.set(PUSH_KEY, owner);
-    for (const code of await scheduledCodes()) await cancelReminder(code);
+    for (const code of await scheduledCodes()) {
+        if ((currentHostId() ?? "") !== host) return false;
+        await cancelReminder(code);
+    }
     return true;
 }
 
@@ -190,17 +195,21 @@ export async function cancelReminder(code: string): Promise<void> {
 
 export async function remindAtReveal(event: ReminderEvent): Promise<void> {
     if (Platform.OS === "web") return;
+    const host = currentHostId();
     const permission = await Notifications.getPermissionsAsync();
-    if (!permission.granted) return;
+    if (!permission.granted || host !== currentHostId()) return;
     const pushed = await registerPush().catch(() => false);
+    if (host !== currentHostId()) return;
     const at = Date.parse(event.revealsAt);
     if (pushed || event.revealMode === "right-away" || at <= Date.now()) {
         await cancelReminder(event.code).catch(() => null);
         return;
     }
-    const key = `${event.revealsAt}|${(await onTime()) ? "exact" : "about"}|${event.title}`;
+    const key = `${event.revealsAt}|${(await onTime()) ? "exact" : "about"}|${event.title}|${event.viewer?.role === "host" ? host : ""}`;
     if (storage.getString(reminderKey(event.code)) === key) return;
     await Notifications.cancelScheduledNotificationAsync(reminderId(event.code)).catch(() => null);
+    if (host !== currentHostId()) return;
+    storage.remove(reminderKey(event.code));
     await Notifications.scheduleNotificationAsync({
         identifier: reminderId(event.code),
         content: {
@@ -214,6 +223,10 @@ export async function remindAtReveal(event: ReminderEvent): Promise<void> {
         },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at) },
     });
+    if (event.viewer?.role === "host" && host !== currentHostId()) {
+        await cancelReminder(event.code);
+        return;
+    }
     storage.set(reminderKey(event.code), key);
 }
 
@@ -265,7 +278,10 @@ export function useAccountReminders(): void {
         if (loaded && Platform.OS !== "web") followAccount().catch(() => null);
     }, [loaded, hostId]);
     useOnForeground(() => {
-        if (loaded) resyncReminders().catch(() => null);
+        if (loaded && Platform.OS !== "web") {
+            registration = null;
+            followAccount().catch(() => null);
+        }
     });
 }
 
@@ -281,19 +297,23 @@ export function useNotificationTaps(ready: boolean): void {
 
 export async function resyncReminders(): Promise<void> {
     if (Platform.OS === "web") return;
+    const host = currentHostId();
     const permission = await Notifications.getPermissionsAsync();
-    if (!permission.granted) return;
+    if (!permission.granted || host !== currentHostId()) return;
     const codes = new Set(await scheduledCodes());
     const joined: ReminderEvent[] = await api.guest.joined().catch(() => []);
     const hosted = currentHostId() ? await api.events.list().catch(() => []) : [];
+    if (host !== currentHostId()) return;
     const own = hosted.filter((event) => event.state !== "draft").map(hostReminder);
     for (const event of [...joined, ...own]) {
+        if (host !== currentHostId()) return;
         codes.delete(event.code);
         await remindAtReveal(event).catch(() => null);
     }
     for (const code of codes) {
         try {
             const summary = await api.guest.summary(code);
+            if (host !== currentHostId()) return;
             if (summary.viewer.role === "none") await cancelReminder(code);
             else await remindAtReveal(summary);
         } catch (error) {

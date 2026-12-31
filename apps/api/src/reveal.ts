@@ -44,7 +44,6 @@ async function lineFor(event: EventRow, on: Database = db): Promise<string> {
 
 interface RevealPush {
     code: string;
-    body: string;
     to: string[];
 }
 
@@ -52,20 +51,9 @@ interface RevealPush {
 async function queueRevealNews(event: EventRow, on: Database): Promise<void> {
     const line = await lineFor(event, on);
     const tokens = await eventTokens(event, { guests: true }, on);
-    const hosts =
-        event.settings.visibility === "host-only"
-            ? new Set(await eventTokens(event, { guests: false }, on))
-            : null;
-    const told = tokens.filter((token) => !hosts || hosts.has(token));
-    const untold = tokens.filter((token) => hosts && !hosts.has(token));
     const pushes: RevealPush[] = [];
-    for (const [body, to] of [
-        [line, told],
-        [revealLine(event.settings.title, 0, 0), untold],
-    ] as const) {
-        for (let i = 0; i < to.length; i += PUSHES_PER_JOB) {
-            pushes.push({ code: event.code, body, to: to.slice(i, i + PUSHES_PER_JOB) });
-        }
+    for (let i = 0; i < tokens.length; i += PUSHES_PER_JOB) {
+        pushes.push({ code: event.code, to: tokens.slice(i, i + PUSHES_PER_JOB) });
     }
     await queueNews("reveal-push", pushes, on);
     await queueRevealEmails(event, line, on);
@@ -85,21 +73,26 @@ async function queueNews(
 }
 
 async function sendRevealPush(news: RevealPush): Promise<void> {
-    const { code, body, to } = news;
-    const [event] = await db
-        .select({ suspendedAt: events.suspendedAt })
-        .from(events)
-        .where(eq(events.code, code));
+    const { code, to } = news;
+    const [event] = await db.select().from(events).where(eq(events.code, code));
     if (!event) return;
     if (event.suspendedAt) {
         await boss.sendAfter("reveal-push", news, RETRIES, SUSPENDED_WAIT_S);
         return;
     }
+    const eligible = new Set(await eventTokens(event, { guests: true }));
+    const recipients = to.filter((token) => eligible.has(token));
+    if (!recipients.length) return;
+    const hosts =
+        event.settings.visibility === "host-only"
+            ? new Set(await eventTokens(event, { guests: false }))
+            : null;
+    const line = await lineFor(event);
     const id = `reveal-${code}`;
     await sendPush(
-        to.map((token) => ({
+        recipients.map((token) => ({
             to: token,
-            body,
+            body: hosts && !hosts.has(token) ? revealLine(event.settings.title, 0, 0) : line,
             sound: "default",
             // The app's own reminder has this id too, so a repeat replaces the banner.
             collapseId: id,
@@ -107,6 +100,9 @@ async function sendRevealPush(news: RevealPush): Promise<void> {
             data: { type: "revealed", url: `/e/${code}`, code },
         })),
         true,
+        async (failed) => {
+            await boss.sendAfter("reveal-push", { code, to: failed }, RETRIES, RETRIES.retryDelay);
+        },
     );
 }
 

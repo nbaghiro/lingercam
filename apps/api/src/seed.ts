@@ -831,7 +831,7 @@ async function seedEvent(
 
     const end = Math.min(Date.parse(spec.settings.endsAt), Date.now() - 5 * 60_000);
     const step = (end - start) / Math.max(1, spec.photos.length);
-    const ids: string[] = [];
+    const originals: { id: string; file: string }[] = [];
     for (const [i, file] of spec.photos.entries()) {
         const order = spec.shooters ?? SHOOTERS;
         const guest = people[(order[i % order.length] ?? 0) % people.length];
@@ -846,10 +846,13 @@ async function seedEvent(
             })
             .returning();
         if (!shot) continue;
-        await put(keys.shot(event.id, shot.id, "original"), await photo(file));
-        await developShot(shot.id);
-        ids.push(shot.id);
+        originals.push({ id: shot.id, file });
     }
+    await inBatches(originals, 3, async ({ id, file }) => {
+        await put(keys.shot(event.id, id, "original"), await photo(file));
+        await developShot(id);
+    });
+    const ids = originals.map(({ id }) => id);
     if (crowds && spec.crowdPhotos) {
         ids.push(...(await seedCrowd(event, people, spec.crowdPhotos, start, end)));
     }

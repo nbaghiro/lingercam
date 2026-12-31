@@ -926,9 +926,9 @@ Grouped by area. Each one has a failure that a real event can hit.
       joined on another device": the join sheet offers it only once the event has been over for an
       hour or has revealed, so they join again as someone new. It takes an event longer than a week
       in Safari. Found 2026-12-29.
-- [ ] **F132.** Finished `push-receipts` jobs keep push tokens for seven days (pg-boss's default),
+- [x] **F132.** Finished `push-receipts` jobs keep push tokens for seven days (pg-boss's default),
       though the privacy policy says a deleted host's tokens go with the account. Give them the same
-      one-hour limit as the reveal jobs (F129). Found 2026-12-29.
+      one-hour limit as the reveal jobs (F129). Fixed 2026-12-31 and verified in the queue.
 - [x] **F133.** Refusing the system's notification prompt hid the card for that event, so a guest with
       one event was never pointed to Settings (G249). Found and done 2026-12-29: the card stays and
       says how to turn notifications on. `notify.yaml` checks it on the same event.
@@ -1515,3 +1515,7 @@ unchecked.
   web against the local stack, three runs and a code review. F15, F128 to F130 and F133 done; F131,
   F132 and D13 added; F49 and S2 updated. `notify-reveal.yaml` joins the Maestro suite, and `notify.yaml` runs on
   Android. Remote and silent pushes on a real iPhone wait for S1 and S2.
+
+- 2026-12-31. LCM-15 was rebased after the invite changes. Its findings now use F128 through F133.
+  Reveal retries recheck recipients and visibility. Partial Expo failures retry only the missing
+  phones. Receipt jobs expire one hour after completion. Sign-out also covers late responses.
