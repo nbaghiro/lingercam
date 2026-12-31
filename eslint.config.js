@@ -175,6 +175,7 @@ export default tseslint.config(
                 SECONDS: "readonly",
                 NAME: "readonly",
                 REVEAL_IN: "readonly",
+                TITLE: "readonly",
                 WITHIN: "readonly",
                 HOLD_MS: "readonly",
             },

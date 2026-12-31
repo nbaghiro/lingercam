@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, joinLink, serverNow, useLoad, type EventSummary } from "@/api";
 import { formatDay, formatTime, formatWhen, t } from "@/copy";
-import { NotifyCard } from "@/notify";
+import { NotifyCard, hostReminder } from "@/notify";
 import {
     Button,
     Mark,
@@ -499,14 +499,9 @@ export function Invite({ event, onDone }: { event: Event; onDone: () => void }) 
                 </Text>
             ) : null}
             <NotifyCard
-                event={{
-                    code: event.code,
-                    title: event.settings.title,
-                    revealsAt: event.revealsAt,
-                    revealMode: event.settings.revealMode,
-                    timeZone: event.settings.timeZone,
-                }}
+                event={hostReminder(event)}
                 audience="host"
+                style={{ marginHorizontal: 0 }}
             />
         </Screen>
     );

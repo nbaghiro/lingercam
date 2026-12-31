@@ -8,7 +8,7 @@ appId: app.lingercam
       NOTIFICATIONS: deny
 - runFlow:
     when:
-      visible: "Continue with email"
+      notVisible: "Your.events"
     commands:
       - runFlow: signin.yaml
 - extendedWaitUntil:
@@ -32,9 +32,21 @@ appId: app.lingercam
     visible: "We'll tell you when the photos are ready."
     timeout: 20000
 - tapOn: "Turn on"
+# Android asks until it has been refused twice; only then does the card point to Settings.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Don.t allow"
+      - extendedWaitUntil:
+          visible: "We'll tell you when the photos are ready."
+          timeout: 10000
+      - tapOn: "Turn on"
+      - tapOn: "Don.t allow"
 - extendedWaitUntil:
-    notVisible: "We'll tell you when the photos are ready."
+    visible: "Notifications are off for LingerCam.*"
     timeout: 10000
+- assertVisible: "Open Settings"
 - tapOn: "Back|Back to your events"
 
 - openLink: linger://e/JNHSWM
@@ -50,10 +62,10 @@ appId: app.lingercam
 - runFlow:
     file: open.yaml
     env:
-      NOTIFICATIONS: allow
+      NOTIFICATIONS: unset
 - runFlow:
     when:
-      visible: "Continue with email"
+      notVisible: "Your.events"
     commands:
       - runFlow: signin.yaml
 - openLink: linger://e/JNHSWM
@@ -61,6 +73,7 @@ appId: app.lingercam
     visible: "We'll tell you when the photos are ready."
     timeout: 20000
 - tapOn: "Turn on"
+- tapOn: "Allow"
 - extendedWaitUntil:
     notVisible: "We'll tell you when the photos are ready."
     timeout: 10000

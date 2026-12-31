@@ -394,6 +394,63 @@ test.describe("the join sheet", () => {
     });
 });
 
+test.describe("the email question", () => {
+    const question = "Want to know when the photos are ready?";
+    const DAY = 24 * 60 * MINUTE;
+
+    test("a reveal days away asks for an email before any photo, and it gets the guest back in", async ({
+        browser,
+    }) => {
+        const event = await makeEvent({
+            title: "Long wait",
+            revealMode: "custom",
+            revealIn: 14 * DAY,
+        });
+        const first = await browser.newContext();
+        const page = await first.newPage();
+        await page.goto(`/j/${event.code}`);
+        await page.getByRole("button", { name: "Open camera" }).click();
+        await page.getByLabel("Your name").fill("Wilf");
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByLabel("Your name")).toBeHidden();
+        await page.goto(`/e/${event.code}`);
+        await expect(page.getByText(question)).toBeVisible();
+        await expect(page.getByText(/this browser may forget you by then/)).toBeVisible();
+        const email = `wilf-${crypto.randomUUID().slice(0, 8)}@example.com`;
+        await page.getByPlaceholder("you@example.com").fill(email);
+        await page.getByRole("button", { name: "Email me" }).click();
+        await expect(page.getByText("We'll email you when the photos are ready.")).toBeVisible();
+        await first.close();
+
+        // A new context is what Safari leaves after a week away: no place at the event.
+        const second = await browser.newContext();
+        const back = await second.newPage();
+        await call("POST", `/v1/e/${event.code}/restore/send`, { body: { email } });
+        const text = await mail(email, /on this device$/);
+        const link = new URL(/https?:\/\/\S+\?restore=[A-Za-z0-9_-]+/.exec(text)?.[0] ?? "");
+        await back.goto(link.pathname + link.search);
+        await expect(back).toHaveURL(new RegExp(`/e/${event.code}$`));
+        await expect(back.getByText("Long wait").first()).toBeVisible();
+        await expect(back.getByText(/^Your roll:/)).toBeVisible();
+        await expect(back.getByText(question)).toBeHidden();
+        await second.close();
+    });
+
+    test("a reveal soon after the event waits for the first photo before asking for an email", async ({
+        page,
+    }) => {
+        const event = await makeEvent({ revealMode: "custom", revealIn: DAY });
+        await page.goto(`/j/${event.code}`);
+        await page.getByRole("button", { name: "Open camera" }).click();
+        await page.getByLabel("Your name").fill("Pia");
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByLabel("Your name")).toBeHidden();
+        await page.goto(`/e/${event.code}`);
+        await expect(page.getByText(/^Your roll:/)).toBeVisible();
+        await expect(page.getByText(question)).toBeHidden();
+    });
+});
+
 test.describe("the camera", () => {
     test("before the start: when it opens, a countdown, and no shutter", async ({ page }) => {
         const event = await makeEvent({ startsIn: 2 * MINUTE + 30_000, endsIn: 60 * MINUTE });

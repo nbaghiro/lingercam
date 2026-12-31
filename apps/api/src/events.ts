@@ -56,7 +56,7 @@ import {
     uuidOr,
 } from "./http.ts";
 import { limiter } from "./limits.ts";
-import { emailRestore, hashToken, queueFull, notifyQuietly, RESTORE_DAYS } from "./notify.ts";
+import { emailRestore, hashToken, notifyQuietly, push, queueFull, RESTORE_DAYS } from "./notify.ts";
 import { afterUploadsExpire, deleteEvent, removeLater } from "./deletion.ts";
 import { advance, emailAfterReveal, scheduleReveal } from "./reveal.ts";
 import {
@@ -330,6 +330,7 @@ async function summary(event: EventRow, looking: Looking): Promise<EventSummary>
                   shotsTaken: looking.guest.shotsTaken,
                   shotsLeft: shotsLeft(event, looking.guest),
                   removed: false,
+                  ...(looking.role === "guest" ? { hasEmail: looking.guest.email !== null } : {}),
               };
     return {
         code: event.code,
@@ -1165,7 +1166,7 @@ eventRoutes.post("/v1/push", async (c) => {
     );
     const owner = { hostId: host?.id ?? null, device, updatedAt: new Date() };
     const stale = new Date(Date.now() - 30 * 86_400_000);
-    await db
+    const stored = await db
         .insert(pushTokens)
         .values({ token, ...owner })
         .onConflictDoUpdate({
@@ -1177,6 +1178,8 @@ eventRoutes.post("/v1/push", async (c) => {
                     device ? eq(pushTokens.device, device) : sql`false`,
                     lt(pushTokens.updatedAt, stale),
                 ) ?? sql`false`,
-        });
-    return c.json({ stored: true });
+        })
+        .returning({ token: pushTokens.token });
+    // A phone keeps its own reminder unless a push will really come.
+    return c.json({ stored: true, sends: stored.length > 0 && push.ready() });
 });

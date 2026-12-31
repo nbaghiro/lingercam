@@ -566,10 +566,15 @@ const en = {
     "code.join": "Join",
 
     "notify.hostCard": "We'll tell you when the photos are ready.",
-    "notify.guestCard": "Get a nudge at {time} when the photos are ready.",
+    "notify.guestCard": "Get a nudge {when} when the photos are ready.",
+    "notify.at": "at {time}",
     "notify.off":
         "Notifications are off for LingerCam. Turn them on in Settings to hear when the photos are ready.",
+    "notify.late":
+        "Your phone can hold this back by up to an hour. Allow alarms and reminders in Settings to hear right on time.",
     "notify.webTitle": "Want to know when the photos are ready?",
+    "notify.webFar":
+        "That's a while from now, and this browser may forget you by then. Leave an email and you can still get back in.",
     "notify.emailMe": "Email me",
     "notify.emailPlaceholder": "you@example.com",
     "notify.emailSaved": "We'll email you when the photos are ready.",
@@ -808,6 +813,12 @@ export function formatClosed(end: Date, at: Date, timeZone: string): string {
     // The closed card is read after midnight too, where "tomorrow" would point a day late.
     const weekday = format(zoneAt(at, timeZone), { weekday: "long" }).format(at);
     return t("activity.closedOn", { when: t("revealWhen.weekday", { weekday, time }) });
+}
+
+/** Within a day a clock time says enough; later it needs the day too. */
+export function formatNudge(now: Date, at: Date): string {
+    if (at.getTime() - now.getTime() >= 86_400_000) return formatWhen(now, at);
+    return t("notify.at", { time: formatTime(at, deviceZone()) });
 }
 
 export function revealWhen(now: Date, at: Date): string {

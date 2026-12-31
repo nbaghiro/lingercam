@@ -16,6 +16,7 @@ flows:
   - people.yaml
   - events-offline.yaml
   - notify.yaml
+  - notify-reveal.yaml
   - signin-limits.yaml
   - create-cover.yaml
   - create-past-end.yaml
@@ -43,6 +44,7 @@ executionOrder:
     - people
     - events-offline
     - notify
+    - notify-reveal
     - signin-limits
     - create-cover
     - create-past-end

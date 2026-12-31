@@ -149,7 +149,7 @@ JSON `{ code, message }` with codes from the concept that raised them.
 | `POST /v1/shots/:id/report` | host or guest | Reports a photo; three reports hide it and push the host |
 | `POST /v1/shots/:id/hide` | host | Hides or unhides a photo |
 | `DELETE /v1/shots/:id` | photographer | Removes their own photo after the reveal; the shot isn't given back; 204 |
-| `POST /v1/push` | host or guest | Stores an Expo push token |
+| `POST /v1/push` | host or guest | Stores an Expo push token; `{ stored, sends }`, where `sends` is false while the server can't push to it |
 | `GET /v1/pricing` | anyone | Tiers from core |
 | `POST /v1/billing/claim` | host | Verifies a store purchase with RevenueCat and applies it |
 | `POST /v1/billing/checkout` | host | Stripe Checkout URL for web hosts |
@@ -835,3 +835,8 @@ Checked at hand-off on 2026-11-01. "Passed" means the command was run in that ph
 - 2026-12-28: in a browser on an iPhone or iPad, the recap starts a photo's five seconds only once the
   photo can be shared, so a slow connection makes the recap longer rather than leaving nothing to
   save. Elsewhere its timing is unchanged. F121 in `launch-review.md`.
+- 2026-12-29. A phone drops its own reveal reminder only once the server says its pushes will be sent.
+  Reveal pushes and emails are queued in the same transaction as the reveal and retried for about an
+  hour. The push and the local reminder share the id `reveal-<code>`, so a repeat replaces the banner.
+  Android asks for exact alarms, since its reminder can otherwise be an hour late. A browser guest is
+  asked for an email before any photo when the reveal is more than three days away.

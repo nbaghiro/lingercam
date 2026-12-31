@@ -238,7 +238,11 @@ cd apps/app/flows && maestro --device <udid> test .
 
 `open.yaml` reads `METRO_PORT` (default 8173) and `uploads.js` reads `API_URL` (default
 `http://localhost:8171`), so `maestro test -e METRO_PORT=8178 -e API_URL=http://localhost:8179 .`
-runs the same flows against other ports. `notify.yaml` clears the app's state, which also clears
+runs the same flows against other ports. `notify-reveal.yaml` waits two minutes for a reveal and taps
+its notification. On Android it also allows exact alarms the first time;
+`adb shell appops reset app.lingercam` brings that card back. Two devices signed in as the demo host
+hear about each other's events, and can use up each other's sign-in code if they sign in at the same
+moment. `notify.yaml` clears the app's state, which also clears
 the floating button setting, so run the `defaults write` again before taking screenshots.
 
 `signin-limits.yaml` (wrong codes, the lock, the resend countdown and the fourth send refused)

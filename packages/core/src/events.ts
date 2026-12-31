@@ -247,6 +247,8 @@ export const SummaryViewer = z.object({
     shotsLeft: z.number().int().nullable(),
     /** This device was in the event until the host removed it. */
     removed: z.boolean().default(false),
+    /** A guest who left an address, so the web app doesn't ask for it again. */
+    hasEmail: z.boolean().optional(),
 });
 export type SummaryViewer = z.infer<typeof SummaryViewer>;
 

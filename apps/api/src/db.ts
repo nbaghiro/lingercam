@@ -238,6 +238,7 @@ export const QUEUES = [
     "develop",
     "reveal",
     "reveal-sweep",
+    "reveal-push",
     "reveal-email",
     "develop-sweep",
     "remove-files",

@@ -1,6 +1,6 @@
 import type { ExpoPushMessage } from "expo-server-sdk";
-import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { boss, db, events, guests, pushTokens, shots, startQueue, stopQueue } from "./db.ts";
 import {
     checkReceipts,
@@ -146,7 +146,7 @@ describe("the full lifecycle", () => {
         ]);
         expect(moved[0]?.contentAvailable).toBe(true);
         expect(moved[0]?.body).toBeUndefined();
-        await expect.poll(() => pushed(event.code, "revealed").length).toBe(2);
+        await expect.poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 }).toBe(2);
         const ready = pushed(event.code, "revealed");
         expect(ready.map((m) => m.to).sort()).toEqual([
             "ExponentPushToken[host-device]",
@@ -307,7 +307,7 @@ describe("advancing events", () => {
         const early = await register(ana.device);
         await developShot(await shoot(event.code, lee.device));
         await call("POST", `/v1/events/${event.id}/end`, { token });
-        await expect.poll(() => pushed(event.code, "revealed").length).toBe(2);
+        await expect.poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 }).toBe(2);
         const ready = pushed(event.code, "revealed");
         const line = "Private party: the photos are ready.";
         expect(ready.find((m) => m.to === hostPush)?.body).toBe(line + " 1 moment from 1 person.");
@@ -319,25 +319,144 @@ describe("advancing events", () => {
         }
     });
 
-    test("a failing push service doesn't stop the reveal", async () => {
+    test("a failing push service doesn't stop the reveal, and the push is sent once it's back", async () => {
         const { token } = await newHost();
-        const event = await newEvent(token, { live: true });
+        const event = await newEvent(token, { live: true, settings: { title: "Push is down" } });
         await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[boom]" } });
         const send = push.send;
-        push.send = async () => {
-            throw new Error("push is down");
+        let attempts = 0;
+        push.send = async (messages) => {
+            if (messages[0]?.data?.code === event.code && ++attempts === 1)
+                throw new Error("push is down");
+            return send(messages);
         };
         try {
             const ended = await call("POST", `/v1/events/${event.id}/end`, { token });
             expect(ended.status).toBe(200);
             expect(ended.body.event?.state).toBe("revealed");
+            await waitFor(async () => {
+                const waiting = await db.execute(
+                    sql`update pgboss.job set start_after = now()
+                        where name = 'reveal-push' and state = 'retry'
+                        and data->>'code' = ${event.code} returning id`,
+                );
+                return waiting.length > 0;
+            });
+            await expect
+                .poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 })
+                .toBe(1);
+            expect(pushed(event.code, "revealed")[0]).toMatchObject({
+                to: "ExponentPushToken[boom]",
+                body: "Push is down: the photos are ready.",
+                collapseId: `reveal-${event.code}`,
+                tag: `reveal-${event.code}`,
+            });
         } finally {
             push.send = send;
         }
     });
+
+    test("an event only reveals together with its news", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[together]" } });
+        const row = await stateOf(event.id);
+        if (!row) throw new Error("missing");
+        const past = new Date(Date.now() - 1000).toISOString();
+        await db
+            .update(events)
+            .set({ settings: { ...row.settings, endsAt: past } })
+            .where(eq(events.id, event.id));
+        const insert = vi.spyOn(boss, "insert").mockRejectedValueOnce(new Error("queue is down"));
+        try {
+            await expect(advance(event.id)).rejects.toThrow("queue is down");
+        } finally {
+            insert.mockRestore();
+        }
+        expect((await stateOf(event.id))?.state).toBe("live");
+        expect((await advance(event.id))?.state).toBe("revealed");
+        await expect.poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 }).toBe(1);
+    });
+
+    test("a crowd larger than one push request is told once each", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        const phones = Array.from({ length: 101 }, (_, i) => ({
+            eventId: event.id,
+            name: `Guest ${i}`,
+            device: `crowd-${event.code}-${i}`,
+        }));
+        await db.insert(guests).values(phones);
+        await db
+            .insert(pushTokens)
+            .values(
+                phones.map(({ device }) => ({ token: `ExponentPushToken[${device}]`, device })),
+            );
+        await call("POST", `/v1/events/${event.id}/end`, { token });
+        await expect
+            .poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 })
+            .toBe(101);
+        expect(new Set(pushed(event.code, "revealed").map((m) => m.to)).size).toBe(101);
+    });
+
+    test("the names and push tokens in reveal jobs don't outlive the reveal by days", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[brief]" } });
+        const guest = await join(event.code, "Ana");
+        await call("POST", `/v1/e/${event.code}/email`, {
+            device: guest.device,
+            json: { email: `ana-${event.code}@example.com` },
+        });
+        await call("POST", `/v1/events/${event.id}/end`, { token });
+        const kept = await db.execute(
+            sql`select name, deletion_seconds from pgboss.job
+                where (name = 'reveal-push' and data->>'code' = ${event.code})
+                or (name = 'reveal-email' and data->>'guestId' = ${guest.guestId}) order by name`,
+        );
+        expect(kept.map((job) => ({ ...job }))).toEqual([
+            { name: "reveal-email", deletion_seconds: 3600 },
+            { name: "reveal-push", deletion_seconds: 3600 },
+        ]);
+    });
 });
 
 describe("a suspended event", () => {
+    test("holds a reveal push that hadn't gone out until it's given back", async () => {
+        const { token } = await newHost();
+        const event = await newEvent(token, { live: true });
+        await call("POST", "/v1/push", { token, json: { token: "ExponentPushToken[held]" } });
+        const now = async (state: string) =>
+            (
+                await db.execute(
+                    sql`update pgboss.job set start_after = now()
+                        where name = 'reveal-push' and state::text = ${state}
+                        and data->>'code' = ${event.code} returning id`,
+                )
+            ).length > 0;
+        const send = push.send;
+        push.send = async () => {
+            throw new Error("push is down");
+        };
+        try {
+            await call("POST", `/v1/events/${event.id}/end`, { token });
+            const waiting = sql`select id from pgboss.job where name = 'reveal-push'
+                and state = 'retry' and data->>'code' = ${event.code}`;
+            await waitFor(async () => (await db.execute(waiting)).length > 0);
+            await suspendEvent(event.code, true, true);
+        } finally {
+            push.send = send;
+        }
+        await now("retry");
+        const held = sql`select id from pgboss.job where name = 'reveal-push' and state = 'created'
+            and start_after > now() + interval '4 minutes' and data->>'code' = ${event.code}`;
+        await waitFor(async () => (await db.execute(held)).length > 0);
+        expect(pushed(event.code, "revealed")).toEqual([]);
+        await suspendEvent(event.code, false, true);
+        await now("created");
+        await expect.poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 }).toBe(1);
+    });
+
     test("doesn't end or reveal until it's given back, and then sends its reveal", async () => {
         const { token } = await newHost();
         const event = await newEvent(token, { live: true });
@@ -367,7 +486,7 @@ describe("a suspended event", () => {
 
         expect(await suspendEvent(event.code, false, true)).toMatchObject({ suspended: false });
         expect((await stateOf(event.id))?.state).toBe("revealed");
-        expect(pushed(event.code, "revealed")).toHaveLength(2);
+        await expect.poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 }).toBe(2);
     });
 
     test("a reveal email held back while suspended goes out when it's given back", async () => {
@@ -389,7 +508,7 @@ describe("a suspended event", () => {
             .set({ settings: { ...row.settings, endsAt: past } })
             .where(eq(events.id, event.id));
         expect((await advance(event.id))?.state).toBe("revealed");
-        expect(pushed(event.code, "revealed")).toHaveLength(1);
+        await expect.poll(() => pushed(event.code, "revealed").length, { timeout: 10_000 }).toBe(1);
         await suspendEvent(event.code, true, true);
         await db
             .update(guests)
@@ -429,6 +548,7 @@ describe("telling people", () => {
         expect(email.text).toContain(
             "Maya turns thirty: the photos are ready. 1 moment from 1 person.",
         );
+        expect(email.text).toContain("You asked for this email at Maya turns thirty");
         const link = /\/j\/([A-Z0-9]{6})\?restore=([A-Za-z0-9_-]+)/.exec(email.text);
         expect(link?.[1]).toBe(event.code);
 

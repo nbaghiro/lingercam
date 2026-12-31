@@ -49,6 +49,9 @@ export type Host = z.infer<typeof Host>;
 const SessionResponse = z.object({ session: z.string(), host: Host });
 export type Session = z.infer<typeof SessionResponse>;
 
+/** `sends` is false while the server has no way to send pushes to this phone. */
+const PushStored = z.object({ sends: z.boolean().default(false) });
+
 const HostEnvelope = z.object({ host: Host }).transform((r) => r.host);
 
 const GuestResponse = z.object({
@@ -513,7 +516,7 @@ export const api = {
         remove: (id: string) => request("DELETE", `/v1/shots/${id}`, { schema: Ok }),
     },
 
-    push: (token: string) => request("POST", "/v1/push", { body: { token }, schema: Ok }),
+    push: (token: string) => request("POST", "/v1/push", { body: { token }, schema: PushStored }),
 
     billing: {
         claim: (eventId: string, productId: string, transactionId: string) =>
